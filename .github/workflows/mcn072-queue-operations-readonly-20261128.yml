@@ -1,0 +1,62 @@
+name: MUSITU MCN-072 protected Queue operations aggregate read-only (NO RELEASE)
+on:
+  push:
+    branches:
+      - audit/mcn072-queue-operations-readonly-20261128
+    paths:
+      - .github/workflows/mcn072-queue-operations-readonly-20261128.yml
+permissions:
+  contents: read
+concurrency:
+  group: mcn072-queue-operations-readonly-20261128
+  cancel-in-progress: false
+jobs:
+  observe:
+    if: github.repository == 'evansmusitu/mft-axiom-build' && github.ref == 'refs/heads/audit/mcn072-queue-operations-readonly-20261128'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Checkout private-safe audit source without persisting credentials
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify exact source and run seven-class fail-closed regression before Cloudflare secret
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          umask 077
+          test "$(git hash-object qualification/mcn072_cloudflare_consumer_field_diag.py)" = "2e907fb3460d3cc19c6709775bff35fe043d16c8"
+          echo '0192740b37320421d8b1b78cd1866d4e08b00dc8be5b72fec34acb74e8aba170  qualification/mcn072_queue_operations_readonly.py' | sha256sum -c -
+          echo '81610390889d93aa7271ab03d4398b2e2211a1a3f434fb0bd2c715e0d6e7f9fa  tests/test_mcn072_queue_operations_readonly.py' | sha256sum -c -
+          PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest discover -s tests -p test_mcn072_queue_operations_readonly.py -v
+          PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest discover -s tests -p test_mcn072_cloudflare_consumer_field_diag.py -q
+      - name: Cloudflare authenticated Queue backlog and GraphQL aggregate READ ONLY
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -Eeuo pipefail
+          umask 077
+          PYTHONDONTWRITEBYTECODE=1 python3 -B -m qualification.mcn072_queue_operations_readonly
+          python3 - <<'PY'
+          import json,hashlib
+          f='mcn072-queue-operations-readonly.json'
+          data=open(f,'rb').read()
+          d=json.loads(data)
+          assert d['mcn072_qualified'] is False
+          assert d['queue_ack_request_count'] == 0 and d['queue_message_pull_count'] == 0
+          assert d['cloudflare_mutations'] == 0 and d['postgres_mutations'] == 0
+          assert d['provider_message_id_ack_chronology_verified'] is False
+          assert open(f+'.sha256').read().split()[0] == hashlib.sha256(data).hexdigest()
+          print('MCN072_PROTECTED_AGGREGATE_STATUS',d.get('observation_status','FAIL_CLOSED'))
+          PY
+      - name: Preserve only sanitized aggregate counts and detached digest
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: mcn072-queue-operations-getonly-20261128
+          path: |
+            mcn072-queue-operations-readonly.json
+            mcn072-queue-operations-readonly.json.sha256
+          if-no-files-found: warn
+          retention-days: 7
