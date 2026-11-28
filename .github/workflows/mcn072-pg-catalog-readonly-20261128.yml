@@ -1,0 +1,59 @@
+name: MUSITU MCN-072 PG catalog named secret read-only (NO RELEASE)
+on:
+  push:
+    branches:
+      - audit/mcn072-queue-operations-readonly-20261128
+    paths:
+      - .github/workflows/mcn072-pg-catalog-readonly-20261128.yml
+permissions:
+  contents: read
+concurrency:
+  group: mcn072-pg-catalog-readonly-20261128
+  cancel-in-progress: false
+jobs:
+  inspect:
+    if: github.repository == 'evansmusitu/mft-axiom-build' && github.ref == 'refs/heads/audit/mcn072-queue-operations-readonly-20261128'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    steps:
+      - name: Checkout audited branch without persisted credentials
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify exact source and four fail-closed tests before any PG secret
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          umask 077
+          echo '24d1277b4391caca3dfa4e95fed225af06481ba094d6037bd38f791c5fa3f3cc  qualification/mcn072_pg_catalog_readonly_probe.py' | sha256sum -c -
+          echo '834e06214f97d46844b02fcd82d708e08866e218124a25de4825784f011e0dd7  tests/test_mcn072_pg_catalog_readonly_probe.py' | sha256sum -c -
+          PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=qualification python3 -B -m unittest discover -s tests -p test_mcn072_pg_catalog_readonly_probe.py -v
+      - name: Require named MCN-072 PG read-only secret and query only catalog
+        shell: bash
+        env:
+          MCN072_PG_READONLY_URL: ${{ secrets.MCN072_PG_READONLY_URL }}
+          MCN072_POSTGRES_READONLY_URL: ${{ secrets.MCN072_POSTGRES_READONLY_URL }}
+          MCN072_DATABASE_READONLY_URL: ${{ secrets.MCN072_DATABASE_READONLY_URL }}
+        run: |
+          set -Eeuo pipefail
+          umask 077
+          PYTHONDONTWRITEBYTECODE=1 python3 -B qualification/mcn072_pg_catalog_readonly_probe.py
+          python3 - <<'PY'
+          import json,hashlib
+          f='mcn072-pg-readonly-catalog.json'
+          raw=open(f,'rb').read(); data=json.loads(raw)
+          assert data['mcn072_qualified'] is False and data['postgresql_mutations'] == 0
+          assert data['deployed_queue_to_postgres_correspondence'] is False
+          assert open(f+'.sha256').read().split()[0] == hashlib.sha256(raw).hexdigest()
+          print('MCN072_PG_CATALOG_FAIL_CLOSED',data['status'])
+          PY
+      - name: Upload only sanitized database-table-presence receipt
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: musitu-mcn072-named-pg-catalog-readonly-20261128
+          path: |
+            mcn072-pg-readonly-catalog.json
+            mcn072-pg-readonly-catalog.json.sha256
+          if-no-files-found: warn
+          retention-days: 7
