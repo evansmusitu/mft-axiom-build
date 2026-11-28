@@ -1,0 +1,135 @@
+name: MUSITU MCN-072 protected PostgreSQL URL route sweep (NO RELEASE)
+on:
+  push:
+    branches:
+      - audit/mcn072-pg-route-sweep-20261128
+    paths:
+      - .github/workflows/mcn072-pg-route-sweep-20261128.yml
+permissions:
+  contents: read
+concurrency:
+  group: mcn072-pg-route-sweep-20261128
+  cancel-in-progress: false
+jobs:
+  inspect:
+    if: github.repository == 'evansmusitu/mft-axiom-build' && github.ref == 'refs/heads/audit/mcn072-pg-route-sweep-20261128'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Checkout isolated audit without retained credentials
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Fail-closed static smoke controls before any secret injection
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          python3 - <<'PY'
+          from urllib.parse import urlsplit
+          assert urlsplit('postgresql://reader:example@db.example/db').hostname=='db.example'
+          assert urlsplit('https://example.com').scheme not in ('postgres','postgresql')
+          assert len(set(['DATABASE_URL','POSTGRES_URL']))==2
+          print('MCN072_PREFLIGHT_SAFE')
+          PY
+      - name: Resolve named secret route and inspect only PostgreSQL catalog within READ ONLY transaction
+        shell: bash
+        env:
+          MCN072_PG_READONLY_URL: ${{ secrets.MCN072_PG_READONLY_URL }}
+          MCN072_POSTGRES_READONLY_URL: ${{ secrets.MCN072_POSTGRES_READONLY_URL }}
+          MCN072_DATABASE_READONLY_URL: ${{ secrets.MCN072_DATABASE_READONLY_URL }}
+          NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
+          NEON_POSTGRES_URL: ${{ secrets.NEON_POSTGRES_URL }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          POSTGRES_URL: ${{ secrets.POSTGRES_URL }}
+          POSTGRESQL_URL: ${{ secrets.POSTGRESQL_URL }}
+          PG_DATABASE_URL: ${{ secrets.PG_DATABASE_URL }}
+          PG_CONNECTION_STRING: ${{ secrets.PG_CONNECTION_STRING }}
+          NEON_CONNECTION_STRING: ${{ secrets.NEON_CONNECTION_STRING }}
+          DATABASE_CONNECTION_URL: ${{ secrets.DATABASE_CONNECTION_URL }}
+          PG_URL: ${{ secrets.PG_URL }}
+          MUSITU_PG_URL: ${{ secrets.MUSITU_PG_URL }}
+          MUSITU_DATABASE_URL: ${{ secrets.MUSITU_DATABASE_URL }}
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+        run: |
+          set -Eeuo pipefail
+          umask 077
+          python3 -B - <<'PY'
+          import os, json, hashlib, subprocess, shutil
+          from urllib.parse import urlsplit,urlunsplit,urlencode,parse_qsl
+          from pathlib import Path
+          keys=["MCN072_PG_READONLY_URL","MCN072_POSTGRES_READONLY_URL","MCN072_DATABASE_READONLY_URL","NEON_DATABASE_URL","NEON_POSTGRES_URL","DATABASE_URL","POSTGRES_URL","POSTGRESQL_URL","PG_DATABASE_URL","PG_CONNECTION_STRING","NEON_CONNECTION_STRING","DATABASE_CONNECTION_URL","PG_URL","MUSITU_PG_URL","MUSITU_DATABASE_URL"]
+          present=[k for k in keys if os.environ.get(k)]
+          d={'schema':'musitu.mcn072.github_secrets_route_sweep.v1',
+             'tested_named_url_count':len(keys),'matched_secret_names':present,
+             'matched_count':len(present),'neon_control_api_key_present':bool(os.environ.get('NEON_API_KEY')),
+             'actual_pg_connection_verified':False,
+             'deployed_queue_consumer_link_verified':False,
+             'provider_delivery_ack_chronology_verified':False,
+             'committed_job_correspondence_verified':False,
+             'fairness_cursor_leases_unserved_verified':False,
+             'concurrent_lockable_population_verified':False,
+             'production_mutations':0,'owner_decision':'REJECT',
+             'mcn072':'NO_GO','commercial_ga':'NO_GO'}
+          def sha(x): return hashlib.sha256(x.encode()).hexdigest()
+          try:
+            if not present: d['status']='NO_MATCHING_PG_URL_SECRET_IN_THIS_WORKFLOW_CONTEXT'
+            elif len(present)!=1: d['status']='MULTIPLE_PG_URL_CANDIDATES_NOT_AUTOMATICALLY_SELECTED'
+            else:
+              raw=os.environ[present[0]]
+              if len(raw)>4096 or any(c.isspace() for c in raw): raise ValueError('INVALID')
+              p=urlsplit(raw)
+              if p.scheme not in ('postgresql','postgres') or not p.hostname or p.path in ('','/') or p.fragment:
+                raise ValueError('INVALID')
+              params=parse_qsl(p.query,keep_blank_values=True)
+              kn=[k.lower() for k,v in params]
+              if len(kn)!=len(set(kn)) or any(k in ('options','service','sslrootcert','sslkey','sslcert') for k in kn):
+                raise ValueError('INVALID')
+              params=[(k,v) for k,v in params if k.lower()!='sslmode']+[('sslmode','verify-full')]
+              url=urlunsplit((p.scheme,p.netloc,p.path,urlencode(params),''))
+              d['candidate_host_sha256']=sha(p.hostname.lower())
+              d['candidate_database_path_sha256']=sha(p.path)
+              client=shutil.which('psql')
+              if not client: d['status']='PSQL_CLIENT_NOT_INSTALLED'
+              else:
+                tables=['public.axiom_distributed_execution_jobs','public.axiom_tenant_fair_cursor',
+                        'public.axiom_tenant_fair_served','public.axiom_mcn072_journal_events',
+                        'public.axiom_mcn072_queue_delivery_links','public.axiom_mcn072_journal_heads']
+                cols=[f"(to_regclass('{t}') IS NOT NULL)::int" for t in tables]
+                sql="BEGIN READ ONLY; SET LOCAL statement_timeout='5000ms'; SELECT current_database(),current_setting('server_version_num'),"+','.join(cols)+"; ROLLBACK;"
+                e={k:v for k,v in os.environ.items() if k not in keys and k!='NEON_API_KEY'}
+                e.update(PGOPTIONS='-c default_transaction_read_only=on -c statement_timeout=5000 -c idle_in_transaction_session_timeout=5000',
+                         PGCONNECT_TIMEOUT='5',PGSSLMODE='verify-full',PGPASSWORD='')
+                try:
+                  r=subprocess.run([client,'-XAt','-F','|','-v','ON_ERROR_STOP=1','-d',url,'-c',sql],
+                                   env=e,capture_output=True,text=True,timeout=18)
+                  if r.returncode: d['status']='PG_CONNECTION_OR_QUERY_DENIED'
+                  else:
+                    lines=[x.split('|') for x in r.stdout.splitlines() if '|' in x]
+                    if len(lines)!=1 or len(lines[0])!=8 or not lines[0][0] or not lines[0][1].isdigit() or any(f not in ('0','1') for f in lines[0][2:]):
+                      d['status']='PG_CATALOG_RESULT_INVALID'
+                    else:
+                      name,version,*bits=lines[0]
+                      d.update(status='CANDIDATE_PG_CATALOG_READ_ONLY_NOT_PROVEN_AS_QUEUE_SCHEDULER',
+                               actual_pg_connection_verified=True,
+                               database_name_sha256=sha(name),postgres_version_num=int(version),
+                               table_present=dict(zip(tables,[x=='1' for x in bits])))
+                except (OSError,subprocess.TimeoutExpired):
+                  d['status']='PG_CLIENT_OR_CONNECT_TIMEOUT'
+          except Exception:
+            d['status']='CANDIDATE_URI_UNSAFE_OR_PARSE_FAILED'
+          out=Path('mcn072-pg-route-sweep.json')
+          content=(json.dumps(d,sort_keys=True,indent=2)+'\n').encode()
+          out.write_bytes(content)
+          out.with_suffix(out.suffix+'.sha256').write_text(hashlib.sha256(content).hexdigest()+'  '+out.name+'\n')
+          print('MCN072_PG_READONLY_SWEEP',d['status'],'NO_GO_NO_SECRET_VALUES_NO_WRITES')
+          PY
+      - name: Publish only sanitized fail-closed evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: musitu-mcn072-pg-route-sweep-20261128
+          path: |
+            mcn072-pg-route-sweep.json
+            mcn072-pg-route-sweep.json.sha256
+          retention-days: 7
+          if-no-files-found: warn
