@@ -1,0 +1,102 @@
+✖ refresh cannot restore access after revoked parent key (35.823763ms)
+✖ refresh cannot restore access after disabled parent key (14.364095ms)
+✖ refresh cannot restore access after revocation timestamp despite active status (11.433102ms)
+✔ access expiry does not shorten a still-valid refresh grant (13.903781ms)
+✖ a completed public revocation before the issuance transaction wins the refresh race (11.921308ms)
+✖ a failed refresh issuance rolls back retirement of the original credentials (11.567214ms)
+✔ concurrent refresh has one winner and rejects old access and refresh credentials (13.092381ms)
+ℹ tests 7
+ℹ suites 0
+ℹ pass 2
+ℹ fail 5
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 211.643103
+
+✖ failing tests:
+
+test at customer_frontier/tests/oauth_refresh_revocation.test.mjs:29:3
+✖ refresh cannot restore access after revoked parent key (35.823763ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  200 !== 400
+  
+      at TestContext.<anonymous> (file:///workspace/scratch/bc4651aff037/axiom-release-revocation-20261129/customer_frontier/tests/oauth_refresh_revocation.test.mjs:32:9)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 200,
+    expected: 400,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at customer_frontier/tests/oauth_refresh_revocation.test.mjs:29:3
+✖ refresh cannot restore access after disabled parent key (14.364095ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  200 !== 400
+  
+      at TestContext.<anonymous> (file:///workspace/scratch/bc4651aff037/axiom-release-revocation-20261129/customer_frontier/tests/oauth_refresh_revocation.test.mjs:32:9)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 200,
+    expected: 400,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at customer_frontier/tests/oauth_refresh_revocation.test.mjs:29:3
+✖ refresh cannot restore access after revocation timestamp despite active status (11.433102ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  200 !== 400
+  
+      at TestContext.<anonymous> (file:///workspace/scratch/bc4651aff037/axiom-release-revocation-20261129/customer_frontier/tests/oauth_refresh_revocation.test.mjs:32:9)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 200,
+    expected: 400,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at customer_frontier/tests/oauth_refresh_revocation.test.mjs:46:1
+✖ a completed public revocation before the issuance transaction wins the refresh race (11.921308ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  200 !== 400
+  
+      at TestContext.<anonymous> (file:///workspace/scratch/bc4651aff037/axiom-release-revocation-20261129/customer_frontier/tests/oauth_refresh_revocation.test.mjs:56:37)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 200,
+    expected: 400,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at customer_frontier/tests/oauth_refresh_revocation.test.mjs:62:1
+✖ a failed refresh issuance rolls back retirement of the original credentials (11.567214ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  401 !== 200
+  
+      at TestContext.<anonymous> (file:///workspace/scratch/bc4651aff037/axiom-release-revocation-20261129/customer_frontier/tests/oauth_refresh_revocation.test.mjs:66:9)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 401,
+    expected: 200,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
