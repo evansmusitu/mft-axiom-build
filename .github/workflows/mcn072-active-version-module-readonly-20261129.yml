@@ -1,0 +1,166 @@
+name: MUSITU MCN-072 active Worker version module witness GET-only
+on:
+  push:
+    branches:
+      - audit/mcn072-active-version-module-readonly-20261129
+    paths:
+      - .github/workflows/mcn072-active-version-module-readonly-20261129.yml
+permissions:
+  contents: read
+concurrency:
+  group: mcn072-active-version-readonly-20261129
+  cancel-in-progress: false
+jobs:
+  witness:
+    if: github.repository == 'evansmusitu/mft-axiom-build' && github.ref == 'refs/heads/audit/mcn072-active-version-module-readonly-20261129'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Checkout immutable baseline without retained GitHub credentials
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Pin original provider verifier and test its adverse controls before injecting secret
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          test "$(git hash-object qualification/mcn072_cloudflare_consumer_field_diag.py)" = "2e907fb3460d3cc19c6709775bff35fe043d16c8"
+          test "$(git hash-object tests/test_mcn072_cloudflare_consumer_field_diag.py)" = "2daa6320d3a88bc14396b70add9cd61a994942a5"
+          PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest discover -s tests -p 'test_mcn072_cloudflare_consumer_field_diag.py' -q
+      - name: Inspect actual deployed Worker version module fingerprints via Cloudflare API GET
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -Eeuo pipefail
+          umask 077
+          PYTHONDONTWRITEBYTECODE=1 python3 -B - <<'PY'
+          import os,re,json,hashlib,urllib.request,urllib.error
+          from datetime import datetime,timezone
+          from pathlib import Path
+          from qualification import mcn072_cloudflare_consumer_field_diag as base
+          result=dict(schema="musitu.mcn072.active_worker_version_modules_getonly.v1",
+                      observed_utc=datetime.now(timezone.utc).isoformat(),method="GET",
+                      cloudflare_mutations=0,raw_source_exported=False,
+                      queue_to_actual_postgres_authenticated=False,
+                      provider_delivery_retry_ack_authenticated=False,
+                      committed_postgres_job_join_verified=False,
+                      fairness_cursor_lease_history_verified=False,
+                      exhaustive_concurrent_lockable_population_verified=False,
+                      owner_decision="REJECT",mcn072="NO_GO",commercial_ga="NO_GO")
+          def get(path,token,opener,max_bytes=8388608):
+            if not path.startswith('/client/v4/accounts/'+base.ACCOUNT+'/workers/workers'):
+              raise base.ProbeFailure("UNAPPROVED_WORKER_VERSION_PATH")
+            req=urllib.request.Request(base.BASE+path,method='GET',headers={
+              'Authorization':'Bearer '+token,'Accept':'application/json',
+              'User-Agent':'MUSITU-MCN072-DeployedVersion-GETONLY/1.0'})
+            try:
+              with opener.open(req,timeout=18) as response:
+                if response.status!=200 or 'json' not in response.headers.get('Content-Type','').lower():
+                  raise base.ProbeFailure('PROVIDER_RESPONSE_INVALID')
+                raw=response.read(max_bytes+1)
+              if len(raw)>max_bytes:raise base.ProbeFailure("PROVIDER_RESPONSE_EXCEEDS_BOUND")
+              data=json.loads(raw,object_pairs_hook=base.unique_object)
+              if type(data)!=dict or data.get('success') is not True:raise base.ProbeFailure('PROVIDER_ERROR_ENVELOPE')
+              return data,base.sha(raw)
+            except urllib.error.HTTPError as e:
+              raise base.ProbeFailure('PROVIDER_HTTP_'+str(e.code)) from None
+            except (TimeoutError,urllib.error.URLError,OSError):
+              raise base.ProbeFailure('PROVIDER_TRANSPORT_UNAVAILABLE') from None
+          try:
+            token=os.environ.get('CLOUDFLARE_API_TOKEN','')
+            if base.sha(base.ACCOUNT)!='68d517b5b40ac48a42707ecc6bdec18e28a12255efc450857f297b3c91e2b6f2':
+              raise base.ProbeFailure('ACCOUNT_PIN_MISMATCH')
+            if not 12<=len(token)<=4096 or any(x.isspace() for x in token):
+              raise base.ProbeFailure('TOKEN_UNAVAILABLE')
+            opener=urllib.request.build_opener(urllib.request.ProxyHandler({}),base.NoRedirect())
+            inv,_=base.fetch(base.LIST_PATH,token,opener)
+            rows=inv.get('result')
+            info=inv.get('result_info')
+            if type(rows)!=list or len(rows)!=1 or type(info)!=dict or info.get('total_count')!=1 or info.get('total_pages')!=1:
+              raise base.ProbeFailure("QUEUE_INVENTORY_INCOMPLETE")
+            qid=base.checked_id(rows[0].get('queue_id'))
+            detail,_=base.fetch(base.PREFIX+'/'+qid,token,opener)
+            qr=detail.get('result')
+            if type(qr)!=dict or qr.get('queue_id')!=qid or type(qr.get('queue_name'))!=str:
+              raise base.ProbeFailure("QUEUE_DETAIL_INVALID")
+            qname=qr['queue_name']
+            d=base.indexed(qr.get('consumers'),qname)
+            bylist,_=base.fetch(base.PREFIX+'/'+qid+'/consumers',token,opener)
+            l=base.indexed(bylist.get('result'),qname)
+            if len(d)!=1 or d.keys()!=l.keys():raise base.ProbeFailure("CONSUMER_ID_MISMATCH")
+            cid=next(iter(d))
+            exact,_=base.fetch(base.PREFIX+'/'+qid+'/consumers/'+cid,token,opener)
+            e=exact.get('result')
+            if type(e)!=dict or base.validate_consumer(e,qname)!=(cid,'worker'):
+              raise base.ProbeFailure("EXACT_CONSUMER_INVALID")
+            alias=[base.script_alias_value(x) for x in (d[cid],l[cid],e)]
+            if alias[0] is None or alias.count(alias[0])!=3:raise base.ProbeFailure("SCRIPT_ALIAS_CONFLICT")
+            script=alias[0]
+            worker_names,_,complete=base.worker_listing(token,opener)
+            if script not in worker_names or not complete:raise base.ProbeFailure("WORKER_INVENTORY_NOT_COMPLETE")
+            deployment,_=base.fetch(base.WORKERS_PREFIX+script+'/deployments',token,opener)
+            deployments=deployment.get('result',{}).get('deployments')
+            if type(deployments)!=list or not deployments or len(deployments)>10:
+              raise base.ProbeFailure("DEPLOYMENTS_INVALID")
+            versions=deployments[0].get('versions')
+            if type(versions)!=list or len(versions)!=1 or versions[0].get('percentage')!=100:
+              raise base.ProbeFailure("ACTIVE_VERSION_NOT_UNIQUE")
+            vid=versions[0].get('version_id')
+            if type(vid)!=str or not base.VERSION_ID_RE.fullmatch(vid):
+              raise base.ProbeFailure("VERSION_ID_INVALID")
+            v,_=base.fetch(base.WORKERS_PREFIX+script+'/versions/'+vid,token,opener)
+            if v.get('result',{}).get('id')!=vid:raise base.ProbeFailure('VERSION_RESPONSE_ID_MISMATCH')
+            result.update(status='ACTIVE_VERSION_IDENTIFIED_ONLY',
+              queue_sha256=base.sha(qid),consumer_sha256=base.sha(cid),
+              script_sha256=base.sha(script),active_version_sha256=base.sha(vid),
+              active_handler_queue='queue' in v['result'].get('resources',{}).get('script',{}).get('handlers',[]))
+            worker_inv,worker_inv_sha=get(f'/client/v4/accounts/{base.ACCOUNT}/workers/workers?per_page=100',token,opener)
+            w=worker_inv.get('result')
+            if type(w)!=list or not 1<=len(w)<=100:raise base.ProbeFailure('WORKERS_V2_LIST_INVALID')
+            candidates=[x for x in w if type(x)==dict and x.get('name')==script]
+            if len(candidates)!=1:raise base.ProbeFailure('WORKER_V2_EXACT_NAME_NOT_FOUND')
+            wid=candidates[0].get('id')
+            if type(wid)!=str or not base.VERSION_ID_RE.fullmatch(wid):raise base.ProbeFailure('WORKER_V2_ID_FORMAT_INVALID')
+            # GET is non-mutating; include=modules returns code for the specifically
+            # verified deployed version, never source of an arbitrary/latest version.
+            result['worker_id_sha256']=base.sha(wid)
+            modulepath=f'/client/v4/accounts/{base.ACCOUNT}/workers/workers/{wid}/versions/{vid}?include=modules'
+            data,response_sha=get(modulepath,token,opener,max_bytes=16777216)
+            res=data.get('result')
+            if type(res)!=dict or res.get('id')!=vid:raise base.ProbeFailure('MODULE_VERSION_IDENTITY_MISMATCH')
+            modules=res.get('modules')
+            if not modules:
+              raise base.ProbeFailure('MODULE_BYTES_NOT_AVAILABLE')
+            # Strict source-only marker scan, NO module source/body in artifact.
+            raw=json.dumps(modules,sort_keys=True,ensure_ascii=False).encode()
+            result.update(status='ACTIVE_VERSION_MODULES_READ',
+              version_modules_response_sha256=response_sha,
+              module_structure_sha256=base.sha(raw),
+              module_encoded_json_bytes=len(raw),
+              source_marker_presence={name:(name.encode() in raw) for name in (
+                'axiom_distributed_execution_jobs','axiom_tenant_fair_cursor',
+                'axiom_tenant_fair_served','axiom_mcn072_journal_events',
+                'mcn072','Mcn072PostgresJournal','postgresql','neon','queue')},
+              source_markers_are_not_execution_proof=True)
+          except base.ProbeFailure as exc:
+            result.update(status='BLOCKED',reason_code=str(exc))
+          except Exception:
+            result.update(status='BLOCKED',reason_code='UNEXPECTED_FAIL_CLOSED')
+          out=Path('mcn072-active-worker-version-only.json')
+          raw=(json.dumps(result,indent=2,sort_keys=True)+'\n').encode()
+          out.write_bytes(raw)
+          Path(str(out)+'.sha256').write_text(base.sha(raw)+'  '+out.name+'\n')
+          print('MCN072_ACTIVE_VERSION_MODULE_STATUS',result['status'],
+                'REASON',result.get('reason_code','NONE'),'NO_GO')
+          PY
+      - name: Retain only sanitized version-identity evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: mcn072-active-version-source-witness-20261129
+          path: |
+            mcn072-active-worker-version-only.json
+            mcn072-active-worker-version-only.json.sha256
+          if-no-files-found: warn
+          retention-days: 7
