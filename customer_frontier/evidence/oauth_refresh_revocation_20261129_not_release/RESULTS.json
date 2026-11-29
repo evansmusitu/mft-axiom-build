@@ -1,0 +1,93 @@
+{
+  "schema": "musitu.axiom.oauth-refresh-revocation-candidate.v1",
+  "recorded_date": "2026-11-29",
+  "timezone": "Africa/Harare",
+  "base_commit": "2c9902437a9d0b1ae133289bd4f715a93147f493",
+  "base_tree": "9d81507e5d0b4314a0d6c2bea9a114f9fae0a478",
+  "owner_shared_token_risk": {
+    "disposition": "DEFERRED_OWNER_ACCEPTED_RISK",
+    "instruction": "Let's just accept the risk of this and do other needed for release since if we keep focusing on this token we might disrupt other projects",
+    "scope": "The unresolved zone referenced by eleven tokens and the four all-zone grants from the 28 November scope readback.",
+    "provider_permissions_changed": false,
+    "credential_rotation_or_revocation_performed": false,
+    "effective_separation_proven": false,
+    "admission_policy_override_implemented": false,
+    "continue_independent_release_work": true
+  },
+  "baseline": {
+    "checks": 7,
+    "pass": 2,
+    "fail": 5,
+    "source_unmodified": true
+  },
+  "local_validation": {
+    "focused_new_sqlite": {
+      "pass": 9,
+      "fail": 0,
+      "skipped": 0
+    },
+    "all_node": {
+      "pass": 568,
+      "fail": 0,
+      "skipped": 0
+    },
+    "all_python": {
+      "pass": 348,
+      "fail": 0
+    },
+    "actual_local_workerd_d1": {
+      "pass": 39,
+      "fail": 0,
+      "skipped": 0,
+      "new_checks": 6
+    },
+    "node": "v24.22.3",
+    "python": "3.12.14",
+    "miniflare": "4.20260730.0"
+  },
+  "log_digests": {
+    "baseline": {
+      "sha256": "b8a1be8c1589414da8e53dfe07e7f5362a989eee98e974873461ac3c96d1d634",
+      "bytes": 4324
+    },
+    "focused": {
+      "sha256": "8c1d30d00219bcd14c3ce07d4204c6e828b5ac38f6aca3b3ea6f26eab1110b8f",
+      "bytes": 1437
+    },
+    "full-node": {
+      "sha256": "434e48119818d74e59219bc550699000e3c5c458c90c81c9c8d458d0f7438e86",
+      "bytes": 48243
+    },
+    "full-python": {
+      "sha256": "d167811b218a392cf6a878d0af61c774b2c63a6c8ce7d3979169c617e88f0249",
+      "bytes": 53229
+    },
+    "full-workerd": {
+      "sha256": "99d67d97c0e030fe6a4f2e04dbb2d99318f85a3ebc7592c3c58674960511f089",
+      "bytes": 6019
+    },
+    "workerd-focused": {
+      "sha256": "c7424bea62685ebc86f5b8262915757617e746b2eeaa38e02a310581aaceaf06",
+      "bytes": 675
+    }
+  },
+  "qualification_limits": {
+    "hosted_application": false,
+    "real_customer_or_idp_acceptance": false,
+    "global_signout": false,
+    "inflight_cancellation": false,
+    "cross_database_atomicity": false,
+    "new_descendant_family_revocation_semantics": false
+  },
+  "cloudflare_mutations": 0,
+  "database_migrations": 0,
+  "deployment_performed": false,
+  "remote_ci": "NOT_YET_OBSERVED",
+  "independent_review": "REQUIRED",
+  "gate3_closed": false,
+  "gate4_closed": false,
+  "B27": "FAILED_IN_SYNTHETIC_ATTACK",
+  "parity_superiority": "NOT_CERTIFIED",
+  "unavailable_final_usage": "UNKNOWN",
+  "release_status": "NOT_RELEASE"
+}
