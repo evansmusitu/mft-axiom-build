@@ -22,24 +22,33 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
-      - name: Verify unchanged GET-only probe and tests before using existing secret
+      - name: Pin existing schema and aggregate readers before credential
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git hash-object customer_frontier/qualification/identity_staging_topology_readonly.py)" = 'dd2bbacbca721b6cca585f37886c4a4ae4fa12bd'
-          test "$(git hash-object customer_frontier/tests/test_identity_staging_topology_readonly.py)" = 'cd03ed75b7c50ecdbf0d8361de71265bd5310872'
-          python3 -m unittest discover -s customer_frontier/tests -p test_identity_staging_topology_readonly.py -v
-      - name: Observe current hosted configuration without deploying or changing credentials
+          test "$(git hash-object customer_frontier/customer_control_plane/zitadel_session_broker_candidate.sql)" = '8ee3d092d2634e7fc44fc65db4b44e9fce2058fc'
+          test "$(git hash-object customer_frontier/qualification/existing_stage_idp_schema_parity_readonly.py)" = 'b2e16d95e099bad66574999be563caa38077164a'
+          test "$(git hash-object customer_frontier/tests/test_existing_stage_idp_schema_parity_readonly.py)" = 'dc818a0550698dd57717ee2b6e7cd9ae42bfea26'
+          test "$(git hash-object customer_frontier/qualification/stage_canonical_aggregate_readonly.py)" = '4a5d364699317c715139e85559df7d02c7e061c1'
+          test "$(git hash-object customer_frontier/tests/test_stage_canonical_aggregate_readonly.py)" = 'e222f603a3fc34a218a4252fac4f6fe0144e70e0'
+          python3 -m unittest discover -s customer_frontier/tests -p test_existing_stage_idp_schema_parity_readonly.py -v
+          python3 -m unittest discover -s customer_frontier/tests -p test_stage_canonical_aggregate_readonly.py -v
+      - name: Verify current schema and scalar readiness without reading customer values
         shell: bash
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |
           set -uo pipefail
-          result=0
-          python3 customer_frontier/qualification/identity_staging_topology_readonly.py || result=$?
-          test -s axiom-stage-idp-custody-topology-readonly.json || exit 4
-          echo 'AXIOM_CURRENT_LOGIN_METADATA_BEGIN'
-          cat axiom-stage-idp-custody-topology-readonly.json
-          echo 'AXIOM_CURRENT_LOGIN_METADATA_END'
-          echo "READ_ONLY_STAGE_CLASSIFICATION_EXIT=$result"
-          exit "$result"
+          schema_result=0
+          python3 customer_frontier/qualification/existing_stage_idp_schema_parity_readonly.py || schema_result=$?
+          aggregate_result=0
+          python3 customer_frontier/qualification/stage_canonical_aggregate_readonly.py || aggregate_result=$?
+          test -s axiom-existing-staging-idp-schema-parity.json || exit 4
+          test -s axiom-stage-canonical-aggregate-readonly.json || exit 4
+          echo 'AXIOM_CURRENT_LOGIN_SCHEMA_BEGIN'
+          cat axiom-existing-staging-idp-schema-parity.json
+          echo 'AXIOM_CURRENT_LOGIN_SCHEMA_END'
+          echo 'AXIOM_CURRENT_LOGIN_AGGREGATES_BEGIN'
+          cat axiom-stage-canonical-aggregate-readonly.json
+          echo 'AXIOM_CURRENT_LOGIN_AGGREGATES_END'
+          test "$schema_result" -eq 0 && test "$aggregate_result" -eq 0
