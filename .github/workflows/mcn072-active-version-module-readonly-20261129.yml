@@ -133,16 +133,42 @@ jobs:
             modules=res.get('modules')
             if not modules:
               raise base.ProbeFailure('MODULE_BYTES_NOT_AVAILABLE')
-            # Strict source-only marker scan, NO module source/body in artifact.
-            raw=json.dumps(modules,sort_keys=True,ensure_ascii=False).encode()
-            result.update(status='ACTIVE_VERSION_MODULES_READ',
+            # Provider gives content_base64; compare decoded script bytes, not encoded text.
+            # Refuse to claim marker absence if decoding is incomplete/ambiguous.
+            import base64,binascii
+            if type(modules)!=list or not 1<=len(modules)<=100:
+              raise base.ProbeFailure('MODULES_SCHEMA_INVALID')
+            decoded=[]
+            module_types=[]
+            keys_seen=set()
+            for module in modules:
+              if type(module)!=dict: raise base.ProbeFailure('MODULE_ENTRY_SCHEMA_INVALID')
+              keys_seen.update(module.keys())
+              candidate=module.get('content_base64')
+              if type(candidate)!=str:
+                raise base.ProbeFailure('MODULE_CONTENT_BASE64_MISSING')
+              try:
+                chunk=base64.b64decode(candidate,validate=True)
+              except (ValueError,binascii.Error):
+                raise base.ProbeFailure('MODULE_BASE64_DECODING_FAILED')
+              if not chunk or len(chunk)>4194304:
+                raise base.ProbeFailure('MODULE_DECODED_CONTENT_BOUNDS')
+              decoded.append(chunk)
+              module_types.append(module.get('content_type') if type(module.get('content_type'))==str else 'UNSPECIFIED')
+            material=b'\\n'.join(decoded)
+            if len(material)>12582912:
+              raise base.ProbeFailure('MODULE_TOTAL_CONTENT_BOUNDS')
+            markers=('axiom_distributed_execution_jobs','axiom_tenant_fair_cursor',
+              'axiom_tenant_fair_served','axiom_mcn072_journal_events',
+              'mcn072','Mcn072PostgresJournal','postgresql','neon','queue')
+            result.update(status='ACTIVE_VERSION_MODULES_DECODED',
               version_modules_response_sha256=response_sha,
-              module_structure_sha256=base.sha(raw),
-              module_encoded_json_bytes=len(raw),
-              source_marker_presence={name:(name.encode() in raw) for name in (
-                'axiom_distributed_execution_jobs','axiom_tenant_fair_cursor',
-                'axiom_tenant_fair_served','axiom_mcn072_journal_events',
-                'mcn072','Mcn072PostgresJournal','postgresql','neon','queue')},
+              decoded_content_sha256=base.sha(material),
+              decoded_module_count=len(decoded),
+              decoded_total_bytes=len(material),
+              module_metadata_keys=sorted(keys_seen),
+              module_content_types=sorted(set(module_types)),
+              decoded_source_marker_presence={name:(name.encode() in material) for name in markers},
               source_markers_are_not_execution_proof=True)
           except base.ProbeFailure as exc:
             result.update(status='BLOCKED',reason_code=str(exc))
