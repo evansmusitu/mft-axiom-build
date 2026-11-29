@@ -122,7 +122,7 @@ jobs:
             candidates=[x for x in w if type(x)==dict and x.get('name')==script]
             if len(candidates)!=1:raise base.ProbeFailure('WORKER_V2_EXACT_NAME_NOT_FOUND')
             wid=candidates[0].get('id')
-            if type(wid)!=str or not base.VERSION_ID_RE.fullmatch(wid):raise base.ProbeFailure('WORKER_V2_ID_FORMAT_INVALID')
+            if type(wid)!=str or not (base.VERSION_ID_RE.fullmatch(wid) or base.ID_RE.fullmatch(wid)):raise base.ProbeFailure('WORKER_V2_ID_FORMAT_INVALID')
             # GET is non-mutating; include=modules returns code for the specifically
             # verified deployed version, never source of an arbitrary/latest version.
             result['worker_id_sha256']=base.sha(wid)
