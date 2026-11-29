@@ -1,0 +1,111 @@
+name: AXIOM staging identity sign-in activation 20261129 (NO CUSTOMER RELEASE)
+on:
+  push:
+    branches: [ops/axiom-customer-login-readback-20261129]
+    paths: [.github/workflows/axiom-staging-identity-login-activate-20261129.yml]
+permissions:
+  contents: read
+concurrency:
+  group: axiom-staging-identity-login-activate-20261129
+  cancel-in-progress: false
+jobs:
+  activate-reviewed-staging-signin:
+    if: >-
+      github.repository == 'evansmusitu/mft-axiom-build' &&
+      github.actor == 'evansmusitu' &&
+      github.ref == 'refs/heads/ops/axiom-customer-login-readback-20261129' &&
+      github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Pin reviewed identity core and bounded activation source before credential
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git hash-object customer_frontier/customer_control_plane/zitadel_session_worker_candidate.mjs)" = '456e7d63dfa2470ff72b497e80610ee259a7e09a'
+          test "$(git hash-object customer_frontier/customer_control_plane/staging_identity_frontdoor.mjs)" = '319a1f63eb76c8f24d17213b46ca5b79376c6a2b'
+          test "$(git hash-object customer_frontier/customer_control_plane/zitadel_session_broker_candidate.mjs)" = '24d8cef5737beac2d88ec0f24868920da1206254'
+          test "$(git hash-object customer_frontier/customer_control_plane/oauth_handoff_frontdoor_candidate.mjs)" = 'bc0887caf6eb90a1d9e1a9249c71ddf17df1c1c1'
+          test "$(git hash-object customer_frontier/customer_control_plane/zitadel_provider_tokens_candidate.mjs)" = 'e6e4344b6b1a9416032fe78dc9602710d278bb23'
+          test "$(git hash-object customer_frontier/customer_control_plane/oauth_handoff_contract_candidate.mjs)" = '12bfaaed63eb28122c2dac17ede7473d780e3f7e'
+          test "$(git hash-object customer_frontier/customer_control_plane/identity_session.mjs)" = '727a4c24810e56b8a771e0aaeaa7c70673c2194e'
+          test "$(git hash-object customer_frontier/qualification/owner_login_stage_frontdoor_candidate.mjs)" = 'b4d5ffde8ad383ac792095e80941346f9f83c0d7'
+          test "$(git hash-object customer_frontier/qualification/owner_login_stage_frontdoor.test.mjs)" = '328a835b8ebb7d9fd3e3a1af65bc11010c73af9a'
+          test "$(git hash-object customer_frontier/qualification/deploy_owner_login_stage_20261129.py)" = '6f1ef0717a882c33119bbe147f184296b2de27c4'
+          test "$(git hash-object customer_frontier/qualification/test_deploy_owner_login_stage_20261129.py)" = 'ae21cda4d398c8dc55aebc59c333e389667adbb8'
+          test "$(git hash-object customer_frontier/runtime_acceptance/owner_login_stage_frontdoor_runtime.test.mjs)" = '6319d0b4ea20a2ded0274329acad9ea1beeb567c'
+          test "$(git hash-object customer_frontier/qualification/existing_stage_idp_schema_parity_readonly.py)" = 'b2e16d95e099bad66574999be563caa38077164a'
+          test "$(git hash-object customer_frontier/qualification/stage_canonical_aggregate_readonly.py)" = '4a5d364699317c715139e85559df7d02c7e061c1'
+          test "$(git hash-object customer_frontier/customer_control_plane/zitadel_session_broker_candidate.sql)" = '8ee3d092d2634e7fc44fc65db4b44e9fce2058fc'
+      - name: Verify candidate and staging ingress before hosted changes
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --test customer_frontier/tests/*.test.mjs
+          node --test customer_frontier/qualification/owner_login_stage_frontdoor.test.mjs
+          python3 -m unittest discover -s customer_frontier/tests -p 'test_*.py'
+          python3 -m unittest discover -s customer_frontier/qualification -p test_deploy_owner_login_stage_20261129.py -v
+      - name: Install locked local runtime without install scripts
+        working-directory: customer_frontier/runtime_acceptance
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Actual local runtime acceptance before hosted changes
+        working-directory: customer_frontier/runtime_acceptance
+        run: |
+          set -e
+          npm test
+          node --test owner_login_stage_frontdoor_runtime.test.mjs
+      - name: Build exact source without deployment credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --prefix /tmp/axiom-login-builder --ignore-scripts --no-audit --no-fund esbuild@0.25.5
+          mkdir login-stage-build
+          node - <<'JS'
+          const esbuild=require('/tmp/axiom-login-builder/node_modules/esbuild');
+          for (const [name,entry] of Object.entries({
+            private:'customer_frontier/customer_control_plane/zitadel_session_worker_candidate.mjs',
+            frontdoor:'customer_frontier/qualification/owner_login_stage_frontdoor_candidate.mjs'
+          })) esbuild.buildSync({entryPoints:[entry],bundle:true,format:'esm',platform:'browser',
+            target:'es2022',external:['cloudflare:workers'],outfile:'login-stage-build/'+name+'.mjs'});
+          JS
+          python3 - <<'PY'
+          import hashlib,json,os,subprocess
+          from pathlib import Path
+          p=Path('login-stage-build')
+          m={'source_commit':os.environ['GITHUB_SHA'],'source_tree':subprocess.check_output(['git','rev-parse','HEAD^{tree}'],text=True).strip(),
+             'sha256':{name:hashlib.sha256((p/(name+'.mjs')).read_bytes()).hexdigest() for name in ['private','frontdoor']}}
+          (p/'manifest.json').write_text(json.dumps(m,indent=2)+'\n')
+          print(json.dumps(m,sort_keys=True))
+          PY
+      - name: Fresh exact schema and inactive-account readback with no SQL writes
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          python3 customer_frontier/qualification/existing_stage_idp_schema_parity_readonly.py
+          python3 customer_frontier/qualification/stage_canonical_aggregate_readonly.py
+      - name: Activate sign-in only in two fixed staging Workers under owner request
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          AXIOM_STAGING_LOGIN_ACTIVATION: owner_requested_20261129
+        run: python3 customer_frontier/qualification/deploy_owner_login_stage_20261129.py
+      - name: Preserve sanitized outcome including any rollback uncertainty
+        if: always()
+        shell: bash
+        run: |
+          if test -s axiom-staging-login-activation.json; then
+            echo AXIOM_STAGING_ACTIVATION_RECEIPT_BEGIN
+            cat axiom-staging-login-activation.json
+            echo AXIOM_STAGING_ACTIVATION_RECEIPT_END
+          else
+            echo AXIOM_STAGING_ACTIVATION_NOT_ATTEMPTED
+          fi
