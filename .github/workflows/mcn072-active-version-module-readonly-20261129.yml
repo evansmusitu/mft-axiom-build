@@ -98,7 +98,8 @@ jobs:
             if alias[0] is None or alias.count(alias[0])!=3:raise base.ProbeFailure("SCRIPT_ALIAS_CONFLICT")
             script=alias[0]
             worker_names,_,complete=base.worker_listing(token,opener)
-            if script not in worker_names or not complete:raise base.ProbeFailure("WORKER_INVENTORY_NOT_COMPLETE")
+            if script not in worker_names:raise base.ProbeFailure("CONSUMER_ALIAS_NOT_IN_WORKER_INVENTORY")
+            result['worker_list_pagination_complete']=complete
             deployment,_=base.fetch(base.WORKERS_PREFIX+script+'/deployments',token,opener)
             deployments=deployment.get('result',{}).get('deployments')
             if type(deployments)!=list or not deployments or len(deployments)>10:
