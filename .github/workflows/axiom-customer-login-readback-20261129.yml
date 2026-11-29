@@ -26,9 +26,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git hash-object customer_frontier/qualification/hosted_idp_prerequisites_readonly.py)" = '4a0341bbc239e15db065931efd1e9b49bed60868'
-          test "$(git hash-object customer_frontier/qualification/test_hosted_idp_prerequisites_readonly.py)" = 'e9ad70d43335e7456e991c7778210ff1aaca4f3b'
-          (cd customer_frontier/qualification && python3 -m unittest -v test_hosted_idp_prerequisites_readonly.py)
+          test "$(git hash-object customer_frontier/qualification/identity_staging_topology_readonly.py)" = 'dd2bbacbca721b6cca585f37886c4a4ae4fa12bd'
+          test "$(git hash-object customer_frontier/tests/test_identity_staging_topology_readonly.py)" = 'cd03ed75b7c50ecdbf0d8361de71265bd5310872'
+          python3 -m unittest discover -s customer_frontier/tests -p test_identity_staging_topology_readonly.py -v
       - name: Observe current hosted configuration without deploying or changing credentials
         shell: bash
         env:
@@ -36,10 +36,10 @@ jobs:
         run: |
           set -uo pipefail
           result=0
-          python3 customer_frontier/qualification/hosted_idp_prerequisites_readonly.py || result=$?
-          test -s axiom-identity-staging-hosted-readonly.json || exit 4
+          python3 customer_frontier/qualification/identity_staging_topology_readonly.py || result=$?
+          test -s axiom-stage-idp-custody-topology-readonly.json || exit 4
           echo 'AXIOM_CURRENT_LOGIN_METADATA_BEGIN'
-          cat axiom-identity-staging-hosted-readonly.json
+          cat axiom-stage-idp-custody-topology-readonly.json
           echo 'AXIOM_CURRENT_LOGIN_METADATA_END'
           echo "READ_ONLY_STAGE_CLASSIFICATION_EXIT=$result"
           exit "$result"
