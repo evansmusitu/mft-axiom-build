@@ -35,8 +35,8 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |
           set -uo pipefail
-          python3 customer_frontier/qualification/hosted_idp_prerequisites_readonly.py
-          result=$?
+          result=0
+          python3 customer_frontier/qualification/hosted_idp_prerequisites_readonly.py || result=$?
           test -s axiom-identity-staging-hosted-readonly.json || exit 4
           echo 'AXIOM_CURRENT_LOGIN_METADATA_BEGIN'
           cat axiom-identity-staging-hosted-readonly.json
