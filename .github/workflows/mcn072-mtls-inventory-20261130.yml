@@ -1,0 +1,100 @@
+name: MCN-072 protected Cloudflare Workers mTLS cert inventory GET-only
+on:
+  push:
+    branches:
+      - audit/mcn072-mtls-certificate-topology-getonly-20261130
+    paths:
+      - .github/workflows/mcn072-mtls-inventory-20261130.yml
+permissions:
+  contents: read
+jobs:
+  witness:
+    if: github.repository == 'evansmusitu/mft-axiom-build' && github.ref == 'refs/heads/audit/mcn072-mtls-certificate-topology-getonly-20261130'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Negative scope tests without credential
+        run: |
+          python3 - <<'PY'
+          acct="93f395f5121954671f92fffa453d6b61"
+          target="/client/v4/accounts/"+acct+"/mtls_certificates"
+          assert len(acct)==32 and all(c in "0123456789abcdef" for c in acct)
+          assert target.endswith("/mtls_certificates")
+          assert target.count(acct)==1
+          print("MCN072_MTLS_READ_ONLY_SCOPE_TEST_OK")
+          PY
+      - name: Provider-authenticated GET and sanitized SHA-only inventory
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -Eeuo pipefail
+          umask 077
+          python3 - <<'PY'
+          import os,json,hashlib,urllib.request,urllib.error
+          from datetime import datetime,timezone
+          account="93f395f5121954671f92fffa453d6b61"
+          url="https://api.cloudflare.com/client/v4/accounts/"+account+"/mtls_certificates"
+          d={"schema":"musitu.mcn072.cloudflare_mtls_inventory_getonly.v1",
+             "observed_utc":datetime.now(timezone.utc).isoformat(),
+             "operation":"GET_ONLY","cloudflare_mutations":0,
+             "raw_certificates_exported":False,"private_keys_exported":False,
+             "certificate_inventory_authenticated":False,
+             "mtls_client_certificate_assigned_to_queue_worker":False,
+             "deployed_queue_to_postgres_verified":False,
+             "owner_decision":"REJECT","mcn072":"NO_GO","commercial_ga":"NO_GO"}
+          tok=os.environ.get("CF_TOKEN","")
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+            def redirect_request(self,*args,**kwargs):return None
+          def sha(x):return hashlib.sha256(x.encode()).hexdigest()
+          if not 12<=len(tok)<=4096 or any(c.isspace() for c in tok):
+            d["status"]="CLOUDFLARE_PROTECTED_TOKEN_ABSENT"
+          else:
+            req=urllib.request.Request(url,method="GET",headers={
+              "Authorization":"Bearer "+tok,"Accept":"application/json",
+              "User-Agent":"MUSITU-MCN072-GETONLY-CERT-INVENTORY"})
+            try:
+              with urllib.request.build_opener(NoRedirect()).open(req,timeout=15) as resp:
+                if resp.status!=200 or "json" not in resp.headers.get("Content-Type","").lower():
+                  raise RuntimeError("INVALID_PROVIDER_HTTP")
+                blob=resp.read(262145)
+              if len(blob)>262144:raise RuntimeError("BOUNDED_RESPONSE_EXCEEDED")
+              payload=json.loads(blob)
+              if type(payload)!=dict or payload.get("success") is not True:
+                raise RuntimeError("PROVIDER_ERROR_ENVELOPE")
+              items=payload.get("result")
+              if type(items)!=list or len(items)>250:
+                raise RuntimeError("INVALID_CERT_RESULT")
+              d["status"]="PROVIDER_MTLS_CERT_LIST_READ"
+              d["certificate_inventory_authenticated"]=True
+              d["certificate_count"]=len(items)
+              d["certificates_metadata_only"]=[]
+              for item in items:
+                if type(item)!=dict:raise RuntimeError("INVALID_CERT_ENTRY")
+                cid=item.get("id")
+                d["certificates_metadata_only"].append({
+                  "certificate_id_sha256":sha(cid) if isinstance(cid,str) and len(cid)<256 else None,
+                  "type":item.get("type") if item.get("type") in ("mtls","ca","origin-auth","custom") else "NOT_DISCLOSED",
+                  "expires_on":str(item.get("expires_on",""))[:64],
+                  "has_private_key":bool(item.get("private_key")),
+                  "has_certificate_chain":bool(item.get("certificates"))
+                })
+            except urllib.error.HTTPError as err:
+              d["status"]="PROVIDER_HTTP_"+str(err.code)
+            except (ValueError,OSError,RuntimeError,TimeoutError,urllib.error.URLError):
+              d["status"]="PROVIDER_READ_BLOCKED_OR_SCHEMA_INVALID"
+          b=(json.dumps(d,sort_keys=True,indent=2)+"\n").encode()
+          with open("mcn072-cf-mtls-inventory.json","wb") as f:f.write(b)
+          with open("mcn072-cf-mtls-inventory.json.sha256","w") as f:
+            f.write(hashlib.sha256(b).hexdigest()+"  mcn072-cf-mtls-inventory.json\n")
+          print("MCN072_MTLS_INVENTORY_STATUS",d["status"],"COUNT",d.get("certificate_count","UNKNOWN"),"NO_GO")
+          PY
+      - name: Publish only sanitized inventory metadata
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: mcn072-protected-cloudflare-mtls-inventory-20261130
+          path: |
+            mcn072-cf-mtls-inventory.json
+            mcn072-cf-mtls-inventory.json.sha256
+          if-no-files-found: warn
+          retention-days: 7
