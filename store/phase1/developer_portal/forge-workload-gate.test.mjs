@@ -1,3 +1,4 @@
+// Disposable locally signed fixtures; never a live GitHub credential.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {generateKeyPairSync,sign} from 'node:crypto';
