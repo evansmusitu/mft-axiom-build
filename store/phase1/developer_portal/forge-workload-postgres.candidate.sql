@@ -130,10 +130,52 @@ REVOKE ALL ON FUNCTION store_forge_private.issue_access_session(text,text,text,b
 GRANT EXECUTE ON FUNCTION store_forge_private.issue_access_session(text,text,text,bigint),store_forge_private.access_session_active(text,text,text,bigint) TO store_forge_gate_runtime;
 
 
-CREATE FUNCTION store_forge_private.submit_admission(text,text,text,bigint,text,bigint)
-RETURNS jsonb LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,store_forge_private AS $$ SELECT NULL::jsonb $$;
-CREATE FUNCTION store_forge_private.read_admission(text,text,text,bigint,uuid)
-RETURNS jsonb LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,store_forge_private AS $$ SELECT NULL::jsonb $$;
+
+-- Only pending metadata. Artifact bytes, signing, publication and review are separate gates.
+CREATE TABLE store_forge_private.admission (
+ id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+ product_id text NOT NULL CHECK(product_id='musitu-foundry-forge'),
+ source_commit text NOT NULL CHECK(source_commit ~ '^[a-f0-9]{40}$'),
+ artifact_sha256 text NOT NULL CHECK(artifact_sha256 ~ '^[a-f0-9]{64}$'),
+ artifact_bytes bigint NOT NULL CHECK(artifact_bytes BETWEEN 1 AND 1073741824),
+ created_by text NOT NULL REFERENCES store_forge_private.access_session(session_digest),
+ created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ UNIQUE(product_id,source_commit,artifact_sha256)
+);
+REVOKE ALL ON store_forge_private.admission FROM PUBLIC,store_forge_gate_runtime;
+
+CREATE FUNCTION store_forge_private.submit_admission(p_claim text,p_session text,p_commit text,p_expires bigint,p_sha text,p_bytes bigint)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,store_forge_private AS $fn$
+DECLARE
+ a store_forge_private.admission%ROWTYPE;
+BEGIN
+ IF p_sha IS NULL OR p_sha !~ '^[a-f0-9]{64}$' OR p_bytes IS NULL OR p_bytes NOT BETWEEN 1 AND 1073741824 THEN RETURN NULL; END IF;
+ -- access_session_active holds the current enrollment row lock to transaction end;
+ -- neither disabled enrollment nor a stale generation can authorize the write.
+ IF store_forge_private.access_session_active(p_claim,p_session,p_commit,p_expires) IS DISTINCT FROM true THEN RETURN NULL; END IF;
+ INSERT INTO store_forge_private.admission(product_id,source_commit,artifact_sha256,artifact_bytes,created_by)
+ VALUES('musitu-foundry-forge',p_commit,p_sha,p_bytes,p_session)
+ ON CONFLICT(product_id,source_commit,artifact_sha256) DO NOTHING;
+ SELECT * INTO a FROM store_forge_private.admission
+ WHERE product_id='musitu-foundry-forge' AND source_commit=p_commit AND artifact_sha256=p_sha;
+ IF NOT FOUND OR a.artifact_bytes<>p_bytes THEN RETURN NULL; END IF;
+ RETURN jsonb_build_object('id',a.id,'productId',a.product_id,'sourceCommit',a.source_commit,
+ 'artifactSha256',a.artifact_sha256,'artifactBytes',a.artifact_bytes,'status','pending_artifact_verification');
+END;
+$fn$;
+
+CREATE FUNCTION store_forge_private.read_admission(p_claim text,p_session text,p_commit text,p_expires bigint,p_id uuid)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,store_forge_private AS $fn$
+DECLARE
+ a store_forge_private.admission%ROWTYPE;
+BEGIN
+ IF p_id IS NULL OR store_forge_private.access_session_active(p_claim,p_session,p_commit,p_expires) IS DISTINCT FROM true THEN RETURN NULL; END IF;
+ SELECT * INTO a FROM store_forge_private.admission WHERE id=p_id AND product_id='musitu-foundry-forge' AND source_commit=p_commit;
+ IF NOT FOUND THEN RETURN NULL; END IF;
+ RETURN jsonb_build_object('id',a.id,'productId',a.product_id,'sourceCommit',a.source_commit,
+ 'artifactSha256',a.artifact_sha256,'artifactBytes',a.artifact_bytes,'status','pending_artifact_verification');
+END;
+$fn$;
 REVOKE ALL ON FUNCTION store_forge_private.submit_admission(text,text,text,bigint,text,bigint),store_forge_private.read_admission(text,text,text,bigint,uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION store_forge_private.submit_admission(text,text,text,bigint,text,bigint),store_forge_private.read_admission(text,text,text,bigint,uuid) TO store_forge_gate_runtime;
 

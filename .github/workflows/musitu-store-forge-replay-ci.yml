@@ -37,4 +37,5 @@ jobs:
           test "$(docker exec "$id" psql -U storepilot -d storepilot -Atc 'SELECT count(*) FROM store_forge_private.workload_claim')" = 0
           test "$(docker exec "$id" psql -U storepilot -d storepilot -Atc 'SELECT count(*) FROM store_forge_private.workload_enrollment')" = 0
           test "$(docker exec "$id" psql -U storepilot -d storepilot -Atc 'SELECT count(*) FROM store_forge_private.access_session')" = 0
+          test "$(docker exec "$id" psql -U storepilot -d storepilot -Atc 'SELECT count(*) FROM store_forge_private.admission')" = 0
           echo STORE_FORGE_DURABLE_REPLAY_REGRESSION=PASS
