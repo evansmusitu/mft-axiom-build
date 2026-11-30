@@ -1,0 +1,117 @@
+name: MCN-072 authorized public-server TLS DNS-01 issuance (NO QUEUE DEPLOY)
+on:
+  push:
+    branches:
+      - audit/mcn072-mtls-certificate-topology-getonly-20261130
+    paths:
+      - .github/workflows/mcn072-server-tls-acme-dns01-20261130.yml
+permissions:
+  contents: read
+concurrency:
+  group: mcn072-server-tls-dns01-20261130
+  cancel-in-progress: false
+jobs:
+  acme:
+    if: github.repository == 'evansmusitu/mft-axiom-build' && github.ref == 'refs/heads/audit/mcn072-mtls-certificate-topology-getonly-20261130'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 13
+    steps:
+      - name: Read public CSR from pinned audit source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Strict CSR and domain proof before loading any DNS token
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          echo 'dbe419608e3b24d2de5390cd6886d863d3334820c9c5c8754a66a49e49e22907  qualification/mcn072_ingress_server_tls_20261130.csr' | sha256sum -c -
+          openssl req -in qualification/mcn072_ingress_server_tls_20261130.csr -noout -verify >/dev/null 2>&1
+          openssl req -in qualification/mcn072_ingress_server_tls_20261130.csr -noout -text | grep -Fq 'DNS:mcn072-ingress.mftintelligence.com'
+          echo 'MCN072_PINNED_PUBLIC_CSR_VALID'
+      - name: Issue public CA signed server certificate only by DNS-01 for one hostname
+        shell: bash
+        env:
+          CLOUDFLARE_DNS_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -Eeuo pipefail
+          umask 077
+          mkdir -p certwork certsecrets
+          trap 'rm -rf certsecrets' EXIT
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          token=os.environ.get('CLOUDFLARE_DNS_TOKEN','')
+          if not 12<=len(token)<=4096 or any(c.isspace() for c in token):
+            raise SystemExit('PROTECTED_DNS_TOKEN_MISSING')
+          p=Path('certsecrets/cloudflare.ini')
+          p.write_text('dns_cloudflare_api_token = '+token+'\n')
+          p.chmod(0o600)
+          PY
+          sudo apt-get -qq update >/dev/null
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -yqq certbot python3-certbot-dns-cloudflare >/dev/null
+          STATUS='DNS01_NOT_ATTEMPTED'
+          set +e
+          certbot certonly \
+            --non-interactive --agree-tos --register-unsafely-without-email \
+            --dns-cloudflare --dns-cloudflare-credentials certsecrets/cloudflare.ini \
+            --dns-cloudflare-propagation-seconds 35 \
+            --csr qualification/mcn072_ingress_server_tls_20261130.csr \
+            --cert-path certwork/server-cert.pem \
+            --chain-path certwork/chain.pem \
+            --fullchain-path certwork/server-fullchain.pem \
+            --config-dir certsecrets/certbot --work-dir certsecrets/work \
+            --logs-dir certsecrets/logs \
+            >certsecrets/certbot-run.log 2>&1
+          CODE=$?
+          set -e
+          if test "$CODE" -eq 0 && test -s certwork/server-fullchain.pem && test -s certwork/server-cert.pem; then
+            openssl x509 -in certwork/server-cert.pem -noout -checkend 2592000 >/dev/null
+            openssl x509 -in certwork/server-cert.pem -noout -ext subjectAltName | grep -Fq 'DNS:mcn072-ingress.mftintelligence.com'
+            openssl req -in qualification/mcn072_ingress_server_tls_20261130.csr -pubkey -noout \
+              | openssl pkey -pubin -outform DER | sha256sum | awk '{print $1}' >certwork/csr_pubkey.sha256
+            openssl x509 -in certwork/server-cert.pem -pubkey -noout \
+              | openssl pkey -pubin -outform DER | sha256sum | awk '{print $1}' >certwork/cert_pubkey.sha256
+            cmp -s certwork/csr_pubkey.sha256 certwork/cert_pubkey.sha256
+            STATUS='PUBLIC_CERTIFICATE_ISSUED_AND_CSR_MATCHED'
+          else
+            STATUS='PUBLIC_CERTIFICATE_NOT_ISSUED_DNS01_OR_PERMISSIONS_BLOCKED'
+          fi
+          export STATUS
+          python3 - <<'PY'
+          import os,json,hashlib,subprocess
+          from datetime import datetime,timezone
+          from pathlib import Path
+          ok=os.environ.get('STATUS')=='PUBLIC_CERTIFICATE_ISSUED_AND_CSR_MATCHED'
+          j={'schema':'musitu.mcn072.public_server_tls_dns01.v1',
+             'observed_utc':datetime.now(timezone.utc).isoformat(),
+             'status':os.environ.get('STATUS'),'public_certificate_issued':ok,
+             'requested_hostname':'mcn072-ingress.mftintelligence.com',
+             'csr_sha256':'dbe419608e3b24d2de5390cd6886d863d3334820c9c5c8754a66a49e49e22907',
+             'server_private_key_in_runner':False,
+             'server_private_key_exported':False,
+             'cloudflare_queue_changed':False,
+             'production_messages_sent':0,
+             'mcn072':'NO_GO','commercial_ga':'NO_GO'}
+          if ok:
+            full=Path('certwork/server-fullchain.pem').read_bytes()
+            j['public_fullchain_sha256']=hashlib.sha256(full).hexdigest()
+            j['server_leaf_sha256']=hashlib.sha256(
+                subprocess.check_output(['openssl','x509','-in','certwork/server-cert.pem','-outform','DER'])).hexdigest()
+          raw=(json.dumps(j,sort_keys=True,indent=2)+'\n').encode()
+          Path('mcn072-public-server-cert-issue.json').write_bytes(raw)
+          Path('mcn072-public-server-cert-issue.json.sha256').write_text(
+              hashlib.sha256(raw).hexdigest()+'  mcn072-public-server-cert-issue.json\n')
+          print('MCN072_PUBLIC_SERVER_CERT',j['status'],'QUEUE_UNCHANGED_NO_GO')
+          PY
+      - name: Upload public cert chain and sanitized issuance receipt only
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: mcn072-public-ingress-server-cert-dns01-20261130
+          path: |
+            certwork/server-cert.pem
+            certwork/server-fullchain.pem
+            mcn072-public-server-cert-issue.json
+            mcn072-public-server-cert-issue.json.sha256
+          if-no-files-found: warn
+          retention-days: 7
