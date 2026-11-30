@@ -25,8 +25,41 @@ CREATE FUNCTION store_forge_private.consume_workload_claim(
  p_commit text,p_expires bigint,p_digest text
 ) RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,store_forge_private
 AS $fn$
+DECLARE
+ current_epoch bigint;
+ enrolled boolean;
 BEGIN
- RETURN false;
+ current_epoch:=floor(extract(epoch from clock_timestamp()))::bigint;
+ IF p_product IS DISTINCT FROM 'musitu-foundry-forge' OR
+    p_repository IS DISTINCT FROM '1475546994' OR p_owner IS DISTINCT FROM '285482095' OR
+    p_issuer IS DISTINCT FROM 'https://token.actions.githubusercontent.com' OR
+    p_audience IS NULL OR length(p_audience) NOT BETWEEN 10 AND 256 OR
+    p_subject IS NULL OR p_commit IS NULL OR p_commit !~ '^[a-f0-9]{40}
+REVOKE ALL ON FUNCTION store_forge_private.consume_workload_claim(text,text,text,text,text,text,text,bigint,text) FROM PUBLIC;
+GRANT USAGE ON SCHEMA store_forge_private TO store_forge_gate_runtime;
+GRANT EXECUTE ON FUNCTION store_forge_private.consume_workload_claim(text,text,text,text,text,text,text,bigint,text) TO store_forge_gate_runtime;
+COMMIT;
+ OR
+    p_digest IS NULL OR p_digest !~ '^[a-f0-9]{64}
+REVOKE ALL ON FUNCTION store_forge_private.consume_workload_claim(text,text,text,text,text,text,text,bigint,text) FROM PUBLIC;
+GRANT USAGE ON SCHEMA store_forge_private TO store_forge_gate_runtime;
+GRANT EXECUTE ON FUNCTION store_forge_private.consume_workload_claim(text,text,text,text,text,text,text,bigint,text) TO store_forge_gate_runtime;
+COMMIT;
+ OR
+    p_expires IS NULL OR p_expires<=current_epoch OR p_expires>current_epoch+300 THEN
+  RETURN false;
+ END IF;
+ -- Serialize enrollment revocation with assertion consumption. Only the
+ -- independently administered enrollment may authorize this fixed product.
+ SELECT enabled INTO enrolled FROM store_forge_private.workload_enrollment
+ WHERE product_id=p_product AND repository_id=p_repository AND owner_id=p_owner
+ AND issuer=p_issuer AND audience=p_audience AND subject=p_subject FOR UPDATE;
+ IF enrolled IS DISTINCT FROM true THEN RETURN false; END IF;
+ IF p_expires<=floor(extract(epoch from clock_timestamp()))::bigint THEN RETURN false; END IF;
+ INSERT INTO store_forge_private.workload_claim(replay_digest,product_id,source_commit,expires_unix)
+ VALUES(p_digest,p_product,p_commit,p_expires)
+ ON CONFLICT(replay_digest) DO NOTHING;
+ RETURN FOUND;
 END;
 $fn$;
 REVOKE ALL ON FUNCTION store_forge_private.consume_workload_claim(text,text,text,text,text,text,text,bigint,text) FROM PUBLIC;
