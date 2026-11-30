@@ -78,6 +78,24 @@ jobs:
           fi
           export STATUS
           python3 - <<'PY'
+          from pathlib import Path
+          s=Path('certsecrets/certbot-run.log').read_text(errors='replace').lower()
+          matched=[
+            ('DNS_TOKEN_PERMISSION_DENIED',('unauthorized','forbidden','error 403','permission denied','insufficient scope')),
+            ('DNS_TOKEN_INVALID',('invalid token','api token is invalid','error 401')),
+            ('ACME_RATE_LIMIT',('rate limit','too many certificates')),
+            ('CSR_INCOMPATIBLE',('--csr','csr mode','signing request','no matching authorizations')),
+            ('DNS01_RECORD_ERROR',('failed to add','error adding','dns record','cloudflare api')),
+            ('PLUGIN_NOT_AVAILABLE',('dns-cloudflare plugin does not appear','unrecognized arguments','no module named')),
+            ('ACME_ACCOUNT_ERROR',('account registration','acme account')),
+            ('ACME_VALIDATION_ERROR',('challenge failed','challenge validation','dns problem')),
+          ]
+          hits=[k for k,patterns in matched if any(p in s for p in patterns)]
+          status=hits[0] if hits else 'CERTBOT_FAILURE_UNCLASSIFIED'
+          Path('certwork/certbot_failure_class.txt').write_text(status)
+          print('MCN072_CERTBOT_FAILURE_CLASS',status)
+          PY
+          python3 - <<'PY'
           import os,json,hashlib,subprocess
           from datetime import datetime,timezone
           from pathlib import Path
@@ -92,6 +110,7 @@ jobs:
              'cloudflare_queue_changed':False,
              'production_messages_sent':0,
              'mcn072':'NO_GO','commercial_ga':'NO_GO'}
+          j['certbot_failure_class']=Path('certwork/certbot_failure_class.txt').read_text().strip()
           if ok:
             full=Path('certwork/server-fullchain.pem').read_bytes()
             j['public_fullchain_sha256']=hashlib.sha256(full).hexdigest()
