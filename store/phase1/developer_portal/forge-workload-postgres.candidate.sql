@@ -34,18 +34,8 @@ BEGIN
     p_repository IS DISTINCT FROM '1475546994' OR p_owner IS DISTINCT FROM '285482095' OR
     p_issuer IS DISTINCT FROM 'https://token.actions.githubusercontent.com' OR
     p_audience IS NULL OR length(p_audience) NOT BETWEEN 10 AND 256 OR
-    p_subject IS NULL OR p_commit IS NULL OR p_commit !~ '^[a-f0-9]{40}
-REVOKE ALL ON FUNCTION store_forge_private.consume_workload_claim(text,text,text,text,text,text,text,bigint,text) FROM PUBLIC;
-GRANT USAGE ON SCHEMA store_forge_private TO store_forge_gate_runtime;
-GRANT EXECUTE ON FUNCTION store_forge_private.consume_workload_claim(text,text,text,text,text,text,text,bigint,text) TO store_forge_gate_runtime;
-COMMIT;
- OR
-    p_digest IS NULL OR p_digest !~ '^[a-f0-9]{64}
-REVOKE ALL ON FUNCTION store_forge_private.consume_workload_claim(text,text,text,text,text,text,text,bigint,text) FROM PUBLIC;
-GRANT USAGE ON SCHEMA store_forge_private TO store_forge_gate_runtime;
-GRANT EXECUTE ON FUNCTION store_forge_private.consume_workload_claim(text,text,text,text,text,text,text,bigint,text) TO store_forge_gate_runtime;
-COMMIT;
- OR
+    p_subject IS NULL OR p_commit IS NULL OR p_commit !~ '^[a-f0-9]{40}$' OR
+    p_digest IS NULL OR p_digest !~ '^[a-f0-9]{64}$' OR
     p_expires IS NULL OR p_expires<=current_epoch OR p_expires>current_epoch+300 THEN
   RETURN false;
  END IF;
