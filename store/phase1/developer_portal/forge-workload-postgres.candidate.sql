@@ -55,4 +55,12 @@ $fn$;
 REVOKE ALL ON FUNCTION store_forge_private.consume_workload_claim(text,text,text,text,text,text,text,bigint,text) FROM PUBLIC;
 GRANT USAGE ON SCHEMA store_forge_private TO store_forge_gate_runtime;
 GRANT EXECUTE ON FUNCTION store_forge_private.consume_workload_claim(text,text,text,text,text,text,text,bigint,text) TO store_forge_gate_runtime;
+
+CREATE FUNCTION store_forge_private.issue_access_session(text,text,text,bigint)
+RETURNS boolean LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,store_forge_private AS $$ SELECT false $$;
+CREATE FUNCTION store_forge_private.access_session_active(text,text,text,bigint)
+RETURNS boolean LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,store_forge_private AS $$ SELECT false $$;
+REVOKE ALL ON FUNCTION store_forge_private.issue_access_session(text,text,text,bigint),store_forge_private.access_session_active(text,text,text,bigint) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION store_forge_private.issue_access_session(text,text,text,bigint),store_forge_private.access_session_active(text,text,text,bigint) TO store_forge_gate_runtime;
+
 COMMIT;
