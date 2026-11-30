@@ -20,11 +20,11 @@ class DeviceSuiteScopeTest(unittest.TestCase):
                          f'{workflow} must not run API30 assertions on older Android')
 
     def test_api24_selects_only_matching_install_tests(self):
-        self.check_test_selection('musitu-store-v2-api24-consent-install.yml',
+        self.check_test_selection('musitu-store-v2-integration-api24-consent.yml',
             'com.musitu.store.V2RealApkInstrumentedTest,com.musitu.store.V2UserConsentInstallerTest')
 
     def test_api26_selects_only_api26_tests(self):
-        self.check_test_selection('musitu-store-v2-api26-permission.yml',
+        self.check_test_selection('musitu-store-v2-integration-api26.yml',
             'com.musitu.store.V2AndroidApi26PermissionTest')
 
 if __name__ == '__main__':
