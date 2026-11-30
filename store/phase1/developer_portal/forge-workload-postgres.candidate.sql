@@ -129,4 +129,12 @@ $fn$;
 REVOKE ALL ON FUNCTION store_forge_private.issue_access_session(text,text,text,bigint),store_forge_private.access_session_active(text,text,text,bigint) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION store_forge_private.issue_access_session(text,text,text,bigint),store_forge_private.access_session_active(text,text,text,bigint) TO store_forge_gate_runtime;
 
+
+CREATE FUNCTION store_forge_private.submit_admission(text,text,text,bigint,text,bigint)
+RETURNS jsonb LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,store_forge_private AS $$ SELECT NULL::jsonb $$;
+CREATE FUNCTION store_forge_private.read_admission(text,text,text,bigint,uuid)
+RETURNS jsonb LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,store_forge_private AS $$ SELECT NULL::jsonb $$;
+REVOKE ALL ON FUNCTION store_forge_private.submit_admission(text,text,text,bigint,text,bigint),store_forge_private.read_admission(text,text,text,bigint,uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION store_forge_private.submit_admission(text,text,text,bigint,text,bigint),store_forge_private.read_admission(text,text,text,bigint,uuid) TO store_forge_gate_runtime;
+
 COMMIT;

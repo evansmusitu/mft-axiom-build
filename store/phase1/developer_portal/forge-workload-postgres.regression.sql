@@ -73,6 +73,20 @@ BEGIN
  IF store_forge_private.consume_workload_claim('musitu-foundry-forge','1475546994','285482095',
  'https://token.actions.githubusercontent.com','urn:musitu:store:forge:ci-fixture',
  'repo:evansmusitu@285482095/musitu_forge@1475546994:environment:forge-store',c,e+60,repeat('2',64)) IS DISTINCT FROM true THEN RAISE EXCEPTION 'SECOND_CLAIM_NOT_CONSUMED'; END IF;
+
+ IF store_forge_private.submit_admission(d,s,c,e,repeat('4',64),123456) IS NULL THEN RAISE EXCEPTION 'VALID_ADMISSION_NOT_RECORDED'; END IF;
+ DECLARE rec jsonb; again jsonb;
+ BEGIN
+ rec:=store_forge_private.submit_admission(d,s,c,e,repeat('4',64),123456);
+ again:=store_forge_private.read_admission(d,s,c,e,(rec->>'id')::uuid);
+ IF rec IS DISTINCT FROM again OR rec->>'status' IS DISTINCT FROM 'pending_artifact_verification' OR rec->>'productId' IS DISTINCT FROM 'musitu-foundry-forge' OR rec->>'sourceCommit' IS DISTINCT FROM c THEN RAISE EXCEPTION 'ADMISSION_RECEIPT_MISMATCH'; END IF;
+ IF store_forge_private.submit_admission(d,s,c,e,repeat('4',64),123457) IS NOT NULL OR
+    store_forge_private.submit_admission(d,s,c,e,repeat('5',64),0) IS NOT NULL OR
+    store_forge_private.submit_admission(d,s,repeat('b',40),e,repeat('5',64),123) IS NOT NULL OR
+    store_forge_private.submit_admission(d,repeat('f',64),c,e,repeat('5',64),123) IS NOT NULL THEN RAISE EXCEPTION 'INVALID_ADMISSION_ACCEPTED'; END IF;
+ PERFORM set_config('store_test.admission_id',rec->>'id',true);
+ END;
+
  PERFORM set_config('store_test.session_expiry',e::text,true);
 END;
 $session$;
@@ -82,6 +96,7 @@ SET LOCAL ROLE store_forge_gate_runtime;
 DO $session$
 BEGIN
  IF store_forge_private.access_session_active(repeat('3',64),repeat('d',64),repeat('a',40),current_setting('store_test.session_expiry')::bigint) IS DISTINCT FROM false THEN RAISE EXCEPTION 'DISABLED_SESSION_ACTIVE'; END IF;
+ IF store_forge_private.read_admission(repeat('3',64),repeat('d',64),repeat('a',40),current_setting('store_test.session_expiry')::bigint,current_setting('store_test.admission_id')::uuid) IS NOT NULL THEN RAISE EXCEPTION 'REVOKED_ADMISSION_READ'; END IF;
 END;
 $session$;
 RESET ROLE;
