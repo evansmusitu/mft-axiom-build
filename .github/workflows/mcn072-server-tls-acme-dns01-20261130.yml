@@ -111,6 +111,18 @@ jobs:
              'production_messages_sent':0,
              'mcn072':'NO_GO','commercial_ga':'NO_GO'}
           j['certbot_failure_class']=Path('certwork/certbot_failure_class.txt').read_text().strip()
+          if not ok:
+            import re
+            s=Path('certsecrets/certbot-run.log').read_text(errors='replace')
+            token=os.environ.get('CLOUDFLARE_DNS_TOKEN','')
+            lines=[]
+            for line in s.splitlines():
+              if any(term in line.lower() for term in ('error','failed','forbidden','invalid','permission','unauthorized','denied','problem','not found','challenge','403','401')):
+                z=line.replace(token,'[REDACTED_TOKEN]') if token else line
+                z=re.sub(r'(?i)bearer\\s+[^\\s]+','Bearer [REDACTED]',z)
+                z=re.sub(r'[A-Za-z0-9+/=]{35,}','[OPAQUE]',z)
+                lines.append(z[:200])
+            j['certbot_sanitized_failure_lines']=lines[-6:]
           if ok:
             full=Path('certwork/server-fullchain.pem').read_bytes()
             j['public_fullchain_sha256']=hashlib.sha256(full).hexdigest()
