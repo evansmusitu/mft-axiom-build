@@ -10,13 +10,15 @@ CREATE TABLE store_forge_private.workload_enrollment (
  issuer text NOT NULL CHECK(issuer='https://token.actions.githubusercontent.com'),
  audience text NOT NULL CHECK(length(audience) BETWEEN 10 AND 256),
  subject text NOT NULL CHECK(subject IN ('repo:evansmusitu/musitu_forge:environment:forge-store','repo:evansmusitu@285482095/musitu_forge@1475546994:environment:forge-store')),
- enabled boolean NOT NULL DEFAULT false
+ enabled boolean NOT NULL DEFAULT false,
+ generation bigint NOT NULL DEFAULT 1 CHECK(generation>0)
 );
 CREATE TABLE store_forge_private.workload_claim (
  replay_digest text PRIMARY KEY CHECK(replay_digest ~ '^[a-f0-9]{64}$'),
  product_id text NOT NULL REFERENCES store_forge_private.workload_enrollment(product_id),
  source_commit text NOT NULL CHECK(source_commit ~ '^[a-f0-9]{40}$'),
  expires_unix bigint NOT NULL,
+ enrollment_generation bigint NOT NULL CHECK(enrollment_generation>0),
  claimed_at timestamptz NOT NULL DEFAULT clock_timestamp()
 );
 REVOKE ALL ON ALL TABLES IN SCHEMA store_forge_private FROM PUBLIC,store_forge_gate_runtime;
@@ -28,6 +30,7 @@ AS $fn$
 DECLARE
  current_epoch bigint;
  enrolled boolean;
+ current_generation bigint;
 BEGIN
  current_epoch:=floor(extract(epoch from clock_timestamp()))::bigint;
  IF p_product IS DISTINCT FROM 'musitu-foundry-forge' OR
@@ -41,13 +44,13 @@ BEGIN
  END IF;
  -- Serialize enrollment revocation with assertion consumption. Only the
  -- independently administered enrollment may authorize this fixed product.
- SELECT enabled INTO enrolled FROM store_forge_private.workload_enrollment
+ SELECT enabled,generation INTO enrolled,current_generation FROM store_forge_private.workload_enrollment
  WHERE product_id=p_product AND repository_id=p_repository AND owner_id=p_owner
  AND issuer=p_issuer AND audience=p_audience AND subject=p_subject FOR UPDATE;
  IF enrolled IS DISTINCT FROM true THEN RETURN false; END IF;
  IF p_expires<=floor(extract(epoch from clock_timestamp()))::bigint THEN RETURN false; END IF;
- INSERT INTO store_forge_private.workload_claim(replay_digest,product_id,source_commit,expires_unix)
- VALUES(p_digest,p_product,p_commit,p_expires)
+ INSERT INTO store_forge_private.workload_claim(replay_digest,product_id,source_commit,expires_unix,enrollment_generation)
+ VALUES(p_digest,p_product,p_commit,p_expires,current_generation)
  ON CONFLICT(replay_digest) DO NOTHING;
  RETURN FOUND;
 END;
@@ -56,10 +59,73 @@ REVOKE ALL ON FUNCTION store_forge_private.consume_workload_claim(text,text,text
 GRANT USAGE ON SCHEMA store_forge_private TO store_forge_gate_runtime;
 GRANT EXECUTE ON FUNCTION store_forge_private.consume_workload_claim(text,text,text,text,text,text,text,bigint,text) TO store_forge_gate_runtime;
 
-CREATE FUNCTION store_forge_private.issue_access_session(text,text,text,bigint)
-RETURNS boolean LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,store_forge_private AS $$ SELECT false $$;
-CREATE FUNCTION store_forge_private.access_session_active(text,text,text,bigint)
-RETURNS boolean LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,store_forge_private AS $$ SELECT false $$;
+
+-- Any administrative enrollment change invalidates earlier assertions and sessions.
+CREATE FUNCTION store_forge_private.advance_enrollment_generation() RETURNS trigger
+LANGUAGE plpgsql SET search_path=pg_catalog,store_forge_private AS $fn$
+BEGIN
+ NEW.generation:=OLD.generation+1;
+ RETURN NEW;
+END;
+$fn$;
+REVOKE ALL ON FUNCTION store_forge_private.advance_enrollment_generation() FROM PUBLIC;
+CREATE TRIGGER workload_enrollment_generation BEFORE UPDATE ON store_forge_private.workload_enrollment
+FOR EACH ROW EXECUTE FUNCTION store_forge_private.advance_enrollment_generation();
+
+CREATE TABLE store_forge_private.access_session (
+ session_digest text PRIMARY KEY CHECK(session_digest ~ '^[a-f0-9]{64}$'),
+ replay_digest text NOT NULL UNIQUE REFERENCES store_forge_private.workload_claim(replay_digest),
+ expires_unix bigint NOT NULL,
+ issued_at timestamptz NOT NULL DEFAULT clock_timestamp()
+);
+REVOKE ALL ON store_forge_private.access_session FROM PUBLIC,store_forge_gate_runtime;
+
+CREATE FUNCTION store_forge_private.issue_access_session(p_claim text,p_session text,p_commit text,p_expires bigint)
+RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,store_forge_private AS $fn$
+DECLARE
+ epoch bigint;
+ g bigint;
+BEGIN
+ epoch:=floor(extract(epoch from clock_timestamp()))::bigint;
+ IF p_claim IS NULL OR p_claim !~ '^[a-f0-9]{64}$' OR
+    p_session IS NULL OR p_session !~ '^[a-f0-9]{64}$' OR
+    p_commit IS NULL OR p_commit !~ '^[a-f0-9]{40}$' OR
+    p_expires IS NULL OR p_expires<=epoch OR p_expires>epoch+120 THEN RETURN false; END IF;
+ SELECT generation INTO g FROM store_forge_private.workload_enrollment
+ WHERE product_id='musitu-foundry-forge' AND enabled FOR UPDATE;
+ IF g IS NULL THEN RETURN false; END IF;
+ epoch:=floor(extract(epoch from clock_timestamp()))::bigint;
+ IF p_expires<=epoch THEN RETURN false; END IF;
+ INSERT INTO store_forge_private.access_session(session_digest,replay_digest,expires_unix)
+ SELECT p_session,c.replay_digest,p_expires FROM store_forge_private.workload_claim c
+ WHERE c.replay_digest=p_claim AND c.product_id='musitu-foundry-forge' AND c.source_commit=p_commit
+ AND c.enrollment_generation=g AND c.expires_unix>=p_expires
+ ON CONFLICT DO NOTHING;
+ RETURN FOUND;
+END;
+$fn$;
+
+CREATE FUNCTION store_forge_private.access_session_active(p_claim text,p_session text,p_commit text,p_expires bigint)
+RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,store_forge_private AS $fn$
+DECLARE
+ g bigint;
+ epoch bigint;
+BEGIN
+ IF p_claim IS NULL OR p_claim !~ '^[a-f0-9]{64}$' OR
+    p_session IS NULL OR p_session !~ '^[a-f0-9]{64}$' OR
+    p_commit IS NULL OR p_commit !~ '^[a-f0-9]{40}$' OR p_expires IS NULL THEN RETURN false; END IF;
+ SELECT generation INTO g FROM store_forge_private.workload_enrollment
+ WHERE product_id='musitu-foundry-forge' AND enabled FOR SHARE;
+ IF g IS NULL THEN RETURN false; END IF;
+ epoch:=floor(extract(epoch from clock_timestamp()))::bigint;
+ IF p_expires<=epoch THEN RETURN false; END IF;
+ RETURN EXISTS(SELECT 1 FROM store_forge_private.access_session a
+ JOIN store_forge_private.workload_claim c ON c.replay_digest=a.replay_digest
+ WHERE a.session_digest=p_session AND a.replay_digest=p_claim AND a.expires_unix=p_expires
+ AND c.product_id='musitu-foundry-forge' AND c.source_commit=p_commit
+ AND c.enrollment_generation=g AND c.expires_unix>=p_expires);
+END;
+$fn$;
 REVOKE ALL ON FUNCTION store_forge_private.issue_access_session(text,text,text,bigint),store_forge_private.access_session_active(text,text,text,bigint) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION store_forge_private.issue_access_session(text,text,text,bigint),store_forge_private.access_session_active(text,text,text,bigint) TO store_forge_gate_runtime;
 
