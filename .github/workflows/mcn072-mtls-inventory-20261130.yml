@@ -75,7 +75,7 @@ jobs:
                   "certificate_id_sha256":sha(cid) if isinstance(cid,str) and len(cid)<256 else None,
                   "provider_type":str(item.get("type",""))[:64] if re.fullmatch("[A-Za-z0-9_.-]{1,64}",str(item.get("type",""))) else "UNKNOWN",
                   "ca_flag":item.get("ca") if type(item.get("ca"))==bool else None,
-                  "client_leaf_sha256":sha(ssl.PEM_cert_to_DER_cert(item["certificates"].split("-----END CERTIFICATE-----")[0]+"-----END CERTIFICATE-----")) if isinstance(item.get("certificates"),str) and "-----END CERTIFICATE-----" in item["certificates"] else None,
+                  "client_leaf_sha256":hashlib.sha256(ssl.PEM_cert_to_DER_cert(item["certificates"].split("-----END CERTIFICATE-----")[0]+"-----END CERTIFICATE-----")).hexdigest() if isinstance(item.get("certificates"),str) and "-----END CERTIFICATE-----" in item["certificates"] else None,
                   "expires_on":str(item.get("expires_on",""))[:64],
                   "has_private_key":bool(item.get("private_key")),
                   "has_certificate_chain":bool(item.get("certificates"))
