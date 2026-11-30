@@ -30,7 +30,7 @@ jobs:
           set -Eeuo pipefail
           umask 077
           python3 - <<'PY'
-          import os,json,hashlib,urllib.request,urllib.error
+          import os,json,hashlib,urllib.request,urllib.error,ssl,re
           from datetime import datetime,timezone
           account="93f395f5121954671f92fffa453d6b61"
           url="https://api.cloudflare.com/client/v4/accounts/"+account+"/mtls_certificates"
@@ -73,7 +73,9 @@ jobs:
                 cid=item.get("id")
                 d["certificates_metadata_only"].append({
                   "certificate_id_sha256":sha(cid) if isinstance(cid,str) and len(cid)<256 else None,
-                  "type":item.get("type") if item.get("type") in ("mtls","ca","origin-auth","custom") else "NOT_DISCLOSED",
+                  "provider_type":str(item.get("type",""))[:64] if re.fullmatch("[A-Za-z0-9_.-]{1,64}",str(item.get("type",""))) else "UNKNOWN",
+                  "ca_flag":item.get("ca") if type(item.get("ca"))==bool else None,
+                  "client_leaf_sha256":sha(ssl.PEM_cert_to_DER_cert(item["certificates"].split("-----END CERTIFICATE-----")[0]+"-----END CERTIFICATE-----")) if isinstance(item.get("certificates"),str) and "-----END CERTIFICATE-----" in item["certificates"] else None,
                   "expires_on":str(item.get("expires_on",""))[:64],
                   "has_private_key":bool(item.get("private_key")),
                   "has_certificate_chain":bool(item.get("certificates"))
