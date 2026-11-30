@@ -1,0 +1,80 @@
+name: MCN-072 Cloudflare DNS zone authority read-only
+on:
+  push:
+    branches:
+      - audit/mcn072-mtls-certificate-topology-getonly-20261130
+    paths:
+      - .github/workflows/mcn072-zone-authority-getonly-20261130.yml
+permissions:
+  contents: read
+jobs:
+  witness:
+    if: github.repository == 'evansmusitu/mft-axiom-build' && github.ref == 'refs/heads/audit/mcn072-mtls-certificate-topology-getonly-20261130'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: GET-only zone inventory, no changes or secret exports
+        shell: bash
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -Eeuo pipefail
+          umask 077
+          python3 - <<'PY'
+          import os,urllib.request,urllib.error,json,hashlib
+          from datetime import datetime,timezone
+          account="93f395f5121954671f92fffa453d6b61"
+          url="https://api.cloudflare.com/client/v4/zones?per_page=100&page=1"
+          report=dict(schema="musitu.mcn072.zone_authority_getonly.v1",
+                      observed_utc=datetime.now(timezone.utc).isoformat(),
+                      method="GET",mutations=0,zone_authority_verified=False,
+                      mcn072_hostname_provisioned=False,owner_decision="REJECT",
+                      mcn072="NO_GO",commercial_ga="NO_GO")
+          tok=os.environ.get("CF_TOKEN","")
+          if not 12<=len(tok)<=4096 or any(x.isspace() for x in tok):
+            report["status"]="PROTECTED_TOKEN_UNAVAILABLE"
+          else:
+            class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*args,**kwargs): return None
+            req=urllib.request.Request(url,method="GET",headers={
+              "Authorization":"Bearer "+tok,"Accept":"application/json"})
+            try:
+              with urllib.request.build_opener(NoRedirect()).open(req,timeout=15) as r:
+                if r.status!=200:raise RuntimeError("STATUS")
+                raw=r.read(262145)
+              if len(raw)>262144:raise RuntimeError("OVERSIZE")
+              data=json.loads(raw)
+              if data.get("success") is not True or type(data.get("result"))!=list:
+                raise RuntimeError("ENVELOPE")
+              zones=[z for z in data["result"] if type(z)==dict and
+                     (z.get("account") or {}).get("id")==account]
+              report.update(status="ZONE_READ_OK",zone_authority_verified=True,
+                            account_zone_count=len(zones),
+                            matching_zone_names=[z.get("name") for z in zones
+                                if type(z.get("name"))==str and
+                                len(z.get("name"))<=253 and
+                                ("musitu" in z["name"].lower() or "mft" in z["name"].lower())],
+                            other_zone_count=sum(1 for z in zones if not
+                                (type(z.get("name"))==str and
+                                 ("musitu" in z["name"].lower() or "mft" in z["name"].lower()))),
+                            provider_has_more_pages=bool((data.get("result_info") or {}).get("total_pages",1)>1))
+            except urllib.error.HTTPError as exc:
+              report["status"]="ZONE_HTTP_"+str(exc.code)
+            except Exception:
+              report["status"]="ZONE_LOOKUP_UNAVAILABLE"
+          blob=(json.dumps(report,sort_keys=True,indent=2)+"\n").encode()
+          open("mcn072-cf-zone-witness.json","wb").write(blob)
+          open("mcn072-cf-zone-witness.json.sha256","w").write(
+            hashlib.sha256(blob).hexdigest()+"  mcn072-cf-zone-witness.json\n")
+          print("MCN072_ZONE_AUTHORITY",report["status"],"NO_GO")
+          PY
+      - name: Upload sanitized zone evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: mcn072-zone-authority-getonly-20261130
+          path: |
+            mcn072-cf-zone-witness.json
+            mcn072-cf-zone-witness.json.sha256
+          if-no-files-found: warn
+          retention-days: 7
