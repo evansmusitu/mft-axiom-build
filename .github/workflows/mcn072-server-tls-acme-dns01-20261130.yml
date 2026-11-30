@@ -31,7 +31,7 @@ jobs:
       - name: Issue public CA signed server certificate only by DNS-01 for one hostname
         shell: bash
         env:
-          CLOUDFLARE_DNS_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_DNS_TOKEN: ${{ secrets.MCN072_CF_DNS_EDIT_TOKEN }}
         run: |
           set -Eeuo pipefail
           umask 077
