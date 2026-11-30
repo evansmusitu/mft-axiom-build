@@ -45,3 +45,15 @@ Existing Store resources independently listed: Neon dedicated staging project (P
 FORGE environment creation run 46423434650, verify job 141864290891 recorded forge-store present, protection_rule_types=[] and deployment_branch_policy=null; no credentials configured by that run. Environment GET endpoint not supported by current GitHub connector. Current protections/credentials still need administrator verification. Do not put secrets into an unprotected environment. No fake token, endpoint, or issuer created.
 
 Next integration commit restores isolated existing PostgreSQL, browser/PWA, Android JVM/build and Windows disposable CI definitions with integration-only push triggers, no secret references and checkout credential persistence disabled. Windows concurrency group isolated from historical branches. Real results pending; no claim of full integrated CI. Existing emulator and other historical tests still require review.
+
+## Execution increment 3 — platform and database qualification
+
+Draft main-targeted PR #258 exists and was read back as mergeable, still draft, against unchanged main. Source 4c7ead444ea7def6899ae88f30ec511bfa986632. Actual GitHub jobs and logs:
+- 46534717709 / 142257505439: browser/PWA Chromium 69/69 tests, 0 failures/skips; no production deploy.
+- 46534717685 / 142257505754: disposable real PostgreSQL16 schema/adversarial mutations and concurrent actor/publisher quota tests PASS.
+- 46534717716 / 142257506185 and 142257506537: Windows unsigned denial, disposable ephemeral signer verification, real runner OS package install, version upgrade and signed rollback rejection, cleanup PASS. Not a customer device or production signer.
+- 46534717490 / 142257504978: Android debug build SUCCESS; 44 JVM tests, 0 failures/errors/skips, frozen V1 preserved; additional 27 catalog tests passed (overlap with earlier catalog suite, not counted as unique). Not physical-device evidence.
+- Existing main-target PR triggers also started unrelated repository CI; no changes were made to those workflows or infrastructure.
+- Neon org plan reported Scale; archived branch activation/compute costs remain unverified. No activation or spending performed. TinyFish wallet negative; no paid browser run initiated.
+
+This increment adds five existing Android qualification workflows with only integration-branch triggers, separate concurrency groups and no credential persistence. Reuses latest API24 consent, API26, API30 workflows from PR32 plus PR28 truthful UI unit and API24 instrumentation workflows. Disposable checksums recorded in logs instead of uploading additional artifact storage. Actual emulator results must be read back. No production signing, identity, Store admission or FORGE integration activated.
