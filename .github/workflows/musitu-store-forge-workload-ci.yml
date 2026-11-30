@@ -1,0 +1,21 @@
+name: Store FORGE workload identity isolated TDD
+on:
+  push:
+    branches: [integration/musitu-store-forge-identity-20261201]
+    paths:
+      - 'store/phase1/developer_portal/forge-workload-gate*'
+      - '.github/workflows/musitu-store-forge-workload-ci.yml'
+permissions:
+  contents: read
+jobs:
+  workload:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test store/phase1/developer_portal/forge-workload-gate.test.mjs
