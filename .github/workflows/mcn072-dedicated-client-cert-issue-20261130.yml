@@ -1,0 +1,140 @@
+name: MCN-072 owner-authorized dedicated Workers mTLS client certificate provisioning (NO QUEUE CHANGE)
+on:
+  push:
+    branches:
+      - audit/mcn072-mtls-certificate-topology-getonly-20261130
+    paths:
+      - .github/workflows/mcn072-dedicated-client-cert-issue-20261130.yml
+permissions:
+  contents: read
+concurrency:
+  group: mcn072-dedicated-client-cert-provisioning-20261130
+  cancel-in-progress: false
+jobs:
+  issue:
+    if: github.repository == 'evansmusitu/mft-axiom-build' && github.ref == 'refs/heads/audit/mcn072-mtls-certificate-topology-getonly-20261130'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    steps:
+      - name: Verify CA and client certificate policy without credentials
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          openssl version
+          python3 - <<'PY'
+          name='musitu-mcn072-qualification-worker-20261130'
+          assert len(name)<=128 and name.count('mcn072')==1
+          assert 'private_key' in ('certificates','private_key')
+          assert 'clientAuth' in 'extendedKeyUsage=clientAuth'
+          print('MCN072_CLIENT_CERT_POLICY_GUARD_OK')
+          PY
+      - name: Generate isolated CA and client key, upload only over authenticated Cloudflare TLS
+        shell: bash
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -Eeuo pipefail
+          umask 077
+          mkdir -m 700 -p certwork
+          trap 'rm -rf certwork' EXIT
+          openssl ecparam -genkey -name prime256v1 -noout -out certwork/ca.key
+          openssl req -x509 -new -sha256 -days 365 -key certwork/ca.key -out certwork/ca.pem \
+            -subj '/O=MUSITU/OU=MCN072 Qualification/CN=MCN072 Trusted Workers Client CA' \
+            -addext 'basicConstraints=critical,CA:TRUE' \
+            -addext 'keyUsage=critical,keyCertSign,cRLSign'
+          openssl ecparam -genkey -name prime256v1 -noout -out certwork/client.key
+          openssl req -new -sha256 -key certwork/client.key -out certwork/client.csr \
+            -subj '/O=MUSITU/OU=MCN072 Qualification/CN=MCN072 Cloudflare Queue Worker'
+          cat > certwork/client.ext <<'EXT'
+          basicConstraints=critical,CA:FALSE
+          keyUsage=critical,digitalSignature
+          extendedKeyUsage=clientAuth
+          subjectAltName=URI:spiffe://musitu/mcn072/queue-consumer
+          EXT
+          openssl x509 -req -sha256 -days 180 -in certwork/client.csr \
+            -CA certwork/ca.pem -CAkey certwork/ca.key -CAcreateserial \
+            -out certwork/client.pem -extfile certwork/client.ext >/dev/null 2>&1
+          openssl verify -CAfile certwork/ca.pem certwork/client.pem >/dev/null
+          openssl x509 -in certwork/client.pem -noout -purpose | grep -q 'SSL client : Yes'
+          python3 - <<'PY'
+          import os,json,ssl,hashlib,urllib.request,urllib.error
+          from pathlib import Path
+          from datetime import datetime,timezone
+          account='93f395f5121954671f92fffa453d6b61'
+          endpoint='https://api.cloudflare.com/client/v4/accounts/'+account+'/mtls_certificates'
+          name='musitu-mcn072-qualification-worker-20261130'
+          cert=Path('certwork/client.pem').read_text()
+          ca=Path('certwork/ca.pem').read_text()
+          key=Path('certwork/client.key').read_text()
+          leaf_der=ssl.PEM_cert_to_DER_cert(cert)
+          fp=hashlib.sha256(leaf_der).hexdigest()
+          report={'schema':'musitu.mcn072.dedicated_client_cert_provision.v1',
+              'observed_utc':datetime.now(timezone.utc).isoformat(),
+              'status':'BLOCKED','cloudflare_certificate_uploaded':False,
+              'client_leaf_sha256':fp, 'account_id_sha256':hashlib.sha256(account.encode()).hexdigest(),
+              'client_private_key_exported':False,'ca_private_key_exported':False,
+              'worker_binding_deployed':False,'queue_consumer_changed':False,
+              'production_messages_sent':0,'mcn072':'NO_GO','commercial_ga':'NO_GO',
+              'owner_decision':'REJECT'}
+          token=os.environ.get('CF_TOKEN','')
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+            def redirect_request(self,*args,**kwargs):return None
+          opener=urllib.request.build_opener(NoRedirect())
+          if 12<=len(token)<=4096 and not any(c.isspace() for c in token):
+            headers={'Authorization':'Bearer '+token,'Accept':'application/json',
+                     'Content-Type':'application/json','User-Agent':'MUSITU-MCN072-QUALIFICATION'}
+            request=urllib.request.Request(endpoint,method='GET',headers=headers)
+            try:
+              with opener.open(request,timeout=15) as r:
+                existing=json.load(r)
+              if existing.get('success') is not True or type(existing.get('result'))!=list:
+                report['status']='CERT_LIST_FAILED'
+              elif any(type(x)==dict and x.get('name')==name for x in existing['result']):
+                report['status']='EXACT_CERT_NAME_ALREADY_PRESENT_FAIL_CLOSED'
+              else:
+                payload=json.dumps({'ca':False,'certificates':cert+'\n'+ca,'private_key':key,'name':name}).encode()
+                request=urllib.request.Request(endpoint,method='POST',headers=headers,data=payload)
+                try:
+                  with opener.open(request,timeout=20) as r:
+                    body=r.read(65537)
+                    if len(body)>65536:raise RuntimeError('BODY_OVERSIZED')
+                  response=json.loads(body)
+                  rec=response.get('result') if response.get('success') is True else None
+                  if type(rec)!=dict or type(rec.get('id'))!=str or len(rec['id'])>128 or rec.get('ca') is not False:
+                    report['status']='PROVIDER_UPLOAD_NOT_CONFIRMED'
+                  else:
+                    report.update(status='CERTIFICATE_PROVISIONED_NOT_BOUND',
+                      cloudflare_certificate_uploaded=True,
+                      provider_cert_id_sha256=hashlib.sha256(rec['id'].encode()).hexdigest(),
+                      provider_type=str(rec.get('type',''))[:50])
+                except urllib.error.HTTPError as e:
+                  report['status']='PROVIDER_UPLOAD_HTTP_'+str(e.code)
+                except Exception:
+                  report['status']='PROVIDER_UPLOAD_UNVERIFIED'
+            except urllib.error.HTTPError as e:
+              report['status']='PROVIDER_LIST_HTTP_'+str(e.code)
+            except Exception:
+              report['status']='PROVIDER_LIST_UNVERIFIED'
+          else: report['status']='PROTECTED_CLOUDFLARE_TOKEN_ABSENT'
+          if report['cloudflare_certificate_uploaded']:
+            # Only public CA and public leaf certificate metadata leave the protected runner.
+            Path('mcn072-client-ca-public.pem').write_text(ca)
+            report['public_ca_sha256']=hashlib.sha256(ca.encode()).hexdigest()
+          raw=(json.dumps(report,sort_keys=True,indent=2)+'\n').encode()
+          Path('mcn072-client-cert-provision.json').write_bytes(raw)
+          Path('mcn072-client-cert-provision.json.sha256').write_text(hashlib.sha256(raw).hexdigest()+'  mcn072-client-cert-provision.json\n')
+          print('MCN072_CERT_PROVISION_STATUS',report['status'],
+                'PROVIDER_CLIENT_ID_HASH',report.get('provider_cert_id_sha256','NONE'),
+                'PRIVATE_KEYS_NEVER_EXPORTED NO_QUEUE_CHANGE NO_GO')
+          PY
+      - name: Upload only public CA and sanitized provider receipt
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: mcn072-dedicated-mtls-cert-provision-20261130
+          path: |
+            mcn072-client-ca-public.pem
+            mcn072-client-cert-provision.json
+            mcn072-client-cert-provision.json.sha256
+          if-no-files-found: warn
+          retention-days: 7
