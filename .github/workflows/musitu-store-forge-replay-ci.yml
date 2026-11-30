@@ -1,0 +1,39 @@
+name: Store FORGE durable workload replay isolated TDD
+on:
+  push:
+    branches: [integration/musitu-store-forge-identity-20261201]
+    paths:
+      - 'store/phase1/developer_portal/forge-workload-postgres*'
+      - '.github/workflows/musitu-store-forge-replay-ci.yml'
+permissions:
+  contents: read
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: storepilot
+          POSTGRES_PASSWORD: private-disposable-test-only
+          POSTGRES_DB: storepilot
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U storepilot -d storepilot"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Execute isolated PostgreSQL workload schema and regressions
+        run: |
+          set -euo pipefail
+          id="$(docker ps -q --filter ancestor=postgres:16 | head -1)"
+          test -n "$id"
+          docker exec -i "$id" psql -U storepilot -d storepilot -v ON_ERROR_STOP=1 < store/phase1/developer_portal/forge-workload-postgres.candidate.sql
+          docker exec -i "$id" psql -U storepilot -d storepilot -v ON_ERROR_STOP=1 < store/phase1/developer_portal/forge-workload-postgres.regression.sql
+          test "$(docker exec "$id" psql -U storepilot -d storepilot -Atc 'SELECT count(*) FROM store_forge_private.workload_claim')" = 0
+          test "$(docker exec "$id" psql -U storepilot -d storepilot -Atc 'SELECT count(*) FROM store_forge_private.workload_enrollment')" = 0
+          echo STORE_FORGE_DURABLE_REPLAY_REGRESSION=PASS
