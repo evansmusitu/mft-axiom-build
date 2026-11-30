@@ -1,0 +1,37 @@
+name: MUSITU Store V2 isolated integration regression
+on:
+  push:
+    branches: [integration/musitu-store-v2-commercial-20261201]
+    paths:
+      - 'store/**'
+      - '.github/workflows/musitu-store-v2-commercial-integration-ci.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  offline-store:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Preserve frozen V1 Java source
+        run: |
+          set -euo pipefail
+          test "$(git hash-object store/phase1/android-client/app/src/main/java/com/musitu/store/StoreCore.java)" = '395b488a7841cd5f32065cac9826983e0454d955'
+          test "$(git hash-object store/phase1/android-client/app/src/main/java/com/musitu/store/MainActivity.java)" = 'd5ee6821877a151abfe95c50e8677b2f1b19ae5f'
+      - name: Existing signed catalog, private portal and publisher security regression
+        run: |
+          set -euo pipefail
+          node --test store/core/catalog/signed-registry-v2.test.mjs store/core/catalog/signed-registry-v2-watermark.test.mjs store/core/catalog/signed-artifact-stage-v2.test.mjs store/core/catalog/signed-artifact-delivery-v2.test.mjs
+          node --test store/phase1/developer_portal/*.test.mjs
+          node --test store/phase1/publisher_intake/reviewer-rights.test.mjs store/phase1/publisher_intake/reviewer-attestation.test.mjs
+          node --test store/phase2/install-carrier-contract.test.mjs
+      - name: Deny presence of obsolete production workflows
+        run: |
+          set -euo pipefail
+          test -z "$(find .github/workflows -maxdepth 1 -name 'musitu-store*production*.yml' -print)"
