@@ -180,10 +180,49 @@ REVOKE ALL ON FUNCTION store_forge_private.submit_admission(text,text,text,bigin
 GRANT EXECUTE ON FUNCTION store_forge_private.submit_admission(text,text,text,bigint,text,bigint),store_forge_private.read_admission(text,text,text,bigint,uuid) TO store_forge_gate_runtime;
 
 
-CREATE FUNCTION store_forge_private.record_artifact(text,text,text,bigint,uuid,text,bigint,text)
-RETURNS jsonb LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,store_forge_private AS $$ SELECT NULL::jsonb $$;
-CREATE FUNCTION store_forge_private.read_artifact_receipt(text,text,text,bigint,uuid)
-RETURNS jsonb LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,store_forge_private AS $$ SELECT NULL::jsonb $$;
+
+-- Private object binding only. Receipt does not authorize signature, malware, license or release clearance.
+CREATE TABLE store_forge_private.artifact_receipt (
+ id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+ admission_id uuid NOT NULL UNIQUE REFERENCES store_forge_private.admission(id),
+ object_key text NOT NULL UNIQUE CHECK(object_key ~ '^private/forge/[0-9a-f]{48}$'),
+ created_by text NOT NULL REFERENCES store_forge_private.access_session(session_digest),
+ created_at timestamptz NOT NULL DEFAULT clock_timestamp()
+);
+REVOKE ALL ON store_forge_private.artifact_receipt FROM PUBLIC,store_forge_gate_runtime;
+
+CREATE FUNCTION store_forge_private.record_artifact(p_claim text,p_session text,p_commit text,p_expires bigint,p_admission uuid,p_sha text,p_bytes bigint,p_key text)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,store_forge_private AS $fn$
+DECLARE
+ a store_forge_private.admission%ROWTYPE;
+ receipt_id uuid;
+BEGIN
+ IF p_admission IS NULL OR p_sha IS NULL OR p_sha !~ '^[a-f0-9]{64}$' OR p_bytes IS NULL OR p_bytes NOT BETWEEN 1 AND 1073741824 OR
+    p_key IS NULL OR p_key !~ '^private/forge/[0-9a-f]{48}$' THEN RETURN NULL; END IF;
+ IF store_forge_private.access_session_active(p_claim,p_session,p_commit,p_expires) IS DISTINCT FROM true THEN RETURN NULL; END IF;
+ SELECT * INTO a FROM store_forge_private.admission WHERE id=p_admission AND product_id='musitu-foundry-forge' AND source_commit=p_commit
+ AND artifact_sha256=p_sha AND artifact_bytes=p_bytes;
+ IF NOT FOUND THEN RETURN NULL; END IF;
+ INSERT INTO store_forge_private.artifact_receipt(admission_id,object_key,created_by)
+ VALUES(p_admission,p_key,p_session) ON CONFLICT DO NOTHING RETURNING id INTO receipt_id;
+ IF receipt_id IS NULL THEN RETURN NULL; END IF;
+ RETURN jsonb_build_object('id',receipt_id,'admissionId',a.id,'productId',a.product_id,'sourceCommit',a.source_commit,
+ 'artifactSha256',a.artifact_sha256,'artifactBytes',a.artifact_bytes,'status','quarantined_unscanned');
+END;
+$fn$;
+CREATE FUNCTION store_forge_private.read_artifact_receipt(p_claim text,p_session text,p_commit text,p_expires bigint,p_admission uuid)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,store_forge_private AS $fn$
+DECLARE
+ result jsonb;
+BEGIN
+ IF p_admission IS NULL OR store_forge_private.access_session_active(p_claim,p_session,p_commit,p_expires) IS DISTINCT FROM true THEN RETURN NULL; END IF;
+ SELECT jsonb_build_object('id',r.id,'admissionId',a.id,'productId',a.product_id,'sourceCommit',a.source_commit,
+ 'artifactSha256',a.artifact_sha256,'artifactBytes',a.artifact_bytes,'status','quarantined_unscanned') INTO result
+ FROM store_forge_private.artifact_receipt r JOIN store_forge_private.admission a ON a.id=r.admission_id
+ WHERE a.id=p_admission AND a.product_id='musitu-foundry-forge' AND a.source_commit=p_commit;
+ RETURN result;
+END;
+$fn$;
 REVOKE ALL ON FUNCTION store_forge_private.record_artifact(text,text,text,bigint,uuid,text,bigint,text),store_forge_private.read_artifact_receipt(text,text,text,bigint,uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION store_forge_private.record_artifact(text,text,text,bigint,uuid,text,bigint,text),store_forge_private.read_artifact_receipt(text,text,text,bigint,uuid) TO store_forge_gate_runtime;
 
