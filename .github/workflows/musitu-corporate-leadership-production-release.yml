@@ -1,0 +1,276 @@
+name: MUSITU Corporate PR48 Exact Qualified Leadership Release
+on:
+  push:
+    branches: [ops/corporate-leadership-release-20261201]
+    paths:
+      - '.github/workflows/musitu-corporate-leadership-production-release.yml'
+permissions:
+  contents: read
+concurrency:
+  group: musitu-corporate-production-deploy
+  cancel-in-progress: false
+jobs:
+  deploy-exact-qualified-source:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      CLOUDFLARE_ACCOUNT_ID: 93f395f5121954671f92fffa453d6b61
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - name: Confirm exact successful source qualification and unchanged main
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json,urllib.request
+          base='https://api.github.com/repos/evansmusitu/evansmusitu.github.io'
+          def get(path):
+              req=urllib.request.Request(base+path,headers={'Accept':'application/vnd.github+json','User-Agent':'MUSITU-PR48-release'})
+              with urllib.request.urlopen(req,timeout=20) as r:return json.load(r)
+          run=get('/actions/runs/46580279512')
+          assert run['head_sha']=='4512db1529020ebf511a555db97a6bb774e9f653' and run['status']=='completed' and run['conclusion']=='success'
+          jobs=get('/actions/runs/46580279512/jobs')['jobs']
+          assert len(jobs)==5 and all(j['conclusion']=='success' for j in jobs)
+          assert get('/git/ref/heads/main')['object']['sha']=='5ad77f56b17238d6b4939480ba62b0be1385ff29'
+          print('Five exact-source qualification jobs successful; baseline source unchanged')
+          PY
+      - name: Snapshot successful prior corporate production deployment and fail closed on drift
+        id: baseline
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import os,json,urllib.request,urllib.error
+          tok=os.environ['CLOUDFLARE_API_TOKEN']
+          assert tok,'Missing Cloudflare token'
+          acc=os.environ['CLOUDFLARE_ACCOUNT_ID']
+          h={'Authorization':'Bearer '+tok,'Accept':'application/json'}
+          def get(p):
+            with urllib.request.urlopen(urllib.request.Request('https://api.cloudflare.com/client/v4'+p,headers=h),timeout=20) as r: d=json.loads(r.read(400000))
+            assert d.get('success') is True,p
+            return d['result']
+          project=get('/accounts/'+acc+'/pages/projects/musitu-corporate')
+          assert project.get('name')=='musitu-corporate'
+          assert project.get('production_branch')=='main'
+          assert 'mftintelligence.com' in project.get('domains',[])
+          assert not (project.get('source') or {}).get('type'),'Unexpected Git-integrated Pages source: refuse direct upload'
+          entries=get('/accounts/'+acc+'/pages/projects/musitu-corporate/deployments?per_page=10')
+          successful=[d for d in entries if d.get('environment')=='production' and (d.get('latest_stage') or {}).get('status')=='success']
+          assert successful,'No restore point'
+          active=project.get('canonical_deployment') or {}
+          old=active.get('id')
+          # Rollbacks can make the ACTIVE production deployment older than the most RECENT upload.
+          # Use the canonical deployment pointer, not the deployment list sorting.
+          assert old and len(old)==36,'Cloudflare canonical production pointer unavailable'
+          assert any(d['id']==old for d in successful),'Active deployment missing from recent successful list'
+          meta=(active.get('deployment_trigger') or {}).get('metadata') or {}
+          source_hash=meta.get('commit_hash') or (active.get('source') or {}).get('commit_hash') or ''
+          print('Cloudflare active canonical deployment:',old,'source SHA:',source_hash)
+          expected='553febd9-181b-4bbc-aeb7-f7f601a293a5'
+          assert old==expected and source_hash=='e94fb9b3d2adb68304218cbae61d45522a33017c','Unexpected active production; refuse to deploy'
+          with open(os.environ['GITHUB_OUTPUT'],'a') as f:f.write('old_id='+old+'\n')
+          print('Verified actual active corporate deployment and rollback target:',old)
+          PY
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Recreate exact hash-qualified core production artifact without optional publication
+        run: |
+          set -euo pipefail
+          git clone --quiet --depth 1 --branch feature/musitu-founder-leadership-20261201 https://github.com/evansmusitu/evansmusitu.github.io.git /tmp/musitu-pr48
+          test "$(git -C /tmp/musitu-pr48 rev-parse HEAD)" = "4512db1529020ebf511a555db97a6bb774e9f653"
+          git -C /tmp/musitu-pr48 fetch --quiet --depth 1 origin main:refs/remotes/origin/main
+          test "$(git -C /tmp/musitu-pr48 rev-parse origin/main)" = "5ad77f56b17238d6b4939480ba62b0be1385ff29"
+          python3 - <<'PY'
+          import subprocess,json
+          repo='/tmp/musitu-pr48'
+          paths=subprocess.check_output(['git','-C',repo,'diff','--name-only','origin/main','HEAD'],text=True).splitlines()
+          assert paths and all(p.startswith('corporate/') or p=='.github/workflows/corporate-phase03-seo.yml' for p in paths)
+          before=json.loads(subprocess.check_output(['git','-C',repo,'show','origin/main:corporate/content/pages.json'],text=True))
+          after=json.load(open(repo+'/corporate/content/pages.json'))
+          assert set(after)-set(before)=={'/company/leadership/'} and not set(before)-set(after)
+          assert {p for p in before if before[p]!=after[p]}=={'/company/','/sitemap/'}
+          print('Existing 32 page records, including homepage and legal notices, unchanged')
+          PY
+          curl --fail --silent --show-error --location --retry 3 https://mftintelligence.com/assets/studio-demo-82s.mp4 --output /tmp/musitu-pr48/corporate/assets/studio-demo-82s.mp4
+          curl --fail --silent --show-error --location --retry 3 https://mftintelligence.com/assets/studio-poster.png --output /tmp/musitu-pr48/corporate/assets/studio-poster.png
+          printf '%s  %s\n' \
+            'afd6dfd3c73668e544f3f8a857697fed0abaadccd4927202bb3a185612c2dea0' '/tmp/musitu-pr48/corporate/assets/studio-demo-82s.mp4' \
+            '0ea5e961d916375029010dbae01bf8a1783e5fd6b90f74c006dc852df1c285d0' '/tmp/musitu-pr48/corporate/assets/studio-poster.png' | sha256sum --check
+          cd /tmp/musitu-pr48/corporate
+          python -m pip install -q 'pytest>=8,<10' 'beautifulsoup4>=4.12,<5'
+          export MUSITU_BUILD_MODE=production MUSITU_CANONICAL_ORIGIN=https://mftintelligence.com MUSITU_INCLUDE_STUDIO_MEDIA=1 MUSITU_PUBLISH_PHASE03=0
+          python scripts/build.py
+          python -m pytest -q tests/test_production_build.py tests/test_axiom_catalog.py tests/test_axiom_conversion.py tests/test_customer_first_copy.py
+          python tests/test_public_artifact_boundary.py
+          printf '%s  %s\n' '67cf8f21d7a5d2d1c3669093339a4c0f263888a9da95a6198dba2d2432e9d3d5' 'dist/manifest.json' | sha256sum --check
+          python - <<'PY'
+          import json,hashlib,xml.etree.ElementTree as ET
+          from pathlib import Path
+          p=Path('dist');m=json.loads((p/'manifest.json').read_text())
+          assert m['route_count']==35 and m['phase03_publication_routes']==[] and m['phase03_publication_indexable'] is False
+          assert len(list(p.rglob('index.html')))==35
+          assert (p/'sitemap.xml').read_text().count('<loc>')==34
+          assert 'Strict-Transport-Security: max-age=86400' in (p/'_headers').read_text()
+          assert not (p/'fr').exists()
+          assert not (p/'research/articles').exists()
+          from bs4 import BeautifulSoup
+          main=BeautifulSoup((p/'company/leadership/index.html').read_text(),'html.parser').select_one('main#main')
+          assert main and len(main.select('section'))==4 and 'Founder of MUSITU' in main.get_text()
+          assert [i['src'] for i in main.select('img')]==['/assets/leadership-founder.jpg','/assets/leadership-harare.jpg']
+          assert all((p/i['src'].lstrip('/')).stat().st_size<250000 for i in main.select('img'))
+          print('Exact 35-route production candidate, 34 sitemap URLs, four sections and two local images verified')
+          PY
+      - name: Capture live route baselines before deployment
+        run: |
+          python3 - <<'PY'
+          import json,hashlib,urllib.request,xml.etree.ElementTree as ET
+          from bs4 import BeautifulSoup
+          origin='https://mftintelligence.com'
+          def get(url):
+              req=urllib.request.Request(url,headers={'User-Agent':'MUSITU-PR48-Acceptance/1.0','Cache-Control':'no-cache'})
+              with urllib.request.urlopen(req,timeout=20) as r:return r.read(8000000)
+          def normalized(body):
+              soup=BeautifulSoup(body,'html.parser')
+              main=soup.select_one('main#main');assert main
+              for e in main.select('[data-cfemail]'):
+                  try:
+                      raw=bytes.fromhex(e['data-cfemail']);e.replace_with(bytes(b^raw[0] for b in raw[1:]).decode('utf8'))
+                  except (ValueError,UnicodeError):pass
+              for e in main.select('script,style'):e.decompose()
+              return ' '.join(main.stripped_strings)
+          routes=[e.text for e in ET.fromstring(get(origin+'/sitemap.xml')).findall('{http://www.sitemaps.org/schemas/sitemap/0.9}url/{http://www.sitemaps.org/schemas/sitemap/0.9}loc')]
+          assert len(routes)==33 and len(set(routes))==33 and all(u.startswith(origin+'/') for u in routes)
+          snapshots={u:hashlib.sha256(normalized(get(u)).encode()).hexdigest() for u in routes if u not in {origin+'/company/',origin+'/sitemap/'}}
+          assert origin+'/' in snapshots and len(snapshots)==31
+          with open('/tmp/musitu-pr48-baseline.json','w') as f:json.dump({'routes':routes,'snapshots':snapshots},f)
+          print('Captured existing 33 public routes and 31 unchanged main-content fingerprints')
+          PY
+      - name: Deploy immutable artifact to existing corporate Pages project only
+        id: deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          npx --yes wrangler@4 pages deploy /tmp/musitu-pr48/corporate/dist \
+            --project-name=musitu-corporate --branch=main \
+            --commit-hash=4512db1529020ebf511a555db97a6bb774e9f653 \
+            --commit-message="MUSITU founder leadership page; existing homepage preserved; Phase03 off"
+      - name: Verify hosted founder page, both photographs, all routes and preservation
+        id: verify
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          OLD_ID: ${{ steps.baseline.outputs.old_id }}
+        run: |
+          python3 - <<'PY'
+          import os,json,time,hashlib,urllib.request,urllib.error,xml.etree.ElementTree as ET
+          from pathlib import Path
+          from bs4 import BeautifulSoup
+          root='https://mftintelligence.com'; expected='4512db1529020ebf511a555db97a6bb774e9f653'
+          dist=Path('/tmp/musitu-pr48/corporate/dist')
+          before=json.load(open('/tmp/musitu-pr48-baseline.json'))
+          def public(url):
+              req=urllib.request.Request(url,headers={'User-Agent':'MUSITU-PR48-Acceptance/1.0','Cache-Control':'no-cache'})
+              with urllib.request.urlopen(req,timeout=20) as r:return r.status,r.url,{k.lower():v for k,v in r.headers.items()},r.read(8000000)
+          def current():
+              url='https://api.cloudflare.com/client/v4/accounts/'+os.environ['CLOUDFLARE_ACCOUNT_ID']+'/pages/projects/musitu-corporate'
+              h={'Authorization':'Bearer '+os.environ['CLOUDFLARE_API_TOKEN'],'Accept':'application/json'}
+              with urllib.request.urlopen(urllib.request.Request(url,headers=h),timeout=20) as r:d=json.load(r)
+              assert d.get('success')
+              active=d['result']['canonical_deployment']
+              meta=(active.get('deployment_trigger') or {}).get('metadata') or {}
+              return active,meta.get('commit_hash') or (active.get('source') or {}).get('commit_hash')
+          def normalized(body):
+              main=BeautifulSoup(body,'html.parser').select_one('main#main');assert main
+              for e in main.select('[data-cfemail]'):
+                  try:
+                      raw=bytes.fromhex(e['data-cfemail']);e.replace_with(bytes(b^raw[0] for b in raw[1:]).decode('utf8'))
+                  except (ValueError,UnicodeError):pass
+              for e in main.select('script,style'):e.decompose()
+              return ' '.join(main.stripped_strings)
+          for _ in range(48):
+              try:
+                  active,sha=current()
+                  code,where,h,body=public(root+'/company/leadership/?release=48')
+                  if active['id']!=os.environ['OLD_ID'] and sha==expected and code==200 and b'Founder of MUSITU' in body:break
+              except (urllib.error.URLError,AssertionError,KeyError):pass
+              time.sleep(5)
+          else:raise AssertionError('Exact new deployment not visible')
+          assert active['environment']=='production' and (active.get('latest_stage') or {}).get('status')=='success'
+          m=BeautifulSoup(body,'html.parser')
+          main=m.select_one('main#main.musitu-leadership-v1')
+          assert main and len(main.select('section'))==4
+          assert 'Evans Musitu' in main.get_text() and 'Founder of MUSITU' in main.get_text()
+          assert m.select_one('link[rel=canonical]')['href']==root+'/company/leadership/'
+          assert main.select_one('a[href="https://www.linkedin.com/company/musitu-intelligence/"]')
+          assert [i['src'] for i in main.select('img')]==['/assets/leadership-founder.jpg','/assets/leadership-harare.jpg']
+          for img in main.select('img'):
+              path=img['src'];st,_,hh,image=public(root+path+'?release=48')
+              assert st==200 and hh.get('content-type','').startswith('image/jpeg')
+              assert hashlib.sha256(image).digest()==hashlib.sha256((dist/path.lstrip('/')).read_bytes()).digest()
+          _,_,_,company=public(root+'/company/?release=48')
+          assert b'Founded by Evans Musitu in Zimbabwe' in company and b'href="/company/leadership/"' in company
+          _,_,_,sm=public(root+'/sitemap.xml?release=48')
+          locs=[e.text for e in ET.fromstring(sm).findall('{http://www.sitemaps.org/schemas/sitemap/0.9}url/{http://www.sitemaps.org/schemas/sitemap/0.9}loc')]
+          assert len(locs)==34 and len(set(locs))==34 and set(locs)==set(before['routes'])|{root+'/company/leadership/'}
+          for url in locs:
+              st,where,head,page=public(url+'?release=48')
+              assert st==200 and where.split('?')[0].rstrip('/')==url.rstrip('/'),url
+              assert "frame-ancestors 'none'" in head.get('content-security-policy','') and head.get('x-content-type-options','').lower()=='nosniff',url
+              assert 'max-age=86400' in head.get('strict-transport-security',''),url
+              if url in before['snapshots']:
+                  assert hashlib.sha256(normalized(page).encode()).hexdigest()==before['snapshots'][url], 'Existing page content drift: '+url
+          st,_,_,video=public(root+'/assets/studio-demo-82s.mp4')
+          assert st==200 and hashlib.sha256(video).hexdigest()=='afd6dfd3c73668e544f3f8a857697fed0abaadccd4927202bb3a185612c2dea0'
+          _,where,_,_=public('https://www.mftintelligence.com/legal/privacy/?release=48')
+          assert where==root+'/legal/privacy/?release=48'
+          try:
+              public(root+'/__musitu-negative-release-pr48-404/')
+              raise AssertionError('Unknown route returned HTTP 200')
+          except urllib.error.HTTPError as e:assert e.code==404
+          st,_,_,body=public('https://evansmusitu.github.io/')
+          assert st==200 and b'MUSITU' in body
+          print('HOSTED ACCEPTANCE PASS: founder identity, exact photographs, 34 public routes, 31 unchanged existing main-content fingerprints, legal, Studio, security headers, canonical and independent Intelligence origin')
+          print('New production deployment ID:',active['id'])
+          PY
+      - name: Roll back changed corporate production only if new release failed acceptance
+        if: failure()
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          OLD_ID: ${{ steps.baseline.outputs.old_id }}
+        run: |
+          python3 - <<'PY'
+          import os,json,urllib.request
+          old=os.environ.get('OLD_ID','')
+          if not old:
+            print('No rollback baseline created; release should have stopped before deploy.');raise SystemExit(0)
+          account=os.environ['CLOUDFLARE_ACCOUNT_ID'];token=os.environ['CLOUDFLARE_API_TOKEN']
+          base='https://api.cloudflare.com/client/v4/accounts/'+account+'/pages/projects/musitu-corporate/deployments'
+          h={'Authorization':'Bearer '+token,'Accept':'application/json'}
+          project_url='https://api.cloudflare.com/client/v4/accounts/'+account+'/pages/projects/musitu-corporate'
+          with urllib.request.urlopen(urllib.request.Request(project_url,headers=h),timeout=20) as r: data=json.loads(r.read())
+          assert data.get('success')
+          latest=(data['result'] or {}).get('canonical_deployment') or {}
+          if latest.get('id')==old:
+            print('Production is already serving the preserved rollback target; no action needed.')
+            raise SystemExit(0)
+          assert latest.get('id'),'Cannot identify active production; refusing broad rollback'
+          md=(latest.get('deployment_trigger') or {}).get('metadata') or {}
+          source_hash=md.get('commit_hash') or (latest.get('source') or {}).get('commit_hash') or ''
+          if source_hash!='4512db1529020ebf511a555db97a6bb774e9f653':
+            raise SystemExit('Concurrent unrelated deployment observed; refusing to roll back another operator')
+          req=urllib.request.Request(base+'/'+old+'/rollback',headers=dict(h,**{'Content-Type':'application/json'}),
+           data=b'{}',method='POST')
+          with urllib.request.urlopen(req,timeout=25) as r:answer=json.loads(r.read())
+          assert answer.get('success'),'Cloudflare rollback API refused prior deployment'
+          print('Emergency rollback API accepted restoring:',old)
+          import time
+          for attempt in range(12):
+            with urllib.request.urlopen(urllib.request.Request(project_url,headers=h),timeout=20) as r:d=json.loads(r.read())
+            if (d.get('result') or {}).get('canonical_deployment',{}).get('id')==old:break
+            time.sleep(3)
+          else:raise RuntimeError('Cloudflare canonical rollback pointer did not return to prior deployment')
+          print('Emergency rollback confirmed active canonical deployment:',old)
+          PY
