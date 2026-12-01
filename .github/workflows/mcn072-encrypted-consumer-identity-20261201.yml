@@ -46,7 +46,7 @@ jobs:
           jSK4t3HplByj7UN63lh6sST6VzP9j/aqlliebXDQyye5lG2UjHmK7K3HK0Li0Q6o
           6ackid/1FhqqUMaJPG31E+/9gXvehYRt7Fq/TkQHfx8BAgMBAAE=
           -----END PUBLIC KEY-----
-MCN072_PUBLIC_KEY_END
+          MCN072_PUBLIC_KEY_END
           python3 -B - <<'PY'
           import os,json,base64,hashlib,subprocess
           from pathlib import Path
