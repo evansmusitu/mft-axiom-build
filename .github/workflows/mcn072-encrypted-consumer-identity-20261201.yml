@@ -1,0 +1,128 @@
+name: MUSITU MCN072 encrypted Cloudflare consumer identity GET-only
+on:
+  push:
+    branches:
+      - audit/mcn072-encrypted-consumer-identity-20261201
+    paths:
+      - .github/workflows/mcn072-encrypted-consumer-identity-20261201.yml
+permissions:
+  contents: read
+concurrency:
+  group: mcn072-encrypted-consumer-identity-20261201
+  cancel-in-progress: false
+jobs:
+  encrypted-identity:
+    if: github.repository == 'evansmusitu/mft-axiom-build' && github.ref == 'refs/heads/audit/mcn072-encrypted-consumer-identity-20261201'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    steps:
+      - name: Checkout exact unchanged read-only provider validator
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify protected verifier and regression guard before reading token
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git hash-object qualification/mcn072_cloudflare_consumer_field_diag.py)" = "2e907fb3460d3cc19c6709775bff35fe043d16c8"
+          test "$(git hash-object tests/test_mcn072_cloudflare_consumer_field_diag.py)" = "2daa6320d3a88bc14396b70add9cd61a994942a5"
+          PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest discover -s tests -p test_mcn072_cloudflare_consumer_field_diag.py -q
+      - name: Read exact consumer identity, encrypt with audit public key before export
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          umask 077
+          cat > /tmp/mcn072-audit-public.pem <<'MCN072_PUBLIC_KEY_END'
+-----BEGIN PUBLIC KEY-----
+MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAz6PmBI1c+ljNEN8uapVc
+77DqOvq+BMF6Y/ifkmaWfFsFQSvarmQottk7oSZU66foxxDlVqTycL6ROJrjS1PS
+tNjFhvJqPTzE4YdoK7JsRrisGQHTO1NJOvQOY/yXH2E20rr+NzNAJ4bLju2FJj7x
+S9jh8mZf+1HTPkBowqkzQO5tTUnGvP1iLuMzHjCbd3U/uGmjpfMF2FOzObcwjh79
+m3ngq+ib3dwAdbs2R/+c58HinCnvWMKa3ipy6i1p2v+oYtofSKb3ju7QvHFZPHPT
+rao2y2e+VltwR/T9m7eSwBvVkOC8+d7/whLl1SxnlDdlgsDxLUy4p9WA7HA44329
+ulDni0EOwKjFqOVIVSQtlqe5U16Z1VA9l9+TTRnN8VboWwUDUlhp1kz1cFIHUT6Q
+jSK4t3HplByj7UN63lh6sST6VzP9j/aqlliebXDQyye5lG2UjHmK7K3HK0Li0Q6o
+6ackid/1FhqqUMaJPG31E+/9gXvehYRt7Fq/TkQHfx8BAgMBAAE=
+-----END PUBLIC KEY-----
+MCN072_PUBLIC_KEY_END
+          python3 -B - <<'PY'
+          import os,json,base64,hashlib,subprocess
+          from pathlib import Path
+          from qualification import mcn072_cloudflare_consumer_field_diag as base
+          record={"schema":"musitu.mcn072.encrypted_provider_consumer_identity.v1",
+                  "method":"EXACT_ACCOUNT_PINNED_GET_ONLY",
+                  "production_mutations":0,"queue_message_operations":0,
+                  "mcn072":"NO_GO","commercial_ga":"NO_GO"}
+          try:
+            token=os.environ.get("CLOUDFLARE_API_TOKEN","")
+            if not 12<=len(token)<=4096 or any(x.isspace() for x in token):
+              raise base.ProbeFailure("TOKEN_UNAVAILABLE")
+            if base.sha(base.ACCOUNT)!="68d517b5b40ac48a42707ecc6bdec18e28a12255efc450857f297b3c91e2b6f2":
+              raise base.ProbeFailure("ACCOUNT_IDENTITY_CONFLICT")
+            opener=base.urllib.request.build_opener(base.NoRedirect())
+            inv,_=base.fetch(base.LIST_PATH,token,opener)
+            queues=inv.get("result")
+            info=inv.get("result_info")
+            if type(queues)!=list or len(queues)!=1 or type(info)!=dict or info.get("total_count")!=1 or info.get("total_pages")!=1:
+              raise base.ProbeFailure("QUEUE_INVENTORY_INCOMPLETE")
+            qid=base.checked_id(queues[0].get("queue_id"))
+            detail,_=base.fetch(base.PREFIX+"/"+qid,token,opener)
+            q=detail.get("result")
+            if type(q)!=dict or q.get("queue_id")!=qid:
+              raise base.ProbeFailure("QUEUE_DETAIL_CONFLICT")
+            qname=q.get("queue_name")
+            if type(qname)!=str or not 1<=len(qname)<=256 or qname.strip()!=qname:
+              raise base.ProbeFailure("QUEUE_NAME_INVALID")
+            listed,_=base.fetch(base.PREFIX+"/"+qid+"/consumers",token,opener)
+            observed=base.indexed(q.get("consumers"),qname)
+            independently=base.indexed(listed.get("result"),qname)
+            if len(observed)!=1 or observed.keys()!=independently.keys():
+              raise base.ProbeFailure("CONSUMER_ID_DISAGREEMENT")
+            cid=next(iter(observed))
+            exact,_=base.fetch(base.PREFIX+"/"+qid+"/consumers/"+cid,token,opener)
+            consumer=exact.get("result")
+            if type(consumer)!=dict or base.validate_consumer(consumer,qname)!=(cid,"worker"):
+              raise base.ProbeFailure("CONSUMER_NOT_AN_EXACT_WORKER")
+            aliases=[base.script_alias_value(x) for x in (observed[cid],independently[cid],consumer)]
+            if aliases[0] is None or aliases.count(aliases[0])!=3:
+              raise base.ProbeFailure("SCRIPT_ALIAS_DISAGREEMENT")
+            script=aliases[0]
+            names,_,_=base.worker_listing(token,opener)
+            if script not in names:
+              raise base.ProbeFailure("SCRIPT_NOT_IN_WORKER_INVENTORY")
+            def seal(value):
+              p=subprocess.run(["openssl","pkeyutl","-encrypt","-pubin",
+                "-inkey","/tmp/mcn072-audit-public.pem",
+                "-pkeyopt","rsa_padding_mode:oaep",
+                "-pkeyopt","rsa_oaep_md:sha256"],
+                input=value.encode(),capture_output=True,timeout=5)
+              if p.returncode!=0:raise base.ProbeFailure("RSA_SEAL_FAILED")
+              return base64.b64encode(p.stdout).decode("ascii")
+            record.update(status="IDENTITY_ENCRYPTED",queue_name_rsa_oaep_b64=seal(qname),
+              script_name_rsa_oaep_b64=seal(script),
+              queue_name_sha256=base.sha(qname),script_name_sha256=base.sha(script),
+              queue_id_sha256=base.sha(qid),consumer_id_sha256=base.sha(cid),
+              public_key_sha256="fc167ce9ab8ac695d246db509f927ae01e61ff6aa34cbf41bd5aa997bfb71898")
+          except (base.ProbeFailure,ValueError,TypeError) as e:
+            record.update(status="BLOCKED",reason_code=str(e) if type(e)==base.ProbeFailure else "UNEXPECTED_SCHEMA")
+          except Exception:
+            record.update(status="BLOCKED",reason_code="UNEXPECTED_FAIL_CLOSED")
+          path=Path("mcn072-encrypted-identity.json")
+          data=(json.dumps(record,sort_keys=True,indent=2)+"\n").encode()
+          path.write_bytes(data)
+          Path(str(path)+".sha256").write_text(hashlib.sha256(data).hexdigest()+"  "+path.name+"\n")
+          print("MCN072_ENCRYPTED_PROVIDER_IDENTITY_STATUS",record["status"],
+                "NO_IDENTIFIER_PLAINTEXT_EXPORTED","NO_GO")
+          PY
+      - name: Publish ciphertext and digest only
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: mcn072-encrypted-consumer-identity-20261201
+          path: |
+            mcn072-encrypted-identity.json
+            mcn072-encrypted-identity.json.sha256
+          retention-days: 3
+          if-no-files-found: warn
