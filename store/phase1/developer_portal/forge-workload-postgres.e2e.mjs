@@ -206,6 +206,7 @@ test('hosted metadata runtime uses a dedicated restricted login and refuses broa
   const port=await ingress.listen(0),root='http://127.0.0.1:'+port;
   const tokenResponse=await fetch(root+'/v1/forge/token',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({assertion:assertion()})});
   assert.equal(tokenResponse.status,200);const token=(await tokenResponse.json()).access_token;
+  assert.deepEqual(JSON.parse(Buffer.from(token.split('.')[1],'base64url')).scope,['admissions:submit','admissions:read']);
   const admission=await fetch(root+'/v1/forge/admissions',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+token},body:JSON.stringify({artifactSha256:'f'.repeat(64),artifactBytes:15})});
   assert.equal(admission.status,200);const receipt=await admission.json();
   assert.equal(receipt.status,'pending_artifact_verification');

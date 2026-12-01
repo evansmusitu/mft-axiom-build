@@ -68,3 +68,15 @@ test('no active lookup or mismatched signing key cannot authorize a credential',
  const other=generateKeyPairSync('ed25519').publicKey.export({type:'spki',format:'pem'});
  assert.throws(()=>setup({publicKeys:{'fixture-ed25519':other}}),/access_denied/);
 });
+
+test('metadata-only access token never carries binary upload or review authority',async()=>{
+ const {authority}=setup({metadataOnly:true});
+ const token=await authority.exchange('fixture-assertion');
+ const claims=JSON.parse(Buffer.from(token.split('.')[1],'base64url'));
+ assert.deepEqual(claims.scope,['admissions:submit','admissions:read']);
+ assert.deepEqual((await authority.authorize(token,'admissions:submit')).permissions,claims.scope);
+ for(const action of ['artifacts:upload','receipts:read','review:request'])
+  await assert.rejects(authority.authorize(token,action),/access_denied/);
+ const full=await setup().authority.exchange('fixture-assertion');
+ await assert.rejects(authority.authorize(full,'admissions:submit'),/access_denied/);
+});
