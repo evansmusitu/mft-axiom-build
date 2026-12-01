@@ -24,13 +24,12 @@ jobs:
         working-directory: store/phase1/forge-stage
         run: |
           set -euo pipefail
-          if test -f package-lock.json; then
-            npm ci --ignore-scripts --no-audit --no-fund
-            node --check start.mjs
-            echo FORGE_STAGE_DEPENDENCY_LOCK=VERIFIED
-          else
-            npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-            echo FORGE_STAGE_PUBLIC_LOCK_START
-            cat package-lock.json
-            echo FORGE_STAGE_PUBLIC_LOCK_END
+          npm ci --ignore-scripts --no-audit --no-fund
+          node --check start.mjs
+          if env -i PATH="$PATH" node start.mjs > "$RUNNER_TEMP/forge-stage-disabled.log" 2>&1; then
+            echo 'Unexpected startup without operator configuration'; exit 1
           fi
+          grep -Fx FORGE_METADATA_STAGE_STARTUP_DENIED "$RUNNER_TEMP/forge-stage-disabled.log"
+          test "$(wc -l < "$RUNNER_TEMP/forge-stage-disabled.log")" = 1
+          npm audit --omit=dev --audit-level=high
+          echo FORGE_STAGE_DEPENDENCY_LOCK=VERIFIED
