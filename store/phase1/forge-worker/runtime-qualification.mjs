@@ -23,7 +23,8 @@ const mf=new Miniflare({...opts,modulesRoot:dirname(resolve(fixtureBundle)),scri
  FIXTURE_JWKS:JSON.stringify({keys:[{...rsa.publicKey.export({format:'jwk'}),kid:'fixture-rsa',alg:'RS256',use:'sig'}]}),FIXTURE_ASSERTION:assertion
 }});
 try{
- const response=await mf.dispatchFetch(url,{method:'POST',headers:{'content-type':'application/json','cf-connecting-ip':'192.0.2.1'},body:JSON.stringify({assertion})});
+ const body=JSON.stringify({assertion});
+ const response=await mf.dispatchFetch(url,{method:'POST',headers:{'content-type':'application/json','content-length':String(Buffer.byteLength(body)),'cf-connecting-ip':'192.0.2.1'},body});
  assert.equal(response.status,200);assert.deepEqual(await response.json(),{authenticated:true,replayDenied:true,artifactDenied:true});
  console.log('WORKER_RSA_JWKS_ED25519_METADATA_REPLAY=PASS');
 }finally{await mf.dispose();}
