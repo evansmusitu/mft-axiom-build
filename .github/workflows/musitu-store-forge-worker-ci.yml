@@ -23,7 +23,7 @@ jobs:
         working-directory: store/phase1/forge-worker
         run: |
           set -euo pipefail
-          node --test worker.test.mjs
+          node --test worker.test.mjs prepare-owner-secrets.test.mjs
           npm ci --ignore-scripts --no-audit --no-fund
           node --input-type=module -e "import('./index.mjs').then(async m=>{const r=await m.default.fetch(new Request('https://forge-admission.mftintelligence.com/v1/forge/token'),{});if(r.status!==503)process.exit(1)})"
           npm audit --omit=dev --audit-level=high
