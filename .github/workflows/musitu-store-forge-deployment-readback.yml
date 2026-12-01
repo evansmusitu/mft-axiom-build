@@ -14,7 +14,7 @@ jobs:
           CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |
           python - <<'PY'
-          import json,os,urllib.request,urllib.error,urllib.parse
+          import json,os,urllib.request,urllib.error,urllib.parse,time
           aid='93f395f5121954671f92fffa453d6b61'
           wid='b8936a397e964b7ab97ca3a7222a9333'
           name='musitu-forge-private-admission-candidate'
@@ -51,12 +51,19 @@ jobs:
           assert not any(k.startswith('FORGE_QUALIFICATION_') for k in b)
           domains=get('/workers/domains?'+urllib.parse.urlencode({'hostname':host}))
           assert len([x for x in domains if x.get('hostname')==host and x.get('service')==name])==1
+          print('FORGE_DISABLED_PROVIDER_STATE=PASS')
           for path,method,body in [('/','GET',None),('/__forge-owner-qualification','GET',None),('/v1/forge/token','POST',b'{"assertion":"invalid"}'),('/v1/forge/admissions','POST',b'{}')]:
-              q=urllib.request.Request('https://'+host+path,method=method,data=body,headers={'Content-Type':'application/json','Accept':'application/json'})
-              try:
-                  with opener.open(q,timeout=10) as r:s,raw=r.status,r.read(4096)
-              except urllib.error.HTTPError as e:s,raw=e.code,e.read(4096)
-              assert s==503 and raw==b'{"error":"ingress_denied"}'
+              q=urllib.request.Request('https://'+host+path,method=method,data=body,headers={'Content-Type':'application/json','Accept':'application/json','User-Agent':'MUSITU-FORGE-Qualification/1.0'})
+              for _ in range(5):
+                  try:
+                      with opener.open(q,timeout=10) as r:s,raw=r.status,r.read(4096)
+                  except urllib.error.HTTPError as e:s,raw=e.code,e.read(4096)
+                  except Exception:s,raw=0,b''
+                  exact=s==503 and raw==b'{"error":"ingress_denied"}'
+                  if exact:break
+                  time.sleep(3)
+              print(json.dumps({'path':path,'status':s,'exact_disabled_response':exact}))
+              if not exact:raise SystemExit('DISABLED_INGRESS_READBACK_DENIED')
           print(json.dumps({'active_version':vid,'deployment_id':ds[0]['id'],'secret_binding_count':4,'rate_limit_configuration':30,'https_denial_verified':True,'test_binding_absent':True,'admission_enabled':False}))
           print('FORGE_FINAL_DISABLED_HOSTING_READBACK=PASS')
           PY
