@@ -1,0 +1,135 @@
+name: FORGE isolated disabled Worker database configuration
+# Explicitly owner-authorized one-shot private staging. No active deployment or routes.
+on:
+  push:
+    branches: [integration/musitu-store-forge-identity-20261201]
+    paths:
+      - '.github/workflows/musitu-store-forge-private-binding.yml'
+permissions: {}
+concurrency:
+  group: forge-isolated-worker-reservation
+  cancel-in-progress: false
+jobs:
+  build:
+    if: github.repository == 'evansmusitu/mft-axiom-build' && github.ref == 'refs/heads/integration/musitu-store-forge-identity-20261201' && github.run_attempt == 1 && github.event.head_commit.message == 'Configure isolated disabled FORGE Worker database binding'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Rebuild qualified source without credentials
+        working-directory: store/phase1/forge-worker
+        env:
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts --no-audit --no-fund
+          node --test worker.test.mjs prepare-owner-secrets.test.mjs
+          harness="$RUNNER_TEMP/forge-worker-runtime-harness"
+          mkdir -p "$harness"
+          npm install --prefix "$harness" --no-audit --no-fund --save-exact wrangler@4.50.0 miniflare@4.20251118.1
+          "$harness/node_modules/.bin/wrangler" deploy --dry-run --config wrangler.toml --outdir "$RUNNER_TEMP/forge-production-bundle"
+          "$harness/node_modules/.bin/wrangler" deploy --dry-run --config wrangler.fixture.toml --outdir "$RUNNER_TEMP/forge-fixture-bundle"
+          production="$(find "$RUNNER_TEMP/forge-production-bundle" -maxdepth 1 -name '*.js' -type f -print -quit)"
+          fixture="$(find "$RUNNER_TEMP/forge-fixture-bundle" -maxdepth 1 -name '*.js' -type f -print -quit)"
+          test -n "$production" && test -n "$fixture"
+          node runtime-qualification.mjs "$harness" "$production" "$fixture"
+          test "$(find "$RUNNER_TEMP/forge-production-bundle" -maxdepth 1 -name '*.js' -type f | wc -l)" = 1
+          mkdir "$RUNNER_TEMP/forge-upload"
+          cp "$production" "$RUNNER_TEMP/forge-upload/worker.mjs"
+          cd "$RUNNER_TEMP/forge-upload"
+          sha256sum worker.mjs > worker.sha256
+          printf '%s\n' "$GITHUB_SHA" > source.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: disabled-forge-binding-bundle
+          path: ${{ runner.temp }}/forge-upload/
+          if-no-files-found: error
+          retention-days: 3
+  configure:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: forge-private-credential-transfer
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: disabled-forge-binding-bundle
+          path: ${{ runner.temp }}/forge-upload
+      - name: Configure only the reserved private Worker version
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          FORGE_STAGE_DATABASE_URL: ${{ secrets.FORGE_STAGE_DATABASE_URL }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/forge-upload"
+          python - <<'PY'
+          import hashlib,json,os,pathlib,re,uuid,urllib.request,urllib.error,urllib.parse
+          aid='93f395f5121954671f92fffa453d6b61'
+          wid='b8936a397e964b7ab97ca3a7222a9333'
+          name='musitu-forge-private-admission-candidate'
+          original='27d8bcd4-2734-44b6-abc9-96d850ee67dc'
+          token=os.environ.get('CF_TOKEN','')
+          raw=os.environ.get('FORGE_STAGE_DATABASE_URL','')
+          if not token or not raw: raise SystemExit('REQUIRED_CONFIGURATION_MISSING')
+          try:
+              u=urllib.parse.urlsplit(raw)
+              q=urllib.parse.parse_qs(u.query,strict_parsing=True)
+              good=(raw==raw.strip() and len(raw)<=8192 and u.scheme in ('postgresql','postgres') and u.hostname=='ep-rough-waterfall-b5ysd6at.c-7.us-east-2.aws.neon.tech' and u.port in (None,5432) and u.path=='/musitu_forge_private_admission' and urllib.parse.unquote(u.username or '')=='store_forge_host_login' and len(u.password or '')>=12 and not re.fullmatch(r'\*+',urllib.parse.unquote(u.password or '')) and not u.fragment and set(q)<= {'sslmode','channel_binding'} and q.get('sslmode') in (['require'],['verify-full']) and q.get('channel_binding',['require'])==['require'])
+              if not good: raise ValueError()
+              db=urllib.parse.urlunsplit(('postgresql',u.netloc.rsplit(':5432',1)[0] if u.port else u.netloc,u.path,'sslmode=verify-full',''))
+          except Exception: raise SystemExit('DATABASE_TARGET_DENIED') from None
+          root=pathlib.Path('.')
+          if {x.name for x in root.iterdir()}!={'worker.mjs','worker.sha256','source.txt'}: raise SystemExit('BUNDLE_LAYOUT_DENIED')
+          if any(x.is_symlink() or not x.is_file() for x in root.iterdir()): raise SystemExit('BUNDLE_TYPE_DENIED')
+          code=(root/'worker.mjs').read_bytes()
+          dg=hashlib.sha256(code).hexdigest(); sha=(root/'source.txt').read_text().strip()
+          if not(0<len(code)<=3000000 and (root/'worker.sha256').read_text().strip()==dg+'  worker.mjs' and sha==os.environ['GITHUB_SHA'] and re.fullmatch(r'[a-f0-9]{40}',sha)): raise SystemExit('BUNDLE_INTEGRITY_DENIED')
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*args,**kwargs):return None
+          opener=urllib.request.build_opener(NoRedirect)
+          base='https://api.cloudflare.com/client/v4/accounts/'+aid
+          def request(method,path,data=None,ctype='application/json'):
+              req=urllib.request.Request(base+path,method=method,data=data,headers={'Authorization':'Bearer '+token,'Content-Type':ctype,'Accept':'application/json','User-Agent':'MUSITU-FORGE-Private-Config/1.0'})
+              try:
+                  with opener.open(req,timeout=25) as r:
+                      raw=r.read(4194305)
+                      if len(raw)>4194304: raise ValueError()
+                      d=json.loads(raw)
+                      return r.status,d.get('success') is True,d.get('result')
+              except urllib.error.HTTPError as e:return e.code,False,None
+              except Exception:return 0,False,None
+          def isolated():
+              s,ok,r=request('GET','/workers/workers/'+wid)
+              if not(ok and isinstance(r,dict) and r.get('id')==wid and r.get('name')==name):return False
+              sub=r.get('subdomain') or {};refs=r.get('references') or {}
+              return sub.get('enabled') is False and sub.get('previews_enabled') is False and r.get('deployed_on') is None and refs.get('domains')==[] and all(not refs.get(k) for k in ('workers','queues','durable_objects','dispatch_namespace_outbounds'))
+          if not isolated():raise SystemExit('RESERVED_WORKER_NOT_ISOLATED')
+          s,ok,r=request('GET','/workers/scripts/'+name+'/versions/'+original)
+          if not(ok and isinstance(r,dict) and r.get('id')==original):raise SystemExit('ORIGINAL_VERSION_NOT_CONFIRMED')
+          values={'FORGE_STAGE_MODE':'private-metadata-stage','FORGE_STAGE_ENABLED':'false','FORGE_STAGE_ARTIFACT_ENABLED':'false','FORGE_STAGE_REVIEW_ENABLED':'false','FORGE_STAGE_ORIGIN':'https://forge-admission.mftintelligence.com','FORGE_STAGE_ENVIRONMENT_NODE_ID':'EN_kwDOV_MPcs8AAAAGwa78ow','FORGE_STAGE_WORKLOAD_AUDIENCE':'urn:musitu:store:forge:workload:v1','FORGE_STAGE_ACCESS_ISSUER':'https://forge-admission.mftintelligence.com','FORGE_STAGE_ACCESS_AUDIENCE':'urn:musitu:store:forge:metadata:v1'}
+          bindings=[{'type':'plain_text','name':k,'text':v} for k,v in values.items()]
+          bindings.append({'type':'secret_text','name':'FORGE_STAGE_DATABASE_URL','text':db})
+          metadata={'main_module':'worker.mjs','compatibility_date':'2025-11-01','compatibility_flags':['nodejs_compat'],'bindings':bindings,'annotations':{'workers/commit_sha':sha,'workers/message':'Disabled private DB-configured qualification version; no deployment'}}
+          boundary='forge-'+uuid.uuid4().hex;b=boundary.encode()
+          payload=b'--'+b+b'\r\nContent-Disposition: form-data; name="metadata"\r\nContent-Type: application/json\r\n\r\n'+json.dumps(metadata).encode()+b'\r\n--'+b+b'\r\nContent-Disposition: form-data; name="worker.mjs"; filename="worker.mjs"\r\nContent-Type: application/javascript+module\r\n\r\n'+code+b'\r\n--'+b+b'--\r\n'
+          s,ok,r=request('POST','/workers/scripts/'+name+'/versions?bindings_inherit=strict',payload,'multipart/form-data; boundary='+boundary)
+          print(json.dumps({'http_status':s,'version_upload_success':ok,'source_sha':sha,'bundle_sha256':dg}))
+          if not(ok and isinstance(r,dict) and isinstance(r.get('id'),str) and re.fullmatch(r'[a-fA-F0-9-]{32,36}',r['id'])):raise SystemExit('UPLOAD_UNCONFIRMED_NO_RETRY')
+          vid=r['id']
+          s,ok,r=request('GET','/workers/scripts/'+name+'/versions/'+vid)
+          if not(ok and isinstance(r,dict) and r.get('id')==vid and isolated()):raise SystemExit('ISOLATION_READBACK_DENIED')
+          rows=(r.get('resources') or {}).get('bindings')
+          if not isinstance(rows,list):raise SystemExit('BINDINGS_READBACK_MISSING')
+          by={x.get('name'):x for x in rows if isinstance(x,dict)}
+          if set(by)!=set(values)|{'FORGE_STAGE_DATABASE_URL'} or by['FORGE_STAGE_DATABASE_URL'].get('type')!='secret_text' or any(by[k].get('type')!='plain_text' or by[k].get('text')!=v for k,v in values.items()):raise SystemExit('BINDING_READBACK_DENIED')
+          print(json.dumps({'version_id':vid,'database_binding_verified':True,'enabled':False,'active_deployment':False,'public_routes':False,'owner_signing_key_provisioned':False}))
+          print('FORGE_DISABLED_DATABASE_BINDING=PASS')
+          PY
