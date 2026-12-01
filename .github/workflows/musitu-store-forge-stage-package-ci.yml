@@ -3,6 +3,8 @@ on:
   push:
     branches: [integration/musitu-store-forge-identity-20261201]
     paths:
+      - 'store/phase1/forge-stage/README.md'
+      - 'store/phase1/developer_portal/forge-workload-gate*'
       - 'store/phase1/forge-stage/package.json'
       - 'store/phase1/forge-stage/package-lock.json'
       - 'store/phase1/forge-stage/start.mjs'

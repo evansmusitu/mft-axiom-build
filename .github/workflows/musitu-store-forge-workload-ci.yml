@@ -3,6 +3,7 @@ on:
   push:
     branches: [integration/musitu-store-forge-identity-20261201]
     paths:
+      - 'store/phase1/forge-stage/README.md'
       - 'store/phase1/developer_portal/forge-workload-gate*'
       - '.github/workflows/musitu-store-forge-workload-ci.yml'
 permissions:
