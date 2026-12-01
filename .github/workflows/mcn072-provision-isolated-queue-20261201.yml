@@ -1,0 +1,111 @@
+name: MUSITU MCN072 isolated empty qualification Queue create (authorized, no consumer)
+on:
+  push:
+    branches:
+      - audit/mcn072-encrypted-consumer-identity-20261201
+    paths:
+      - .github/workflows/mcn072-provision-isolated-queue-20261201.yml
+permissions:
+  contents: read
+concurrency:
+  group: mcn072-one-isolated-queue-create-20261201
+  cancel-in-progress: false
+jobs:
+  create-empty-mcn072-queue:
+    if: github.repository == 'evansmusitu/mft-axiom-build' && github.ref == 'refs/heads/audit/mcn072-encrypted-consumer-identity-20261201'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - name: Checkout exact existing provider GET-only verifier
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify pinned provider API safety code before secret injection
+        run: |
+          set -euo pipefail
+          test "$(git hash-object qualification/mcn072_cloudflare_consumer_field_diag.py)" = "2e907fb3460d3cc19c6709775bff35fe043d16c8"
+          PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest discover -s tests -p test_mcn072_cloudflare_consumer_field_diag.py -q
+        shell: bash
+      - name: Single idempotent new isolated MCN072 queue creation; no consumer or messages
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 -B - <<'PY'
+          import os,json,hashlib,urllib.error,urllib.request
+          from pathlib import Path
+          from datetime import datetime,timezone
+          from qualification import mcn072_cloudflare_consumer_field_diag as base
+          NAME="musitu-mcn072-qualification-20261201"
+          report={"schema":"musitu.mcn072.empty_queue_provision.v1","time_utc":datetime.now(timezone.utc).isoformat(),
+                  "requested_queue_name":NAME,"mcn072":"NO_GO","commercial_ga":"NO_GO",
+                  "consumer_created":False,"messages_published":0,"existing_mail_fabric_queue_untouched":True}
+          try:
+            token=os.environ.get("CLOUDFLARE_API_TOKEN","")
+            if not 12<=len(token)<=4096 or any(x.isspace() for x in token):
+              raise base.ProbeFailure("TOKEN_UNAVAILABLE")
+            if base.sha(base.ACCOUNT)!="68d517b5b40ac48a42707ecc6bdec18e28a12255efc450857f297b3c91e2b6f2":
+              raise base.ProbeFailure("ACCOUNT_PIN_MISMATCH")
+            opener=urllib.request.build_opener(base.NoRedirect())
+            inv,_=base.fetch(base.LIST_PATH,token,opener)
+            queues=inv.get("result");info=inv.get("result_info")
+            if (type(queues)!=list or type(info)!=dict or info.get("page")!=1 or
+                info.get("total_pages")!=1 or info.get("total_count")!=len(queues) or len(queues)>100):
+              raise base.ProbeFailure("INCOMPLETE_QUEUE_INVENTORY")
+            matched=[q for q in queues if type(q)==dict and q.get("queue_name")==NAME]
+            if len(matched)>1:raise base.ProbeFailure("DUPLICATE_QUEUE_NAME")
+            if matched:
+              qid=base.checked_id(matched[0].get("queue_id"))
+              report["operation"]="ALREADY_EXISTS_NO_CREATE"
+            else:
+              payload=json.dumps({"queue_name":NAME},separators=(",",":")).encode()
+              req=urllib.request.Request(base.BASE+base.PREFIX,data=payload,method="POST",headers={
+                "Authorization":"Bearer "+token,"Accept":"application/json","Content-Type":"application/json",
+                "User-Agent":"MUSITU-MCN072-IsolatedQueueProvision/1.0"})
+              try:
+                with opener.open(req,timeout=20) as response:
+                  code=response.status
+                  kind=response.headers.get("Content-Type","").lower()
+                  raw=response.read(131073)
+              except urllib.error.HTTPError as e:
+                raise base.ProbeFailure("POST_DENIED_HTTP_"+str(e.code)) from None
+              if code not in (200,201) or len(raw)>131072 or "json" not in kind:
+                raise base.ProbeFailure("POST_INVALID_RESPONSE")
+              data=json.loads(raw,object_pairs_hook=base.unique_object)
+              q=data.get("result") if type(data)==dict else None
+              if data.get("success") is not True or type(q)!=dict or q.get("queue_name")!=NAME:
+                raise base.ProbeFailure("POST_QUEUE_NAME_NOT_CONFIRMED")
+              qid=base.checked_id(q.get("queue_id"))
+              report["operation"]="NEW_QUEUE_CREATED"
+            detail,_=base.fetch(base.PREFIX+"/"+qid,token,opener)
+            obj=detail.get("result")
+            if type(obj)!=dict or obj.get("queue_id")!=qid or obj.get("queue_name")!=NAME:
+              raise base.ProbeFailure("POST_READBACK_CONFLICT")
+            nc=obj.get("consumers_total_count");np=obj.get("producers_total_count")
+            if nc!=0 or np!=0:
+              raise base.ProbeFailure("ISOLATED_QUEUE_UNEXPECTED_CONSUMER_OR_PRODUCER")
+            report.update(status="ISOLATED_EMPTY_QUEUE_CONFIRMED",queue_id_sha256=base.sha(qid),
+                          consumer_count=nc,producer_count=np,post_provision_readback=True)
+          except base.ProbeFailure as e:
+            report.update(status="BLOCKED",reason_code=str(e))
+          except Exception:
+            report.update(status="BLOCKED",reason_code="UNEXPECTED_FAIL_CLOSED")
+          out=Path("mcn072-isolated-empty-queue-receipt.json")
+          b=(json.dumps(report,sort_keys=True,indent=2)+"\n").encode()
+          out.write_bytes(b)
+          Path(str(out)+".sha256").write_text(hashlib.sha256(b).hexdigest()+"  "+out.name+"\n")
+          print("MCN072_ISOLATED_QUEUE_RESULT",report["status"],report.get("reason_code","NO_ERROR"),
+                "NEVER_ATTACHED_A_CONSUMER_OR_SENT_MESSAGES; MCN072_NO_GO")
+          PY
+      - name: Upload nonsecret MCN072 Queue creation receipt
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: mcn072-isolated-queue-creation-20261201
+          path: |
+            mcn072-isolated-empty-queue-receipt.json
+            mcn072-isolated-empty-queue-receipt.json.sha256
+          retention-days: 7
+          if-no-files-found: warn
