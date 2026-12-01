@@ -1,0 +1,68 @@
+name: Studio isolated provider read-only preflight
+on:
+  push:
+    branches: [experiments/studio-g56-budgeted-render-20261122]
+    paths: ['.github/workflows/studio-g56-provider-preflight-20261201.yml']
+permissions: {contents: read}
+concurrency:
+  group: studio-g56-provider-preflight-20261201
+  cancel-in-progress: false
+jobs:
+  cloudflare-readonly:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+      ACCOUNT_SECRET: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      ACCOUNT_VAR: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - name: Verify account and billing read permissions without provider writes
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os, re, urllib.request, urllib.error
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, *args, **kwargs): return None
+          opener=urllib.request.build_opener(NoRedirect())
+          token=os.environ.get('CLOUDFLARE_API_TOKEN') or os.environ.get('CF_API_TOKEN')
+          expected='68d517b5b40ac48a42707ecc6bdec18e28a12255efc450857f297b3c91e2b6f2'
+          def matches(a):
+              return isinstance(a,str) and re.fullmatch('[a-f0-9]{32}',a) is not None and hashlib.sha256(a.encode()).hexdigest()==expected
+          def get(path):
+              if not token: return None,None
+              try:
+                  req=urllib.request.Request('https://api.cloudflare.com/client/v4'+path,headers={'Authorization':'Bearer '+token,'Accept':'application/json'},method='GET')
+                  with opener.open(req, timeout=12) as response:
+                      body=json.loads(response.read(4*1024*1024))
+                      return response.status, body.get('result') if body.get('success') is True else None
+              except urllib.error.HTTPError as exc: return exc.code,None
+              except Exception: return None,None
+          report={'bearer_present':bool(token),'account_bound':False,'provider_writes':False,'deployment':False,'zero_payable_proven':False}
+          a=next((x for x in (os.environ.get('ACCOUNT_SECRET'),os.environ.get('ACCOUNT_VAR')) if matches(x)),None)
+          if not a:
+              status, accounts=get('/accounts?per_page=50')
+              report['account_list_http']=status
+              if isinstance(accounts,list): a=next((x.get('id') for x in accounts if isinstance(x,dict) and matches(x.get('id'))),None)
+          if a:
+              status, account=get('/accounts/'+a)
+              report['account_http']=status
+              report['account_bound']=isinstance(account,dict) and matches(account.get('id'))
+          if report['account_bound']:
+              prefix='/accounts/'+a
+              status, subs=get(prefix+'/subscriptions')
+              report['subscriptions_http']=status
+              report['subscriptions_readable']=isinstance(subs,list)
+              if isinstance(subs,list):
+                  relevant=[s for s in subs if isinstance(s,dict) and isinstance(s.get('rate_plan'),dict) and 'worker' in ' '.join(str(s['rate_plan'].get(k,'')) for k in ('id','public_name','scope','sets')).lower()]
+                  active=[s for s in relevant if s.get('state') in ('Provisioned','Paid','Trial')]
+                  report['workers_subscription_found']=bool(active)
+                  report['workers_paid_or_trial_observed']=any(s.get('state')=='Trial' or (type(s.get('price')) in (int,float) and s['price']>0) or 'paid' in str(s['rate_plan'].get('public_name','')).lower() for s in active)
+                  report['workers_explicit_free_observed']=any(s['rate_plan'].get('id')=='free' and type(s.get('price')) in (int,float) and s['price']==0 and s.get('state') in ('Provisioned','Paid') for s in active)
+              for label,path in [('spend_policies','/billing/spend-policies'),('workers','/workers/scripts'),('durable_objects','/workers/durable_objects/namespaces')]:
+                  status, result=get(prefix+path)
+                  report[label+'_http']=status
+                  report[label+'_readable']=isinstance(result,(list,dict))
+          print('SANITIZED_PROVIDER_PREFLIGHT='+json.dumps(report,sort_keys=True))
+          if not report['account_bound']: raise SystemExit(1)
+          PY
