@@ -270,5 +270,14 @@ $fn$;
 REVOKE ALL ON FUNCTION store_forge_private.request_review(text,text,text,bigint,uuid,uuid),store_forge_private.read_review_request(text,text,text,bigint,uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION store_forge_private.request_review(text,text,text,bigint,uuid,uuid),store_forge_private.read_review_request(text,text,text,bigint,uuid) TO store_forge_gate_runtime;
 
+-- Separate hosted metadata-only capability. Never inherit the laboratory artifact/review role.
 CREATE ROLE store_forge_metadata_runtime NOLOGIN;
+GRANT USAGE ON SCHEMA store_forge_private TO store_forge_metadata_runtime;
+GRANT EXECUTE ON FUNCTION store_forge_private.consume_workload_claim(text,text,text,text,text,text,text,bigint,text),
+ store_forge_private.issue_access_session(text,text,text,bigint),
+ store_forge_private.access_session_active(text,text,text,bigint),
+ store_forge_private.submit_admission(text,text,text,bigint,text,bigint),
+ store_forge_private.read_admission(text,text,text,bigint,uuid)
+ TO store_forge_metadata_runtime;
+
 COMMIT;
