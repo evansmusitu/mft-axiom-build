@@ -40,6 +40,7 @@ jobs:
           test "$(docker exec "$id" psql -U storepilot -d storepilot -Atc 'SELECT count(*) FROM store_forge_private.access_session')" = 0
           test "$(docker exec "$id" psql -U storepilot -d storepilot -Atc 'SELECT count(*) FROM store_forge_private.admission')" = 0
           test "$(docker exec "$id" psql -U storepilot -d storepilot -Atc 'SELECT count(*) FROM store_forge_private.artifact_receipt')" = 0
+          test "$(docker exec "$id" psql -U storepilot -d storepilot -Atc 'SELECT count(*) FROM store_forge_private.review_request')" = 0
           echo STORE_FORGE_DURABLE_REPLAY_REGRESSION=PASS
 
       - uses: actions/setup-node@v4
@@ -57,7 +58,7 @@ jobs:
           docker exec "$id" psql -U storepilot -d storepilot -v ON_ERROR_STOP=1 -c "CREATE ROLE forge_e2e LOGIN PASSWORD 'disposable-e2e-only'; GRANT store_forge_gate_runtime TO forge_e2e;"
           export FORGE_TEST_PG_MODULE="$RUNNER_TEMP/forge-db/node_modules/pg"
           node --test store/phase1/developer_portal/forge-workload-postgres.e2e.mjs
-          for table in artifact_receipt admission access_session workload_claim workload_enrollment; do
+          for table in review_request artifact_receipt admission access_session workload_claim workload_enrollment; do
             test "$(docker exec "$id" psql -U storepilot -d storepilot -Atc "SELECT count(*) FROM store_forge_private.$table")" = 0
           done
           echo STORE_FORGE_HTTP_POSTGRES_E2E=PASS

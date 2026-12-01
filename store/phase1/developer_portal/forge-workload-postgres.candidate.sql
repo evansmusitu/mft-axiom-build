@@ -226,4 +226,19 @@ $fn$;
 REVOKE ALL ON FUNCTION store_forge_private.record_artifact(text,text,text,bigint,uuid,text,bigint,text),store_forge_private.read_artifact_receipt(text,text,text,bigint,uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION store_forge_private.record_artifact(text,text,text,bigint,uuid,text,bigint,text),store_forge_private.read_artifact_receipt(text,text,text,bigint,uuid) TO store_forge_gate_runtime;
 
+
+CREATE TABLE store_forge_private.review_request (
+ id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+ artifact_receipt_id uuid NOT NULL UNIQUE REFERENCES store_forge_private.artifact_receipt(id),
+ requested_by text NOT NULL REFERENCES store_forge_private.access_session(session_digest),
+ requested_at timestamptz NOT NULL DEFAULT clock_timestamp()
+);
+REVOKE ALL ON store_forge_private.review_request FROM PUBLIC,store_forge_gate_runtime;
+CREATE FUNCTION store_forge_private.request_review(text,text,text,bigint,uuid,uuid)
+RETURNS jsonb LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,store_forge_private AS $$ SELECT NULL::jsonb $$;
+CREATE FUNCTION store_forge_private.read_review_request(text,text,text,bigint,uuid)
+RETURNS jsonb LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,store_forge_private AS $$ SELECT NULL::jsonb $$;
+REVOKE ALL ON FUNCTION store_forge_private.request_review(text,text,text,bigint,uuid,uuid),store_forge_private.read_review_request(text,text,text,bigint,uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION store_forge_private.request_review(text,text,text,bigint,uuid,uuid),store_forge_private.read_review_request(text,text,text,bigint,uuid) TO store_forge_gate_runtime;
+
 COMMIT;
