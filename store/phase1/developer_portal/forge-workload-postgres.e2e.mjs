@@ -220,3 +220,30 @@ test('hosted metadata runtime uses a dedicated restricted login and refuses broa
   await admin.query('DELETE FROM store_forge_private.review_request; DELETE FROM store_forge_private.artifact_receipt; DELETE FROM store_forge_private.admission; DELETE FROM store_forge_private.access_session; DELETE FROM store_forge_private.workload_claim; DELETE FROM store_forge_private.workload_enrollment');await admin.end();
  }
 });
+
+test('durable rate limits serialize concurrent distinct claims and admissions without blocking exact receipt retry',async()=>{
+ const admin=new Pool({connectionString:adminUrl});let runtime,server;
+ try{
+  await admin.query('INSERT INTO store_forge_private.workload_enrollment(product_id,repository_id,owner_id,issuer,audience,subject,enabled,max_claims_per_hour,max_admissions_per_hour,max_admissions_total,max_quarantine_bytes) VALUES($1,$2,$3,$4,$5,$6,true,2,1,2,10)',[product,'1475546994','285482095',issuer,audience,subject]);
+  runtime=new Pool({connectionString:runtimeUrl});
+  server=await serve(createForgeService({...config,query:(sql,params)=>runtime.query(sql,params)}));
+  const tokens=await Promise.all([1,2,3].map(()=>server.call('/v1/forge/token','POST',{assertion:assertion()})));
+  assert.deepEqual(tokens.map(r=>r.status).sort(),[200,200,401]);
+  const token=(await tokens.find(r=>r.status===200).json()).access_token;
+  const artifacts=[{artifactSha256:'a'.repeat(64),artifactBytes:5},{artifactSha256:'b'.repeat(64),artifactBytes:6}];
+  const submitted=await Promise.all(artifacts.map(a=>server.call('/v1/forge/admissions','POST',a,token)));
+  assert.deepEqual(submitted.map(r=>r.status).sort(),[200,403]);
+  const record=await submitted.find(r=>r.status===200).json();
+  const same=artifacts.find(a=>a.artifactSha256===record.artifactSha256);
+  const retry=await server.call('/v1/forge/admissions','POST',same,token);
+  assert.equal(retry.status,200);assert.deepEqual(await retry.json(),record);
+  assert.equal((await admin.query('SELECT count(*)::int AS n FROM store_forge_private.workload_claim')).rows[0].n,2);
+  assert.equal((await admin.query('SELECT count(*)::int AS n FROM store_forge_private.admission')).rows[0].n,1);
+  await admin.query('UPDATE store_forge_private.workload_enrollment SET enabled=false WHERE product_id=$1',[product]);
+  await admin.query('UPDATE store_forge_private.workload_enrollment SET enabled=true WHERE product_id=$1',[product]);
+  assert.equal((await server.call('/v1/forge/token','POST',{assertion:assertion()})).status,401);
+ }finally{
+  if(server)await server.close();if(runtime)await runtime.end();
+  await admin.query('DELETE FROM store_forge_private.review_request; DELETE FROM store_forge_private.artifact_receipt; DELETE FROM store_forge_private.admission; DELETE FROM store_forge_private.access_session; DELETE FROM store_forge_private.workload_claim; DELETE FROM store_forge_private.workload_enrollment');await admin.end();
+ }
+});

@@ -144,3 +144,25 @@ $session$;
 RESET ROLE;
 
 ROLLBACK;
+-- Separate disposable capacity fixtures. Old records count against total capacity.
+BEGIN;
+INSERT INTO store_forge_private.workload_enrollment(product_id,repository_id,owner_id,issuer,audience,subject,enabled,max_claims_per_hour,max_admissions_per_hour,max_admissions_total,max_quarantine_bytes)
+VALUES('musitu-foundry-forge','1475546994','285482095','https://token.actions.githubusercontent.com','urn:musitu:store:forge:ci-fixture','repo:evansmusitu@285482095/musitu_forge@1475546994:environment:forge-store',true,5,5,2,10);
+SET LOCAL ROLE store_forge_gate_runtime;
+DO $quota$
+DECLARE c text:=repeat('a',40); d text:=repeat('1',64); s text:=repeat('2',64); e bigint:=floor(extract(epoch from clock_timestamp()))::bigint+100;
+ a jsonb; b jsonb;
+BEGIN
+ IF store_forge_private.consume_workload_claim('musitu-foundry-forge','1475546994','285482095','https://token.actions.githubusercontent.com','urn:musitu:store:forge:ci-fixture','repo:evansmusitu@285482095/musitu_forge@1475546994:environment:forge-store',c,e+60,d) IS DISTINCT FROM true OR
+    store_forge_private.issue_access_session(d,s,c,e) IS DISTINCT FROM true THEN RAISE EXCEPTION 'QUOTA_FIXTURE_FAILED'; END IF;
+ a:=store_forge_private.submit_admission(d,s,c,e,repeat('3',64),6);
+ b:=store_forge_private.submit_admission(d,s,c,e,repeat('4',64),6);
+ IF a IS NULL OR b IS NULL THEN RAISE EXCEPTION 'QUOTA_VALID_ADMISSION_DENIED'; END IF;
+ IF store_forge_private.submit_admission(d,s,c,e,repeat('5',64),1) IS NOT NULL THEN RAISE EXCEPTION 'TOTAL_ADMISSION_CAP_BYPASSED'; END IF;
+ IF store_forge_private.submit_admission(d,s,c,e,repeat('3',64),6) IS DISTINCT FROM a THEN RAISE EXCEPTION 'QUOTA_RETRY_DENIED'; END IF;
+ IF store_forge_private.record_artifact(d,s,c,e,(a->>'id')::uuid,repeat('3',64),6,'private/forge/'||repeat('a',48)) IS NULL THEN RAISE EXCEPTION 'QUOTA_VALID_ARTIFACT_DENIED'; END IF;
+ IF store_forge_private.record_artifact(d,s,c,e,(b->>'id')::uuid,repeat('4',64),6,'private/forge/'||repeat('b',48)) IS NOT NULL THEN RAISE EXCEPTION 'QUARANTINE_CAP_BYPASSED'; END IF;
+END;
+$quota$;
+RESET ROLE;
+ROLLBACK;

@@ -11,7 +11,11 @@ CREATE TABLE store_forge_private.workload_enrollment (
  audience text NOT NULL CHECK(length(audience) BETWEEN 10 AND 256),
  subject text NOT NULL CHECK(subject IN ('repo:evansmusitu/musitu_forge:environment:forge-store','repo:evansmusitu@285482095/musitu_forge@1475546994:environment:forge-store')),
  enabled boolean NOT NULL DEFAULT false,
- generation bigint NOT NULL DEFAULT 1 CHECK(generation>0)
+ generation bigint NOT NULL DEFAULT 1 CHECK(generation>0),
+ max_claims_per_hour integer NOT NULL DEFAULT 60 CHECK(max_claims_per_hour BETWEEN 1 AND 600),
+ max_admissions_per_hour integer NOT NULL DEFAULT 20 CHECK(max_admissions_per_hour BETWEEN 1 AND 100),
+ max_admissions_total integer NOT NULL DEFAULT 256 CHECK(max_admissions_total BETWEEN 1 AND 10000),
+ max_quarantine_bytes bigint NOT NULL DEFAULT 1073741824 CHECK(max_quarantine_bytes BETWEEN 1 AND 17179869184)
 );
 CREATE TABLE store_forge_private.workload_claim (
  replay_digest text PRIMARY KEY CHECK(replay_digest ~ '^[a-f0-9]{64}$'),
