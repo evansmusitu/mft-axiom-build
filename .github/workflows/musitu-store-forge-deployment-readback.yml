@@ -1,0 +1,66 @@
+name: FORGE private deployment readback
+on:
+  push:
+    branches: [integration/musitu-store-forge-identity-20261201]
+    paths:
+      - '.github/workflows/musitu-store-forge-deployment-readback.yml'
+permissions: {}
+jobs:
+  readback:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - name: Reconcile exact provider resource without mutation
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json,os,re,urllib.request,urllib.error
+          aid='93f395f5121954671f92fffa453d6b61'
+          wid='b8936a397e964b7ab97ca3a7222a9333'
+          name='musitu-forge-private-admission-candidate'
+          vid='4e74523a-e52d-4cb9-9ee5-2caac1b2e7ae'
+          token=os.environ.get('CF_TOKEN','')
+          if not token:raise SystemExit('TOKEN_MISSING')
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*args,**kwargs):return None
+          opener=urllib.request.build_opener(NoRedirect)
+          base='https://api.cloudflare.com/client/v4/accounts/'+aid
+          def get(path):
+              req=urllib.request.Request(base+path,method='GET',headers={'Authorization':'Bearer '+token,'Accept':'application/json','User-Agent':'MUSITU-FORGE-Readback/1.0'})
+              try:
+                  with opener.open(req,timeout=20) as r:
+                      raw=r.read(4194305)
+                      if len(raw)>4194304:raise ValueError()
+                      d=json.loads(raw)
+                      return r.status,d.get('success') is True,d.get('result')
+              except urllib.error.HTTPError as e:return e.code,False,None
+              except Exception:return 0,False,None
+          s,ok,r=get('/workers/workers/'+wid)
+          if not(ok and isinstance(r,dict) and r.get('id')==wid and r.get('name')==name):raise SystemExit('WORKER_READBACK_DENIED')
+          sub=r.get('subdomain') or {}; refs=r.get('references') or {}
+          isolated=sub.get('enabled') is False and sub.get('previews_enabled') is False and refs.get('domains')==[] and all(not refs.get(k) for k in ('workers','queues','durable_objects','dispatch_namespace_outbounds'))
+          print(json.dumps({'worker_id':wid,'deployed':bool(r.get('deployed_on')),'subdomain_disabled':sub.get('enabled') is False,'preview_disabled':sub.get('previews_enabled') is False,'no_domains':refs.get('domains')==[],'isolated':isolated}))
+          s,ok,r=get('/workers/scripts/'+name+'/deployments')
+          if not ok:raise SystemExit('DEPLOYMENT_LIST_DENIED')
+          ds=r.get('deployments') if isinstance(r,dict) else r
+          if not isinstance(ds,list):raise SystemExit('DEPLOYMENT_LIST_FORMAT_DENIED')
+          safe=[]
+          for d in ds[:10]:
+              if not isinstance(d,dict):continue
+              versions=d.get('versions') or []
+              safe.append({'id':d.get('id') if re.fullmatch(r'[a-fA-F0-9-]{32,36}',str(d.get('id',''))) else None,'versions':[{'version_id':v.get('version_id'),'percentage':v.get('percentage')} for v in versions if isinstance(v,dict)]})
+          print(json.dumps({'deployments':safe}))
+          exact=len(safe)==1 and safe[0]['id'] and safe[0]['versions']==[{'version_id':vid,'percentage':100}]
+          s,ok,r=get('/workers/scripts/'+name+'/versions/'+vid)
+          if not(ok and isinstance(r,dict) and r.get('id')==vid):raise SystemExit('VERSION_READBACK_DENIED')
+          rows=(r.get('resources') or {}).get('bindings')
+          if not isinstance(rows,list):raise SystemExit('BINDINGS_READBACK_DENIED')
+          by={x.get('name'):x for x in rows if isinstance(x,dict)}
+          disabled=all(by.get(k,{}).get('text')=='false' for k in ('FORGE_STAGE_ENABLED','FORGE_STAGE_ARTIFACT_ENABLED','FORGE_STAGE_REVIEW_ENABLED'))
+          db=by.get('FORGE_STAGE_DATABASE_URL',{}).get('type')=='secret_text'
+          print(json.dumps({'exact_deployment':bool(exact),'disabled':disabled,'database_binding':db,'binding_names':sorted(by)}))
+          if not(isolated and exact and disabled and db):raise SystemExit('PRIVATE_DEPLOYMENT_NOT_QUALIFIED')
+          print('FORGE_ROUTELESS_DISABLED_DEPLOYMENT_READBACK=PASS')
+          PY
