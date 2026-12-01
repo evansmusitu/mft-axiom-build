@@ -44,7 +44,7 @@ BEGIN
     p_repository IS DISTINCT FROM '1475546994' OR p_owner IS DISTINCT FROM '285482095' OR
     p_issuer IS DISTINCT FROM 'https://token.actions.githubusercontent.com' OR
     p_audience IS NULL OR length(p_audience) NOT BETWEEN 10 AND 256 OR
-    p_subject IS NULL OR p_commit IS NULL OR p_commit !~ '^[a-f0-9]{40}$' OR
+    p_subject IS NULL OR p_environment IS NULL OR p_environment !~ '^[A-Za-z0-9_+/=-]{8,200}$' OR p_commit IS NULL OR p_commit !~ '^[a-f0-9]{40}$' OR
     p_digest IS NULL OR p_digest !~ '^[a-f0-9]{64}$' OR
     p_expires IS NULL OR p_expires<=current_epoch OR p_expires>current_epoch+300 THEN
   RETURN false;
@@ -53,7 +53,7 @@ BEGIN
  -- independently administered enrollment may authorize this fixed product.
  SELECT enabled,generation,max_claims_per_hour INTO enrolled,current_generation,claim_limit FROM store_forge_private.workload_enrollment
  WHERE product_id=p_product AND repository_id=p_repository AND owner_id=p_owner
- AND issuer=p_issuer AND audience=p_audience AND subject=p_subject FOR UPDATE;
+ AND issuer=p_issuer AND audience=p_audience AND subject=p_subject AND environment_node_id=p_environment FOR UPDATE;
  IF enrolled IS DISTINCT FROM true THEN RETURN false; END IF;
  IF (SELECT count(*) FROM store_forge_private.workload_claim WHERE product_id=p_product
      AND claimed_at>=clock_timestamp()-interval '1 hour')>=claim_limit THEN RETURN false; END IF;
