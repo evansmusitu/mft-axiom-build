@@ -1,0 +1,87 @@
+// Real local HTTP + disposable PostgreSQL. Fixtures are NOT GitHub or Store credentials.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+import {createServer} from 'node:http';
+import {Readable} from 'node:stream';
+import {generateKeyPairSync,randomBytes,sign} from 'node:crypto';
+import {createForgeService} from './forge-workload-gate-service.mjs';
+const require=createRequire(import.meta.url);
+const {Pool}=require(process.env.FORGE_TEST_PG_MODULE);
+const adminUrl=process.env.FORGE_TEST_DB_ADMIN_URL,runtimeUrl=process.env.FORGE_TEST_DB_RUNTIME_URL;
+for(const url of [adminUrl,runtimeUrl])assert.equal(new URL(url).hostname,'127.0.0.1');
+const product='musitu-foundry-forge',audience='urn:musitu:store:forge:e2e-fixture';
+const subject='repo:evansmusitu@285482095/musitu_forge@1475546994:environment:forge-store';
+const issuer='https://token.actions.githubusercontent.com';
+const rsa=generateKeyPairSync('rsa',{modulusLength:2048}),ed=generateKeyPairSync('ed25519');
+const config={
+ workload:{audience,subject,publicKeys:{'fixture-rsa':rsa.publicKey.export({type:'spki',format:'pem'})}},
+ access:{issuer:'urn:musitu:store:forge:e2e-access-fixture',audience:'urn:musitu:store:forge:e2e-admissions-fixture',keyId:'fixture-ed25519',
+ privateKey:ed.privateKey.export({type:'pkcs8',format:'pem'}),publicKeys:{'fixture-ed25519':ed.publicKey.export({type:'spki',format:'pem'})}}
+};
+function assertion(commit='a'.repeat(40)){
+ const now=Math.floor(Date.now()/1000);
+ const c={iss:issuer,aud:audience,sub:subject,repository:'evansmusitu/musitu_forge',repository_id:'1475546994',
+ repository_owner_id:'285482095',environment:'forge-store',ref:'refs/heads/main',ref_type:'branch',event_name:'workflow_dispatch',
+ workflow_ref:'evansmusitu/musitu_forge/.github/workflows/forge-store-admission.yml@refs/heads/main',
+ sha:commit,jti:randomBytes(24).toString('base64url'),iat:now-1,nbf:now-1,exp:now+240};
+ const enc=v=>Buffer.from(JSON.stringify(v)).toString('base64url');
+ const data=enc({alg:'RS256',typ:'JWT',kid:'fixture-rsa'})+'.'+enc(c);
+ return data+'.'+sign('RSA-SHA256',Buffer.from(data),rsa.privateKey).toString('base64url');
+}
+async function serve(handle){
+ const server=createServer(async(req,res)=>{
+  try{
+   const init={method:req.method,headers:req.headers};
+   if(!['GET','HEAD'].includes(req.method)){init.body=Readable.toWeb(req);init.duplex='half';}
+   const response=await handle(new Request('http://127.0.0.1'+req.url,init));
+   res.writeHead(response.status,Object.fromEntries(response.headers));res.end(Buffer.from(await response.arrayBuffer()));
+  }catch{res.writeHead(500);res.end();}
+ });
+ await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve);});
+ const root='http://127.0.0.1:'+server.address().port;
+ return {
+  close:async()=>new Promise(resolve=>{server.close(resolve);server.closeAllConnections();}),
+  call:async(path,method='GET',body,token)=>fetch(root+path,{method,headers:{...(body?{'content-type':'application/json'}:{}),...(token?{authorization:'Bearer '+token}:{})},...(body?{body:JSON.stringify(body)}:{})})
+ };
+}
+test('real HTTP and PostgreSQL: one exchange, durable receipt, restart, revocation and cross-source denial',async()=>{
+ const admin=new Pool({connectionString:adminUrl});let runtime,server;
+ const artifact={artifactSha256:'c'.repeat(64),artifactBytes:209715200};
+ try{
+  await admin.query('INSERT INTO store_forge_private.workload_enrollment(product_id,repository_id,owner_id,issuer,audience,subject,enabled) VALUES($1,$2,$3,$4,$5,$6,true)',[product,'1475546994','285482095',issuer,audience,subject]);
+  runtime=new Pool({connectionString:runtimeUrl});
+  await assert.rejects(runtime.query('SELECT * FROM store_forge_private.workload_enrollment'),e=>e.code==='42501');
+  await assert.rejects(runtime.query('SELECT * FROM store_forge_private.admission'),e=>e.code==='42501');
+  const start=async()=>serve(createForgeService({...config,query:(sql,params)=>runtime.query(sql,params)}));
+  server=await start();
+  const a=assertion();
+  const results=await Promise.all([server.call('/v1/forge/token','POST',{assertion:a}),server.call('/v1/forge/token','POST',{assertion:a})]);
+  assert.deepEqual(results.map(r=>r.status).sort(),[200,401]);
+  const response=results.find(r=>r.status===200);assert.equal(response.headers.get('cache-control'),'no-store');
+  const token=(await response.json()).access_token;
+  const submitted=await Promise.all([server.call('/v1/forge/admissions','POST',artifact,token),server.call('/v1/forge/admissions','POST',artifact,token)]);
+  assert.deepEqual(submitted.map(r=>r.status),[200,200]);
+  const [first,second]=await Promise.all(submitted.map(r=>r.json()));
+  assert.deepEqual(first,second);assert.equal(first.status,'pending_artifact_verification');assert.equal(first.sourceCommit,'a'.repeat(40));
+  assert.equal((await admin.query('SELECT count(*)::int AS n FROM store_forge_private.admission')).rows[0].n,1);
+  await server.close();server=null;await runtime.end();runtime=null;
+  runtime=new Pool({connectionString:runtimeUrl});server=await start();
+  const afterRestart=await server.call('/v1/forge/admissions/'+first.id,'GET',undefined,token);
+  assert.equal(afterRestart.status,200);assert.deepEqual(await afterRestart.json(),first);
+  await admin.query('UPDATE store_forge_private.workload_enrollment SET enabled=false WHERE product_id=$1',[product]);
+  assert.equal((await server.call('/v1/forge/admissions/'+first.id,'GET',undefined,token)).status,401);
+  await admin.query('UPDATE store_forge_private.workload_enrollment SET enabled=true WHERE product_id=$1',[product]);
+  assert.equal((await server.call('/v1/forge/admissions/'+first.id,'GET',undefined,token)).status,401);
+  const newResponse=await server.call('/v1/forge/token','POST',{assertion:assertion('b'.repeat(40))});
+  assert.equal(newResponse.status,200);const other=(await newResponse.json()).access_token;
+  assert.equal((await server.call('/v1/forge/admissions/'+first.id,'GET',undefined,other)).status,404);
+  assert.equal((await server.call('/v1/forge/admissions','POST',{...artifact,status:'approved'},other)).status,400);
+  assert.equal((await server.call('/v1/forge/publish','POST',artifact,other)).status,404);
+  assert.equal((await admin.query('SELECT count(*)::int AS n FROM store_forge_private.admission')).rows[0].n,1);
+ }finally{
+  if(server)await server.close();if(runtime)await runtime.end();
+  await admin.query('DELETE FROM store_forge_private.admission; DELETE FROM store_forge_private.access_session; DELETE FROM store_forge_private.workload_claim; DELETE FROM store_forge_private.workload_enrollment');
+  await admin.end();
+ }
+});
