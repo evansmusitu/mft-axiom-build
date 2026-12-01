@@ -7,14 +7,14 @@ const now=1796086800;
 const permissions=['admissions:submit','artifacts:upload','admissions:read','receipts:read','review:request'];
 const receipt={productId:'musitu-foundry-forge',repositoryId:'1475546994',ownerId:'285482095',
  issuer:'https://token.actions.githubusercontent.com',audience:'urn:musitu:store:forge:fixture',
- subject:'repo:evansmusitu/musitu_forge:environment:forge-store',sourceCommit:'a'.repeat(40),
+ subject:'repo:evansmusitu/musitu_forge:environment:forge-store',environmentNodeId:'EN_fixture_identity',sourceCommit:'a'.repeat(40),
  expiresAt:now+240,replayDigest:'b'.repeat(64),permissions};
 test('claim adapter binds all nine fields in fixed order and accepts only strict database boolean',async()=>{
  let call;
  const claim=createPostgresForgeClaim({query:async(...args)=>{call=args;return {rows:[{accepted:true}]};}});
  assert.equal(await claim(receipt),true);
- assert.match(call[0],/consume_workload_claim\(\$1,\$2,\$3,\$4,\$5,\$6,\$7,\$8,\$9\)/);
- assert.deepEqual(call[1],[receipt.productId,receipt.repositoryId,receipt.ownerId,receipt.issuer,receipt.audience,receipt.subject,receipt.sourceCommit,receipt.expiresAt,receipt.replayDigest]);
+ assert.match(call[0],/consume_workload_claim\(\$1,\$2,\$3,\$4,\$5,\$6,\$7,\$8,\$9,\$10\)/);
+ assert.deepEqual(call[1],[receipt.productId,receipt.repositoryId,receipt.ownerId,receipt.issuer,receipt.audience,receipt.subject,receipt.environmentNodeId,receipt.sourceCommit,receipt.expiresAt,receipt.replayDigest]);
 });
 test('claim database errors, missing rows, strings and extra rows deny',async()=>{
  for(const query of [async()=>{throw Error('db');},async()=>({rows:[]}),async()=>({rows:[{accepted:'true'}]}),async()=>({rows:[{accepted:true},{accepted:true}]})])

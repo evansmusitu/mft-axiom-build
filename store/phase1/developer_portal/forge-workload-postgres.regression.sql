@@ -1,8 +1,8 @@
 -- Disposable database only, rollback every fixture. No production enrollment.
 BEGIN;
-INSERT INTO store_forge_private.workload_enrollment(product_id,repository_id,owner_id,issuer,audience,subject,enabled)
+INSERT INTO store_forge_private.workload_enrollment(product_id,repository_id,owner_id,issuer,audience,subject,environment_node_id,enabled)
 VALUES('musitu-foundry-forge','1475546994','285482095','https://token.actions.githubusercontent.com',
- 'urn:musitu:store:forge:ci-fixture','repo:evansmusitu@285482095/musitu_forge@1475546994:environment:forge-store',true);
+ 'urn:musitu:store:forge:ci-fixture','repo:evansmusitu@285482095/musitu_forge@1475546994:environment:forge-store','EN_fixture_identity',true);
 SET LOCAL ROLE store_forge_gate_runtime;
 DO $test$
 DECLARE
@@ -11,21 +11,22 @@ DECLARE
  s text:='repo:evansmusitu@285482095/musitu_forge@1475546994:environment:forge-store';
  c text:=repeat('a',40); e bigint:=floor(extract(epoch from clock_timestamp()))::bigint+180;
 BEGIN
- IF store_forge_private.consume_workload_claim(p,r,o,i,a,s,c,e,repeat('1',64)) IS DISTINCT FROM true THEN
+ IF store_forge_private.consume_workload_claim(p,r,o,i,a,s,'EN_wrong_identity',c,e,repeat('f',64)) IS DISTINCT FROM false THEN RAISE EXCEPTION 'ENVIRONMENT_ID_MISMATCH_ACCEPTED'; END IF;
+ IF store_forge_private.consume_workload_claim(p,r,o,i,a,s,'EN_fixture_identity',c,e,repeat('1',64)) IS DISTINCT FROM true THEN
   RAISE EXCEPTION 'VALID_CLAIM_NOT_CONSUMED'; END IF;
- IF store_forge_private.consume_workload_claim(p,r,o,i,a,s,c,e,repeat('1',64)) IS DISTINCT FROM false THEN
+ IF store_forge_private.consume_workload_claim(p,r,o,i,a,s,'EN_fixture_identity',c,e,repeat('1',64)) IS DISTINCT FROM false THEN
   RAISE EXCEPTION 'REPLAY_ACCEPTED'; END IF;
- IF store_forge_private.consume_workload_claim('other',r,o,i,a,s,c,e,repeat('2',64)) IS DISTINCT FROM false OR
-    store_forge_private.consume_workload_claim(p,'other',o,i,a,s,c,e,repeat('3',64)) IS DISTINCT FROM false OR
-    store_forge_private.consume_workload_claim(p,r,'other',i,a,s,c,e,repeat('4',64)) IS DISTINCT FROM false OR
-    store_forge_private.consume_workload_claim(p,r,o,'other',a,s,c,e,repeat('5',64)) IS DISTINCT FROM false OR
-    store_forge_private.consume_workload_claim(p,r,o,i,'other',s,c,e,repeat('6',64)) IS DISTINCT FROM false OR
-    store_forge_private.consume_workload_claim(p,r,o,i,a,'other',c,e,repeat('7',64)) IS DISTINCT FROM false OR
-    store_forge_private.consume_workload_claim(p,r,o,i,a,s,'bad',e,repeat('8',64)) IS DISTINCT FROM false OR
-    store_forge_private.consume_workload_claim(p,r,o,i,a,s,c,e-1000,repeat('9',64)) IS DISTINCT FROM false OR
-    store_forge_private.consume_workload_claim(p,r,o,i,a,s,c,e+1000,repeat('a',64)) IS DISTINCT FROM false OR
-    store_forge_private.consume_workload_claim(p,r,o,i,a,s,c,e,'bad') IS DISTINCT FROM false OR
-    store_forge_private.consume_workload_claim(p,r,o,i,a,s,c,NULL,repeat('b',64)) IS DISTINCT FROM false THEN
+ IF store_forge_private.consume_workload_claim('other',r,o,i,a,s,'EN_fixture_identity',c,e,repeat('2',64)) IS DISTINCT FROM false OR
+    store_forge_private.consume_workload_claim(p,'other',o,i,a,s,'EN_fixture_identity',c,e,repeat('3',64)) IS DISTINCT FROM false OR
+    store_forge_private.consume_workload_claim(p,r,'other',i,a,s,'EN_fixture_identity',c,e,repeat('4',64)) IS DISTINCT FROM false OR
+    store_forge_private.consume_workload_claim(p,r,o,'other',a,s,'EN_fixture_identity',c,e,repeat('5',64)) IS DISTINCT FROM false OR
+    store_forge_private.consume_workload_claim(p,r,o,i,'other',s,'EN_fixture_identity',c,e,repeat('6',64)) IS DISTINCT FROM false OR
+    store_forge_private.consume_workload_claim(p,r,o,i,a,'other','EN_fixture_identity',c,e,repeat('7',64)) IS DISTINCT FROM false OR
+    store_forge_private.consume_workload_claim(p,r,o,i,a,s,'EN_fixture_identity','bad',e,repeat('8',64)) IS DISTINCT FROM false OR
+    store_forge_private.consume_workload_claim(p,r,o,i,a,s,'EN_fixture_identity',c,e-1000,repeat('9',64)) IS DISTINCT FROM false OR
+    store_forge_private.consume_workload_claim(p,r,o,i,a,s,'EN_fixture_identity',c,e+1000,repeat('a',64)) IS DISTINCT FROM false OR
+    store_forge_private.consume_workload_claim(p,r,o,i,a,s,'EN_fixture_identity',c,e,'bad') IS DISTINCT FROM false OR
+    store_forge_private.consume_workload_claim(p,r,o,i,a,s,'EN_fixture_identity',c,NULL,repeat('b',64)) IS DISTINCT FROM false THEN
    RAISE EXCEPTION 'INVALID_CLAIM_ACCEPTED'; END IF;
  IF has_table_privilege(current_user,'store_forge_private.workload_enrollment','INSERT,UPDATE,DELETE,SELECT,TRUNCATE') OR
     has_table_privilege(current_user,'store_forge_private.workload_claim','INSERT,UPDATE,DELETE,SELECT,TRUNCATE') THEN
@@ -39,7 +40,7 @@ DO $test$
 BEGIN
  IF store_forge_private.consume_workload_claim('musitu-foundry-forge','1475546994','285482095',
  'https://token.actions.githubusercontent.com','urn:musitu:store:forge:ci-fixture',
- 'repo:evansmusitu@285482095/musitu_forge@1475546994:environment:forge-store',repeat('a',40),
+ 'repo:evansmusitu@285482095/musitu_forge@1475546994:environment:forge-store','EN_fixture_identity',repeat('a',40),
  floor(extract(epoch from clock_timestamp()))::bigint+180,repeat('c',64)) IS DISTINCT FROM false
  THEN RAISE EXCEPTION 'REVOKED_ENROLLMENT_ACCEPTED'; END IF;
 END;
@@ -61,7 +62,7 @@ DECLARE e bigint:=floor(extract(epoch from clock_timestamp()))::bigint+100;
 BEGIN
  IF store_forge_private.consume_workload_claim('musitu-foundry-forge','1475546994','285482095',
  'https://token.actions.githubusercontent.com','urn:musitu:store:forge:ci-fixture',
- 'repo:evansmusitu@285482095/musitu_forge@1475546994:environment:forge-store',c,e+60,d) IS DISTINCT FROM true THEN RAISE EXCEPTION 'SESSION_CLAIM_NOT_CONSUMED'; END IF;
+ 'repo:evansmusitu@285482095/musitu_forge@1475546994:environment:forge-store','EN_fixture_identity',c,e+60,d) IS DISTINCT FROM true THEN RAISE EXCEPTION 'SESSION_CLAIM_NOT_CONSUMED'; END IF;
  IF store_forge_private.issue_access_session(d,s,c,e) IS DISTINCT FROM true THEN RAISE EXCEPTION 'VALID_SESSION_NOT_ISSUED'; END IF;
  IF store_forge_private.access_session_active(d,s,c,e) IS DISTINCT FROM true THEN RAISE EXCEPTION 'VALID_SESSION_INACTIVE'; END IF;
  IF store_forge_private.issue_access_session(d,repeat('e',64),c,e) IS DISTINCT FROM false OR
@@ -72,7 +73,7 @@ BEGIN
     store_forge_private.access_session_active(d,s,c,e-1000) IS DISTINCT FROM false THEN RAISE EXCEPTION 'INVALID_SESSION_ACCEPTED'; END IF;
  IF store_forge_private.consume_workload_claim('musitu-foundry-forge','1475546994','285482095',
  'https://token.actions.githubusercontent.com','urn:musitu:store:forge:ci-fixture',
- 'repo:evansmusitu@285482095/musitu_forge@1475546994:environment:forge-store',c,e+60,repeat('2',64)) IS DISTINCT FROM true THEN RAISE EXCEPTION 'SECOND_CLAIM_NOT_CONSUMED'; END IF;
+ 'repo:evansmusitu@285482095/musitu_forge@1475546994:environment:forge-store','EN_fixture_identity',c,e+60,repeat('2',64)) IS DISTINCT FROM true THEN RAISE EXCEPTION 'SECOND_CLAIM_NOT_CONSUMED'; END IF;
 
  IF store_forge_private.submit_admission(d,s,c,e,repeat('4',64),123456) IS NULL THEN RAISE EXCEPTION 'VALID_ADMISSION_NOT_RECORDED'; END IF;
  DECLARE rec jsonb; again jsonb;
@@ -146,14 +147,14 @@ RESET ROLE;
 ROLLBACK;
 -- Separate disposable capacity fixtures. Old records count against total capacity.
 BEGIN;
-INSERT INTO store_forge_private.workload_enrollment(product_id,repository_id,owner_id,issuer,audience,subject,enabled,max_claims_per_hour,max_admissions_per_hour,max_admissions_total,max_quarantine_bytes)
-VALUES('musitu-foundry-forge','1475546994','285482095','https://token.actions.githubusercontent.com','urn:musitu:store:forge:ci-fixture','repo:evansmusitu@285482095/musitu_forge@1475546994:environment:forge-store',true,5,5,2,10);
+INSERT INTO store_forge_private.workload_enrollment(product_id,repository_id,owner_id,issuer,audience,subject,environment_node_id,enabled,max_claims_per_hour,max_admissions_per_hour,max_admissions_total,max_quarantine_bytes)
+VALUES('musitu-foundry-forge','1475546994','285482095','https://token.actions.githubusercontent.com','urn:musitu:store:forge:ci-fixture','repo:evansmusitu@285482095/musitu_forge@1475546994:environment:forge-store','EN_fixture_identity',true,5,5,2,10);
 SET LOCAL ROLE store_forge_gate_runtime;
 DO $quota$
 DECLARE c text:=repeat('a',40); d text:=repeat('1',64); s text:=repeat('2',64); e bigint:=floor(extract(epoch from clock_timestamp()))::bigint+100;
  a jsonb; b jsonb;
 BEGIN
- IF store_forge_private.consume_workload_claim('musitu-foundry-forge','1475546994','285482095','https://token.actions.githubusercontent.com','urn:musitu:store:forge:ci-fixture','repo:evansmusitu@285482095/musitu_forge@1475546994:environment:forge-store',c,e+60,d) IS DISTINCT FROM true OR
+ IF store_forge_private.consume_workload_claim('musitu-foundry-forge','1475546994','285482095','https://token.actions.githubusercontent.com','urn:musitu:store:forge:ci-fixture','repo:evansmusitu@285482095/musitu_forge@1475546994:environment:forge-store','EN_fixture_identity',c,e+60,d) IS DISTINCT FROM true OR
     store_forge_private.issue_access_session(d,s,c,e) IS DISTINCT FROM true THEN RAISE EXCEPTION 'QUOTA_FIXTURE_FAILED'; END IF;
  a:=store_forge_private.submit_admission(d,s,c,e,repeat('3',64),6);
  b:=store_forge_private.submit_admission(d,s,c,e,repeat('4',64),6);

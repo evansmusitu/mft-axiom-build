@@ -18,18 +18,19 @@ const {Pool}=require(process.env.FORGE_TEST_PG_MODULE);
 const adminUrl=process.env.FORGE_TEST_DB_ADMIN_URL,runtimeUrl=process.env.FORGE_TEST_DB_RUNTIME_URL;
 for(const url of [adminUrl,runtimeUrl])assert.equal(new URL(url).hostname,'127.0.0.1');
 const product='musitu-foundry-forge',audience='urn:musitu:store:forge:e2e-fixture';
+const environmentNodeId='EN_fixture_identity';
 const subject='repo:evansmusitu@285482095/musitu_forge@1475546994:environment:forge-store';
 const issuer='https://token.actions.githubusercontent.com';
 const rsa=generateKeyPairSync('rsa',{modulusLength:2048}),ed=generateKeyPairSync('ed25519');
 const config={
- workload:{audience,subject,publicKeys:{'fixture-rsa':rsa.publicKey.export({type:'spki',format:'pem'})}},
+ workload:{audience,subject,environmentNodeId,publicKeys:{'fixture-rsa':rsa.publicKey.export({type:'spki',format:'pem'})}},
  access:{issuer:'urn:musitu:store:forge:e2e-access-fixture',audience:'urn:musitu:store:forge:e2e-admissions-fixture',keyId:'fixture-ed25519',
  privateKey:ed.privateKey.export({type:'pkcs8',format:'pem'}),publicKeys:{'fixture-ed25519':ed.publicKey.export({type:'spki',format:'pem'})}}
 };
 function assertion(commit='a'.repeat(40)){
  const now=Math.floor(Date.now()/1000);
  const c={iss:issuer,aud:audience,sub:subject,repository:'evansmusitu/musitu_forge',repository_id:'1475546994',
- repository_owner_id:'285482095',environment:'forge-store',ref:'refs/heads/main',ref_type:'branch',ref_protected:'true',event_name:'workflow_dispatch',
+ repository_owner_id:'285482095',environment:'forge-store',environment_node_id:environmentNodeId,ref:'refs/heads/main',ref_type:'branch',ref_protected:'true',event_name:'workflow_dispatch',
  workflow_ref:'evansmusitu/musitu_forge/.github/workflows/forge-store-admission.yml@refs/heads/main',
  sha:commit,jti:randomBytes(24).toString('base64url'),iat:now-1,nbf:now-1,exp:now+240};
  const enc=v=>Buffer.from(JSON.stringify(v)).toString('base64url');
@@ -62,7 +63,7 @@ test('real HTTP and PostgreSQL: one exchange, durable receipt, restart, revocati
  const admin=new Pool({connectionString:adminUrl});let runtime,server;
  const artifact={artifactSha256:'c'.repeat(64),artifactBytes:209715200};
  try{
-  await admin.query('INSERT INTO store_forge_private.workload_enrollment(product_id,repository_id,owner_id,issuer,audience,subject,enabled) VALUES($1,$2,$3,$4,$5,$6,true)',[product,'1475546994','285482095',issuer,audience,subject]);
+  await admin.query('INSERT INTO store_forge_private.workload_enrollment(product_id,repository_id,owner_id,issuer,audience,subject,environment_node_id,enabled) VALUES($1,$2,$3,$4,$5,$6,$7,true)',[product,'1475546994','285482095',issuer,audience,subject,environmentNodeId]);
   runtime=new Pool({connectionString:runtimeUrl});
   await assert.rejects(runtime.query('SELECT * FROM store_forge_private.workload_enrollment'),e=>e.code==='42501');
   await assert.rejects(runtime.query('SELECT * FROM store_forge_private.admission'),e=>e.code==='42501');
@@ -102,7 +103,7 @@ test('real HTTP and PostgreSQL: one exchange, durable receipt, restart, revocati
 test('production-shaped composition accepts only the fixed GitHub JWKS source',async()=>{
  const admin=new Pool({connectionString:adminUrl});let runtime,server;
  try{
-  await admin.query('INSERT INTO store_forge_private.workload_enrollment(product_id,repository_id,owner_id,issuer,audience,subject,enabled) VALUES($1,$2,$3,$4,$5,$6,true)',[product,'1475546994','285482095',issuer,audience,subject]);
+  await admin.query('INSERT INTO store_forge_private.workload_enrollment(product_id,repository_id,owner_id,issuer,audience,subject,environment_node_id,enabled) VALUES($1,$2,$3,$4,$5,$6,$7,true)',[product,'1475546994','285482095',issuer,audience,subject,environmentNodeId]);
   runtime=new Pool({connectionString:runtimeUrl});
   assert.equal(typeof service.createGitHubForgeService,'function');
   const fetchImpl=async(url,options)=>{
@@ -111,7 +112,7 @@ test('production-shaped composition accepts only the fixed GitHub JWKS source',a
    const res=new Response(JSON.stringify({keys:[jwk]}),{headers:{'content-type':'application/json'}});
    Object.defineProperty(res,'url',{value:url});return res;
   };
-  const workload={audience,subject,fetchImpl};
+  const workload={audience,subject,environmentNodeId,fetchImpl};
   const query=(sql,params)=>runtime.query(sql,params);
   assert.throws(()=>service.createGitHubForgeService({workload:{...workload,publicKeys:config.workload.publicKeys},access:config.access,query}),/invalid_forge_service_configuration/);
   assert.throws(()=>service.createGitHubForgeService({workload:{...workload,subject:'repo:evansmusitu/musitu_forge:environment:forge-store'},access:config.access,query}),/invalid_forge_service_configuration/);
@@ -131,7 +132,7 @@ test('real HTTP, PostgreSQL and private filesystem: exact artifact quarantine an
  const admin=new Pool({connectionString:adminUrl});let runtime,server;
  const root=await mkdtemp(join(tmpdir(),'forge-http-quarantine-'));await chmod(root,0o700);
  try{
-  await admin.query('INSERT INTO store_forge_private.workload_enrollment(product_id,repository_id,owner_id,issuer,audience,subject,enabled) VALUES($1,$2,$3,$4,$5,$6,true)',[product,'1475546994','285482095',issuer,audience,subject]);
+  await admin.query('INSERT INTO store_forge_private.workload_enrollment(product_id,repository_id,owner_id,issuer,audience,subject,environment_node_id,enabled) VALUES($1,$2,$3,$4,$5,$6,$7,true)',[product,'1475546994','285482095',issuer,audience,subject,environmentNodeId]);
   runtime=new Pool({connectionString:runtimeUrl});
   await assert.rejects(runtime.query('SELECT * FROM store_forge_private.artifact_receipt'),e=>e.code==='42501');
   const artifactStorage=await createPrivateFilesystemForgeQuarantine({root,maxBytes:1024*1024});
@@ -188,7 +189,7 @@ test('real HTTP, PostgreSQL and private filesystem: exact artifact quarantine an
 test('hosted metadata runtime uses a dedicated restricted login and refuses broader authority',async()=>{
  const admin=new Pool({connectionString:adminUrl});let runtime,lab,ingress;
  try{
-  await admin.query('INSERT INTO store_forge_private.workload_enrollment(product_id,repository_id,owner_id,issuer,audience,subject,enabled) VALUES($1,$2,$3,$4,$5,$6,true)',[product,'1475546994','285482095',issuer,audience,subject]);
+  await admin.query('INSERT INTO store_forge_private.workload_enrollment(product_id,repository_id,owner_id,issuer,audience,subject,environment_node_id,enabled) VALUES($1,$2,$3,$4,$5,$6,$7,true)',[product,'1475546994','285482095',issuer,audience,subject,environmentNodeId]);
   const metadataUrl=process.env.FORGE_TEST_DB_METADATA_URL;assert.equal(new URL(metadataUrl).hostname,'127.0.0.1');
   runtime=new Pool({connectionString:metadataUrl});lab=new Pool({connectionString:runtimeUrl});
   const fetchImpl=async(url)=>{
@@ -198,7 +199,7 @@ test('hosted metadata runtime uses a dedicated restricted login and refuses broa
    Object.defineProperty(res,'url',{value:url});return res;
   };
   const runtimeConfig={enabled:true,origin:'https://store-qualification.mftintelligence.com',databaseName:'storepilot',databaseLogin:'store_forge_metadata_e2e',
-   workload:{audience,subject,fetchImpl},access:config.access,query:(sql,params)=>runtime.query(sql,params)};
+   workload:{audience,subject,environmentNodeId,fetchImpl},access:config.access,query:(sql,params)=>runtime.query(sql,params)};
   await assert.rejects(createForgeMetadataRuntime({...runtimeConfig,enabled:false}),/metadata_runtime_denied/);
   await assert.rejects(createForgeMetadataRuntime({...runtimeConfig,query:(sql,params)=>admin.query(sql,params)}),/metadata_runtime_denied/);
   await assert.rejects(createForgeMetadataRuntime({...runtimeConfig,databaseLogin:'forge_e2e',query:(sql,params)=>lab.query(sql,params)}),/metadata_runtime_denied/);
@@ -224,7 +225,7 @@ test('hosted metadata runtime uses a dedicated restricted login and refuses broa
 test('durable rate limits serialize concurrent distinct claims and admissions without blocking exact receipt retry',async()=>{
  const admin=new Pool({connectionString:adminUrl});let runtime,server;
  try{
-  await admin.query('INSERT INTO store_forge_private.workload_enrollment(product_id,repository_id,owner_id,issuer,audience,subject,enabled,max_claims_per_hour,max_admissions_per_hour,max_admissions_total,max_quarantine_bytes) VALUES($1,$2,$3,$4,$5,$6,true,2,1,2,10)',[product,'1475546994','285482095',issuer,audience,subject]);
+  await admin.query('INSERT INTO store_forge_private.workload_enrollment(product_id,repository_id,owner_id,issuer,audience,subject,environment_node_id,enabled,max_claims_per_hour,max_admissions_per_hour,max_admissions_total,max_quarantine_bytes) VALUES($1,$2,$3,$4,$5,$6,$7,true,2,1,2,10)',[product,'1475546994','285482095',issuer,audience,subject,environmentNodeId]);
   runtime=new Pool({connectionString:runtimeUrl});
   server=await serve(createForgeService({...config,query:(sql,params)=>runtime.query(sql,params)}));
   const tokens=await Promise.all([1,2,3].map(()=>server.call('/v1/forge/token','POST',{assertion:assertion()})));

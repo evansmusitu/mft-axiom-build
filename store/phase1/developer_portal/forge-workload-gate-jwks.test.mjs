@@ -43,11 +43,11 @@ test('concurrent first requests share one issuer fetch',async()=>{
  await Promise.all([load(header('key-one')),load(header('key-one')),load(header('key-one'))]);assert.equal(calls,1);
 });
 test('rotating issuer source still enforces signature, exact workload claims and durable replay',async()=>{
- const now=1796086800,audience='urn:musitu:store:forge:fixture',subject='repo:evansmusitu/musitu_forge:environment:forge-store';
+ const environmentNodeId='EN_fixture_identity',now=1796086800,audience='urn:musitu:store:forge:fixture',subject='repo:evansmusitu/musitu_forge:environment:forge-store';
  let claims=0;
- const gate=createGitHubForgeWorkloadGate({audience,subject,now:()=>now*1000,fetchImpl:async()=>response([a]),claim:async()=>++claims===1});
+ const gate=createGitHubForgeWorkloadGate({audience,subject,environmentNodeId,now:()=>now*1000,fetchImpl:async()=>response([a]),claim:async()=>++claims===1});
  const base={iss:'https://token.actions.githubusercontent.com',aud:audience,sub:subject,repository:'evansmusitu/musitu_forge',
- repository_id:'1475546994',repository_owner_id:'285482095',environment:'forge-store',ref:'refs/heads/main',ref_type:'branch',ref_protected:'true',
+ repository_id:'1475546994',repository_owner_id:'285482095',environment:'forge-store',environment_node_id:environmentNodeId,ref:'refs/heads/main',ref_type:'branch',ref_protected:'true',
  event_name:'workflow_dispatch',workflow_ref:'evansmusitu/musitu_forge/.github/workflows/forge-store-admission.yml@refs/heads/main',
  sha:'a'.repeat(40),jti:'fixture-jti-987654',iat:now-1,nbf:now-1,exp:now+240};
  function token(c,key){const data=header('key-one').split('.')[0]+'.'+Buffer.from(JSON.stringify(c)).toString('base64url');return data+'.'+sign('RSA-SHA256',Buffer.from(data),key.privateKey).toString('base64url');}
