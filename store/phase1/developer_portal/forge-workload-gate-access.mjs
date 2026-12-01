@@ -18,10 +18,11 @@ function object(s,max){
 function exact(o,keys){return Object.keys(o).length===keys.length&&keys.every(k=>Object.hasOwn(o,k));}
 function label(x){return typeof x==='string'&&x.length>=10&&x.length<=256;}
 function digest(issuer,jti){return createHash('sha256').update(issuer+'\0'+jti).digest('hex');}
-export function createForgeAccessAuthority({issuer,audience,keyId,privateKey,publicKeys,verifyWorkload,issue,active,now=Date.now}={}){
+export function createForgeAccessAuthority({issuer,audience,keyId,privateKey,publicKeys,verifyWorkload,issue,active,metadataOnly=false,now=Date.now}={}){
+ const issuedScope=metadataOnly===true?Object.freeze(['admissions:submit','admissions:read']):SCOPE;
  let signing,keys=new Map();
  try{
-  check(label(issuer)&&label(audience)&&KID.test(keyId)&&typeof verifyWorkload==='function'&&typeof issue==='function'&&typeof active==='function'&&typeof now==='function');
+  check(typeof metadataOnly==='boolean'&&label(issuer)&&label(audience)&&KID.test(keyId)&&typeof verifyWorkload==='function'&&typeof issue==='function'&&typeof active==='function'&&typeof now==='function');
   check(typeof privateKey==='string'&&privateKey.length<=8192&&publicKeys&&typeof publicKeys==='object'&&!Array.isArray(publicKeys));
   signing=createPrivateKey(privateKey);check(signing.asymmetricKeyType==='ed25519');
   for(const [id,pem] of Object.entries(publicKeys)){
@@ -40,7 +41,7 @@ export function createForgeAccessAuthority({issuer,audience,keyId,privateKey,pub
     check(Array.isArray(r.permissions)&&r.permissions.length===SCOPE.length&&SCOPE.every((p,i)=>r.permissions[i]===p));
     check(Number.isSafeInteger(r.expiresAt)&&r.expiresAt>t&&r.expiresAt<=t+300);
     const c={iss:issuer,aud:audience,sub:PRODUCT,repo:REPO,owner:OWNER,commit:r.sourceCommit,claim:r.replayDigest,
-     jti:randomBytes(32).toString('base64url'),iat:t,exp:Math.min(t+120,r.expiresAt),scope:SCOPE};
+     jti:randomBytes(32).toString('base64url'),iat:t,exp:Math.min(t+120,r.expiresAt),scope:issuedScope};
     const data=encode({alg:'EdDSA',typ:'at+jwt',kid:keyId})+'.'+encode(c);
     const token=data+'.'+sign(null,Buffer.from(data),signing).toString('base64url');
     check(await issue(tuple(c))===true&&clock()<c.exp);
@@ -49,7 +50,7 @@ export function createForgeAccessAuthority({issuer,audience,keyId,privateKey,pub
   },
   async authorize(token,permission){
    try{
-    check(SCOPE.includes(permission)&&typeof token==='string'&&token.length<=8192);
+    check(issuedScope.includes(permission)&&typeof token==='string'&&token.length<=8192);
     const p=token.split('.');check(p.length===3);
     const h=object(p[0],1024);
     check(exact(h,['alg','typ','kid'])&&h.alg==='EdDSA'&&h.typ==='at+jwt'&&typeof h.kid==='string'&&keys.has(h.kid));
@@ -60,9 +61,9 @@ export function createForgeAccessAuthority({issuer,audience,keyId,privateKey,pub
     check(typeof c.commit==='string'&&SHA.test(c.commit)&&typeof c.claim==='string'&&DIGEST.test(c.claim));
     check(typeof c.jti==='string'&&decode(c.jti,64).length===32);
     check(Number.isSafeInteger(c.iat)&&Number.isSafeInteger(c.exp)&&c.iat<=t&&c.exp>t&&c.exp>c.iat&&c.exp-c.iat<=120);
-    check(Array.isArray(c.scope)&&c.scope.length===SCOPE.length&&SCOPE.every((v,i)=>c.scope[i]===v));
+    check(Array.isArray(c.scope)&&c.scope.length===issuedScope.length&&issuedScope.every((v,i)=>c.scope[i]===v));
     const session=tuple(c);check(await active(session)===true&&clock()<c.exp);
-    return Object.freeze({productId:PRODUCT,repositoryId:REPO,ownerId:OWNER,...session,permissions:SCOPE});
+    return Object.freeze({productId:PRODUCT,repositoryId:REPO,ownerId:OWNER,...session,permissions:issuedScope});
    }catch{throw deny();}
   }
  });

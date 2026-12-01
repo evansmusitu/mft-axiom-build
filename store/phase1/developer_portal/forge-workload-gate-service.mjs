@@ -22,5 +22,5 @@ function compose({workload,access,query,artifactStorage}={},buildVerify){
 export function createForgeService(config){return compose(config,createForgeWorkloadGate);}
 export function createGitHubForgeService(config){
  if(!config?.workload||config.workload.subject!=='repo:evansmusitu@285482095/musitu_forge@1475546994:environment:forge-store'||Object.hasOwn(config.workload,'publicKeys')||config.artifactStorage!==undefined)throw Error('invalid_forge_service_configuration');
- return compose(config,createGitHubForgeWorkloadGate);
+ return compose({...config,access:{...config.access,metadataOnly:true}},createGitHubForgeWorkloadGate);
 }
