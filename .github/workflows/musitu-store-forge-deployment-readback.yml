@@ -63,6 +63,7 @@ jobs:
           by={x.get('name'):x for x in rows if isinstance(x,dict)}
           disabled=all(by.get(k,{}).get('text')=='false' for k in ('FORGE_STAGE_ENABLED','FORGE_STAGE_ARTIFACT_ENABLED','FORGE_STAGE_REVIEW_ENABLED'))
           db=by.get('FORGE_STAGE_DATABASE_URL',{}).get('type')=='secret_text'
+          print(json.dumps({'binding_types':{k:by.get(k,{}).get('type') for k in ('FORGE_STAGE_ACCESS_KEY_ID','FORGE_STAGE_ACCESS_PUBLIC_KEYS','FORGE_STAGE_ACCESS_PRIVATE_KEY')},'key_id_text_present':isinstance(by.get('FORGE_STAGE_ACCESS_KEY_ID',{}).get('text'),str),'public_keys_text_present':isinstance(by.get('FORGE_STAGE_ACCESS_PUBLIC_KEYS',{}).get('text'),str)}))
           import base64
           secret=by.get('FORGE_STAGE_ACCESS_PRIVATE_KEY',{}).get('type')=='secret_text'
           key_id=by.get('FORGE_STAGE_ACCESS_KEY_ID',{}).get('text')
