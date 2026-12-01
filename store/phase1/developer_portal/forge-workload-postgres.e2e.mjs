@@ -10,6 +10,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createPrivateFilesystemForgeQuarantine} from './forge-workload-gate-artifact-filesystem.mjs';
 import {createForgeMetadataIngress} from './forge-workload-gate-node-http.mjs';
+import {createForgeMetadataRuntime} from './forge-workload-gate-runtime.mjs';
 import * as service from './forge-workload-gate-service.mjs';
 const {createForgeService}=service;
 const require=createRequire(import.meta.url);
@@ -181,5 +182,40 @@ test('real HTTP, PostgreSQL and private filesystem: exact artifact quarantine an
   if(server)await server.close();if(runtime)await runtime.end();
   await admin.query('DELETE FROM store_forge_private.review_request; DELETE FROM store_forge_private.artifact_receipt; DELETE FROM store_forge_private.admission; DELETE FROM store_forge_private.access_session; DELETE FROM store_forge_private.workload_claim; DELETE FROM store_forge_private.workload_enrollment');
   await admin.end();await rm(root,{recursive:true,force:true});
+ }
+});
+
+test('hosted metadata runtime uses a dedicated restricted login and refuses broader authority',async()=>{
+ const admin=new Pool({connectionString:adminUrl});let runtime,lab,ingress;
+ try{
+  await admin.query('INSERT INTO store_forge_private.workload_enrollment(product_id,repository_id,owner_id,issuer,audience,subject,enabled) VALUES($1,$2,$3,$4,$5,$6,true)',[product,'1475546994','285482095',issuer,audience,subject]);
+  const metadataUrl=process.env.FORGE_TEST_DB_METADATA_URL;assert.equal(new URL(metadataUrl).hostname,'127.0.0.1');
+  runtime=new Pool({connectionString:metadataUrl});lab=new Pool({connectionString:runtimeUrl});
+  const fetchImpl=async(url)=>{
+   assert.equal(url,'https://token.actions.githubusercontent.com/.well-known/jwks');
+   const jwk={...rsa.publicKey.export({format:'jwk'}),kid:'fixture-rsa',alg:'RS256',use:'sig'};
+   const res=new Response(JSON.stringify({keys:[jwk]}),{headers:{'content-type':'application/json'}});
+   Object.defineProperty(res,'url',{value:url});return res;
+  };
+  const runtimeConfig={enabled:true,origin:'https://store-qualification.mftintelligence.com',databaseName:'storepilot',databaseLogin:'store_forge_metadata_e2e',
+   workload:{audience,subject,fetchImpl},access:config.access,query:(sql,params)=>runtime.query(sql,params)};
+  await assert.rejects(createForgeMetadataRuntime({...runtimeConfig,enabled:false}),/metadata_runtime_denied/);
+  await assert.rejects(createForgeMetadataRuntime({...runtimeConfig,query:(sql,params)=>admin.query(sql,params)}),/metadata_runtime_denied/);
+  await assert.rejects(createForgeMetadataRuntime({...runtimeConfig,databaseLogin:'forge_e2e',query:(sql,params)=>lab.query(sql,params)}),/metadata_runtime_denied/);
+  ingress=await createForgeMetadataRuntime(runtimeConfig);
+  const port=await ingress.listen(0),root='http://127.0.0.1:'+port;
+  const tokenResponse=await fetch(root+'/v1/forge/token',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({assertion:assertion()})});
+  assert.equal(tokenResponse.status,200);const token=(await tokenResponse.json()).access_token;
+  const admission=await fetch(root+'/v1/forge/admissions',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+token},body:JSON.stringify({artifactSha256:'f'.repeat(64),artifactBytes:15})});
+  assert.equal(admission.status,200);const receipt=await admission.json();
+  assert.equal(receipt.status,'pending_artifact_verification');
+  await assert.rejects(runtime.query('SELECT * FROM store_forge_private.admission'),e=>e.code==='42501');
+  await assert.rejects(runtime.query('SELECT store_forge_private.record_artifact(NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL)'),e=>e.code==='42501');
+  await assert.rejects(runtime.query('SELECT store_forge_private.request_review(NULL,NULL,NULL,NULL,NULL,NULL)'),e=>e.code==='42501');
+  assert.equal((await fetch(root+'/v1/forge/admissions/'+receipt.id+'/artifact',{method:'PUT',body:'fixture'})).status,404);
+  assert.equal((await fetch(root+'/v1/forge/admissions/'+receipt.id+'/review-request',{method:'POST',body:'{}'})).status,404);
+ }finally{
+  if(ingress)await ingress.close();if(runtime)await runtime.end();if(lab)await lab.end();
+  await admin.query('DELETE FROM store_forge_private.review_request; DELETE FROM store_forge_private.artifact_receipt; DELETE FROM store_forge_private.admission; DELETE FROM store_forge_private.access_session; DELETE FROM store_forge_private.workload_claim; DELETE FROM store_forge_private.workload_enrollment');await admin.end();
  }
 });

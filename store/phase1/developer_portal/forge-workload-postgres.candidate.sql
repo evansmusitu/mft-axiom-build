@@ -270,4 +270,5 @@ $fn$;
 REVOKE ALL ON FUNCTION store_forge_private.request_review(text,text,text,bigint,uuid,uuid),store_forge_private.read_review_request(text,text,text,bigint,uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION store_forge_private.request_review(text,text,text,bigint,uuid,uuid),store_forge_private.read_review_request(text,text,text,bigint,uuid) TO store_forge_gate_runtime;
 
+CREATE ROLE store_forge_metadata_runtime NOLOGIN;
 COMMIT;
