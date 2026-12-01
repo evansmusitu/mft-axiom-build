@@ -1,0 +1,15 @@
+{
+  "name": "musitu-store-forge-metadata-private-stage",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node start.mjs"
+  },
+  "dependencies": {
+    "pg": "8.16.3"
+  }
+}
