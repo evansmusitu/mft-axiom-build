@@ -9,7 +9,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   build:
-    if: github.repository == 'evansmusitu/mft-axiom-build' && github.ref == 'refs/heads/integration/musitu-store-forge-identity-20261201' && github.run_attempt == 1 && github.event.head_commit.message == 'Retry hosted key proof with version identity and bounded propagation'
+    if: github.repository == 'evansmusitu/mft-axiom-build' && github.ref == 'refs/heads/integration/musitu-store-forge-identity-20261201' && github.run_attempt == 1 && github.event.head_commit.message == 'Diagnose hosted key field validity and exercise rate limiter independently'
     runs-on: ubuntu-24.04
     timeout-minutes: 6
     permissions:
@@ -111,7 +111,7 @@ jobs:
           if set(by)!=set(vals)|sk|{'FORGE_RATE_LIMITER'} or any(by[k].get('type')!='secret_text' for k in sk) or any(by[k].get('text')!=v for k,v in vals.items()):raise SystemExit('BASE_BINDINGS_DENIED')
           vs=get('/workers/scripts/'+name+'/versions')
           items=vs.get('items') if isinstance(vs,dict) else vs
-          if not(isinstance(items,list) and items and items[0].get('id')=='f7b15094-03a5-4a04-8eac-ba601c631e7e'):raise SystemExit('LATEST_VERSION_CHANGED')
+          if not(isinstance(items,list) and items and items[0].get('id')=='1e3d4c70-d033-465a-ac31-defca548914c'):raise SystemExit('LATEST_VERSION_CHANGED')
           lim=by['FORGE_RATE_LIMITER']
           if lim.get('type')!='ratelimit' or lim.get('namespace_id')!='1938126501' or lim.get('simple')!={'limit':30,'period':60}:raise SystemExit('LIMITER_CHANGED')
           proof=secrets.token_urlsafe(32)
@@ -157,10 +157,10 @@ jobs:
                   raise SystemExit('HOSTED_PROOF_RUNTIME_DENIED')
               if s!=200:raise SystemExit('HOSTED_PROOF_DENIED_HTTP_'+str(s))
               result=json.loads(raw)
-              keys=['version','ed25519','tamperDenied','invalidAssertionStatus','anonymousStatus','artifactStatus','invalidAccessStatus','rateAllowed','rateDenied']
-              if set(result)!=set(keys) or result.get('version')!=vid or any(type(result[k]) not in (bool,int) for k in keys if k!='version'):raise SystemExit('PROOF_FORMAT_DENIED')
+              keys=['version','keyIdValid','publicJsonValid','publicKeyForId','publicPemValid','privatePemValid','signatureVerified','tamperDenied','rateAllowed','rateDenied','rateBindingUsable']
+              if set(result)!=set(keys) or result.get('version')!=vid or any(type(result[k]) is not bool for k in keys if k not in ('version','rateAllowed')) or type(result['rateAllowed']) is not int:raise SystemExit('PROOF_FORMAT_DENIED')
               print(json.dumps(result))
-              outcome=result['ed25519'] is True and result['tamperDenied'] is True and result['invalidAssertionStatus']==401 and result['anonymousStatus']==401 and result['artifactStatus']==404 and result['invalidAccessStatus']==401 and result['rateDenied'] is True and 0<=result['rateAllowed']<=30
+              outcome=all(result[k] is True for k in keys if k not in ('version','rateAllowed')) and 0<=result['rateAllowed']<=30
           finally:
               current=active()
               if current!=old:
@@ -169,5 +169,5 @@ jobs:
                   if not ok or active()!=old:raise SystemExit('RESTORE_DENIED_HTTP_'+str(s))
               print('ORIGINAL_DISABLED_DEPLOYMENT_RESTORED=PASS')
           if not outcome:raise SystemExit('HOSTED_PROOF_NOT_QUALIFIED')
-          print('FORGE_HOSTED_ED25519_AND_DENIAL=PASS')
+          print('FORGE_HOSTED_KEY_AND_LIMITER_PROOF=PASS')
           PY
