@@ -53,7 +53,7 @@ export function createForgeWorkloadGate({audience,subject,publicKeys,claim,now=D
    const c=object(decode(parts[1],24576)),time=Math.floor(now()/1000);
    check(Number.isSafeInteger(time)&&c.iss===ISSUER&&c.aud===audience&&c.sub===subject);
    check(c.repository===REPO&&c.repository_id===REPO_ID&&c.repository_owner_id===OWNER_ID);
-   check(c.environment==='forge-store'&&c.ref===REF&&c.ref_type==='branch'&&c.event_name==='workflow_dispatch');
+   check(c.environment==='forge-store'&&c.ref===REF&&c.ref_type==='branch'&&c.ref_protected==='true'&&c.event_name==='workflow_dispatch');
    check(c.workflow_ref===WORKFLOW&&(!Object.hasOwn(c,'job_workflow_ref')||c.job_workflow_ref===WORKFLOW));
    check(typeof c.sha==='string'&&SHA.test(c.sha)&&(!Object.hasOwn(c,'workflow_sha')||c.workflow_sha===c.sha));
    check(typeof c.jti==='string'&&/^[A-Za-z0-9_-]{12,200}$/.test(c.jti));

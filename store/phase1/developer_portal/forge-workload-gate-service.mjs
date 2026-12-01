@@ -1,13 +1,20 @@
 // Composed private service; no default credentials, hosted route or production activation.
 import {createForgeWorkloadGate} from './forge-workload-gate.mjs';
+import {createGitHubForgeWorkloadGate} from './forge-workload-gate-jwks.mjs';
 import {createForgeAccessAuthority} from './forge-workload-gate-access.mjs';
 import {createPostgresForgeClaim,createPostgresForgeSessions} from './forge-workload-gate-postgres.mjs';
 import {createForgeAdmissionHttp,createPostgresForgeAdmissions} from './forge-workload-gate-admission.mjs';
-export function createForgeService({workload,access,query}={}){
+function compose({workload,access,query}={},buildVerify){
  if(!workload||!access||typeof query!=='function')throw Error('invalid_forge_service_configuration');
  const claim=createPostgresForgeClaim({query});
  const sessions=createPostgresForgeSessions({query});
- const verifyWorkload=createForgeWorkloadGate({...workload,claim});
+ const verifyWorkload=buildVerify({...workload,claim});
  const authority=createForgeAccessAuthority({...access,verifyWorkload,issue:sessions.issue,active:sessions.active});
  return createForgeAdmissionHttp({authority,admissions:createPostgresForgeAdmissions({query})});
+}
+// Explicit pinned-key qualification only. The hosted candidate uses the GitHub issuer source below.
+export function createForgeService(config){return compose(config,createForgeWorkloadGate);}
+export function createGitHubForgeService(config){
+ if(!config?.workload||Object.hasOwn(config.workload,'publicKeys'))throw Error('invalid_forge_service_configuration');
+ return compose(config,createGitHubForgeWorkloadGate);
 }
