@@ -27,6 +27,22 @@ jobs:
           if test -f package-lock.json; then npm ci --ignore-scripts --no-audit --no-fund; else npm install --package-lock-only --ignore-scripts --no-audit --no-fund; npm ci --ignore-scripts --no-audit --no-fund; fi
           node --input-type=module -e "import('./index.mjs').then(async m=>{const r=await m.default.fetch(new Request('https://forge-admission.mftintelligence.com/v1/forge/token'),{});if(r.status!==503)process.exit(1)})"
           npm audit --omit=dev --audit-level=high
+          node -e "console.log('PUBLIC_PRODUCTION_LOCK='+Buffer.from(require('node:fs').readFileSync('package-lock.json')).toString('base64'))"
+      - name: Qualify actual local Workers runtime without deploy credentials
+        working-directory: store/phase1/forge-worker
+        env:
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          set -euo pipefail
+          harness="$RUNNER_TEMP/forge-worker-runtime-harness"
+          mkdir -p "$harness"
+          npm install --prefix "$harness" --no-audit --no-fund --save-exact wrangler@4.50.0 miniflare@4.20251118.1
+          "$harness/node_modules/.bin/wrangler" deploy --dry-run --config wrangler.toml --outdir "$RUNNER_TEMP/forge-production-bundle"
+          "$harness/node_modules/.bin/wrangler" deploy --dry-run --config wrangler.fixture.toml --outdir "$RUNNER_TEMP/forge-fixture-bundle"
+          production="$(find "$RUNNER_TEMP/forge-production-bundle" -maxdepth 1 -name '*.js' -type f -print -quit)"
+          fixture="$(find "$RUNNER_TEMP/forge-fixture-bundle" -maxdepth 1 -name '*.js' -type f -print -quit)"
+          test -n "$production" && test -n "$fixture"
+          node runtime-qualification.mjs "$harness" "$production" "$fixture"
       - uses: actions/upload-artifact@v4
         with:
           name: forge-worker-package-lock

@@ -1,0 +1,6 @@
+name = "musitu-forge-runtime-qualification-only"
+main = "runtime-fixture.mjs"
+compatibility_date = "2025-11-01"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = false
+preview_urls = false
