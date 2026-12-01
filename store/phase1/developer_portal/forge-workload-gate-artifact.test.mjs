@@ -62,3 +62,15 @@ test('artifact database adapter binds verified tuple and distinguishes denial fr
   assert.deepEqual(await createPostgresForgeArtifacts({query}).record(identity,admission,key),{kind});
  }
 });
+
+test('aborted or stalled stream cannot leave an open private writer',async()=>fixture(async({root,storage})=>{
+ const controller=new AbortController();let records=0;
+ let started;
+ const ready=new Promise(resolve=>{started=resolve;});
+ const stalled=new ReadableStream({pull(){started();return new Promise(()=>{});},cancel(){return new Promise(()=>{});}});
+ const req=new Request('https://private.example/artifact',{method:'PUT',body:stalled,duplex:'half',headers:{'content-type':'application/octet-stream'},signal:controller.signal});
+ const promise=intakeForgeArtifact({req,identity,admission,storage,revalidateSession:async()=>true,repository:{record:async()=>{records++;return {kind:'created',receipt};}}});
+ const denied=assert.rejects(promise,/artifact_denied/);
+ await ready;controller.abort();await denied;
+ assert.equal(records,0);assert.deepEqual(await readdir(root),[]);
+}));

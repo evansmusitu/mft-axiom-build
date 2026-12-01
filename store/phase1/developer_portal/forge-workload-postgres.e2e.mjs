@@ -4,7 +4,11 @@ import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {createServer} from 'node:http';
 import {Readable} from 'node:stream';
-import {generateKeyPairSync,randomBytes,sign} from 'node:crypto';
+import {generateKeyPairSync,randomBytes,sign,createHash} from 'node:crypto';
+import {mkdtemp,chmod,readdir,readFile,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {createPrivateFilesystemForgeQuarantine} from './forge-workload-gate-artifact-filesystem.mjs';
 import * as service from './forge-workload-gate-service.mjs';
 const {createForgeService}=service;
 const require=createRequire(import.meta.url);
@@ -43,6 +47,7 @@ async function serve(handle){
  const root='http://127.0.0.1:'+server.address().port;
  return {
   close:async()=>new Promise(resolve=>{server.close(resolve);server.closeAllConnections();}),
+  upload:async(path,bytes,token)=>fetch(root+path,{method:'PUT',headers:{'content-type':'application/octet-stream',authorization:'Bearer '+token},body:bytes}),
   call:async(path,method='GET',body,token)=>fetch(root+path,{method,headers:{...(body?{'content-type':'application/json'}:{}),...(token?{authorization:'Bearer '+token}:{})},...(body?{body:JSON.stringify(body)}:{})})
  };
 }
@@ -82,7 +87,7 @@ test('real HTTP and PostgreSQL: one exchange, durable receipt, restart, revocati
   assert.equal((await admin.query('SELECT count(*)::int AS n FROM store_forge_private.admission')).rows[0].n,1);
  }finally{
   if(server)await server.close();if(runtime)await runtime.end();
-  await admin.query('DELETE FROM store_forge_private.admission; DELETE FROM store_forge_private.access_session; DELETE FROM store_forge_private.workload_claim; DELETE FROM store_forge_private.workload_enrollment');
+  await admin.query('DELETE FROM store_forge_private.artifact_receipt; DELETE FROM store_forge_private.admission; DELETE FROM store_forge_private.access_session; DELETE FROM store_forge_private.workload_claim; DELETE FROM store_forge_private.workload_enrollment');
   await admin.end();
  }
 });
@@ -109,7 +114,50 @@ test('production-shaped composition accepts only the fixed GitHub JWKS source',a
   assert.equal(admission.status,200);assert.equal((await admission.json()).status,'pending_artifact_verification');
  }finally{
   if(server)await server.close();if(runtime)await runtime.end();
-  await admin.query('DELETE FROM store_forge_private.admission; DELETE FROM store_forge_private.access_session; DELETE FROM store_forge_private.workload_claim; DELETE FROM store_forge_private.workload_enrollment');
+  await admin.query('DELETE FROM store_forge_private.artifact_receipt; DELETE FROM store_forge_private.admission; DELETE FROM store_forge_private.access_session; DELETE FROM store_forge_private.workload_claim; DELETE FROM store_forge_private.workload_enrollment');
   await admin.end();
+ }
+});
+
+test('real HTTP, PostgreSQL and private filesystem: exact artifact quarantine and receipt readback',async()=>{
+ const admin=new Pool({connectionString:adminUrl});let runtime,server;
+ const root=await mkdtemp(join(tmpdir(),'forge-http-quarantine-'));await chmod(root,0o700);
+ try{
+  await admin.query('INSERT INTO store_forge_private.workload_enrollment(product_id,repository_id,owner_id,issuer,audience,subject,enabled) VALUES($1,$2,$3,$4,$5,$6,true)',[product,'1475546994','285482095',issuer,audience,subject]);
+  runtime=new Pool({connectionString:runtimeUrl});
+  await assert.rejects(runtime.query('SELECT * FROM store_forge_private.artifact_receipt'),e=>e.code==='42501');
+  const artifactStorage=await createPrivateFilesystemForgeQuarantine({root,maxBytes:1024*1024});
+  server=await serve(createForgeService({...config,query:(sql,params)=>runtime.query(sql,params),artifactStorage}));
+  const response=await server.call('/v1/forge/token','POST',{assertion:assertion()});assert.equal(response.status,200);
+  const token=(await response.json()).access_token;
+  const bytes=Buffer.from('disposable private FORGE installer bytes for E2E only');
+  const artifact={artifactSha256:createHash('sha256').update(bytes).digest('hex'),artifactBytes:bytes.length};
+  const submitted=await server.call('/v1/forge/admissions','POST',artifact,token);assert.equal(submitted.status,200);
+  const pending=await submitted.json(),path='/v1/forge/admissions/'+pending.id;
+  assert.equal((await server.call(path+'/artifact-receipt','GET',undefined,token)).status,404);
+  assert.equal((await server.upload(path+'/artifact',Buffer.alloc(bytes.length,1),token)).status,422);
+  assert.deepEqual(await readdir(root),[]);
+  assert.equal((await admin.query('SELECT count(*)::int AS n FROM store_forge_private.artifact_receipt')).rows[0].n,0);
+  const upload=await server.upload(path+'/artifact',bytes,token);assert.equal(upload.status,200);
+  const receipt=await upload.json();assert.equal(receipt.status,'quarantined_unscanned');assert.equal(receipt.admissionId,pending.id);
+  assert.equal(receipt.artifactSha256,artifact.artifactSha256);assert.equal(receipt.artifactBytes,bytes.length);
+  assert.equal(Object.hasOwn(receipt,'objectKey'),false);
+  const files=await readdir(root);assert.equal(files.length,1);assert.deepEqual(await readFile(join(root,files[0])),bytes);
+  assert.equal((await admin.query('SELECT count(*)::int AS n FROM store_forge_private.artifact_receipt')).rows[0].n,1);
+  const read=await server.call(path+'/artifact-receipt','GET',undefined,token);assert.equal(read.status,200);assert.deepEqual(await read.json(),receipt);
+  assert.equal((await server.upload(path+'/artifact',bytes,token)).status,409);assert.deepEqual(await readdir(root),files);
+  await admin.query('UPDATE store_forge_private.workload_enrollment SET enabled=false WHERE product_id=$1',[product]);
+  assert.equal((await server.call(path+'/artifact-receipt','GET',undefined,token)).status,401);
+  assert.equal((await server.upload(path+'/artifact',bytes,token)).status,401);
+  await admin.query('UPDATE store_forge_private.workload_enrollment SET enabled=true WHERE product_id=$1',[product]);
+  const otherResponse=await server.call('/v1/forge/token','POST',{assertion:assertion('b'.repeat(40))});assert.equal(otherResponse.status,200);
+  const other=(await otherResponse.json()).access_token;
+  assert.equal((await server.call(path+'/artifact-receipt','GET',undefined,other)).status,404);
+  assert.equal((await server.upload(path+'/artifact',bytes,other)).status,404);
+  assert.deepEqual(await readdir(root),files);
+ }finally{
+  if(server)await server.close();if(runtime)await runtime.end();
+  await admin.query('DELETE FROM store_forge_private.artifact_receipt; DELETE FROM store_forge_private.admission; DELETE FROM store_forge_private.access_session; DELETE FROM store_forge_private.workload_claim; DELETE FROM store_forge_private.workload_enrollment');
+  await admin.end();await rm(root,{recursive:true,force:true});
  }
 });
