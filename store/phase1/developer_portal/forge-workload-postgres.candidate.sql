@@ -25,6 +25,7 @@ CREATE TABLE store_forge_private.workload_claim (
  enrollment_generation bigint NOT NULL CHECK(enrollment_generation>0),
  claimed_at timestamptz NOT NULL DEFAULT clock_timestamp()
 );
+CREATE INDEX workload_claim_recent_idx ON store_forge_private.workload_claim(product_id,claimed_at);
 REVOKE ALL ON ALL TABLES IN SCHEMA store_forge_private FROM PUBLIC,store_forge_gate_runtime;
 CREATE FUNCTION store_forge_private.consume_workload_claim(
  p_product text,p_repository text,p_owner text,p_issuer text,p_audience text,p_subject text,
@@ -35,6 +36,7 @@ DECLARE
  current_epoch bigint;
  enrolled boolean;
  current_generation bigint;
+ claim_limit integer;
 BEGIN
  current_epoch:=floor(extract(epoch from clock_timestamp()))::bigint;
  IF p_product IS DISTINCT FROM 'musitu-foundry-forge' OR
@@ -48,10 +50,12 @@ BEGIN
  END IF;
  -- Serialize enrollment revocation with assertion consumption. Only the
  -- independently administered enrollment may authorize this fixed product.
- SELECT enabled,generation INTO enrolled,current_generation FROM store_forge_private.workload_enrollment
+ SELECT enabled,generation,max_claims_per_hour INTO enrolled,current_generation,claim_limit FROM store_forge_private.workload_enrollment
  WHERE product_id=p_product AND repository_id=p_repository AND owner_id=p_owner
  AND issuer=p_issuer AND audience=p_audience AND subject=p_subject FOR UPDATE;
  IF enrolled IS DISTINCT FROM true THEN RETURN false; END IF;
+ IF (SELECT count(*) FROM store_forge_private.workload_claim WHERE product_id=p_product
+     AND claimed_at>=clock_timestamp()-interval '1 hour')>=claim_limit THEN RETURN false; END IF;
  IF p_expires<=floor(extract(epoch from clock_timestamp()))::bigint THEN RETURN false; END IF;
  INSERT INTO store_forge_private.workload_claim(replay_digest,product_id,source_commit,expires_unix,enrollment_generation)
  VALUES(p_digest,p_product,p_commit,p_expires,current_generation)
@@ -146,22 +150,34 @@ CREATE TABLE store_forge_private.admission (
  created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
  UNIQUE(product_id,source_commit,artifact_sha256)
 );
+CREATE INDEX admission_recent_idx ON store_forge_private.admission(product_id,created_at);
 REVOKE ALL ON store_forge_private.admission FROM PUBLIC,store_forge_gate_runtime;
 
 CREATE FUNCTION store_forge_private.submit_admission(p_claim text,p_session text,p_commit text,p_expires bigint,p_sha text,p_bytes bigint)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,store_forge_private AS $fn$
 DECLARE
  a store_forge_private.admission%ROWTYPE;
+ hourly_limit integer;
+ total_limit integer;
 BEGIN
  IF p_sha IS NULL OR p_sha !~ '^[a-f0-9]{64}$' OR p_bytes IS NULL OR p_bytes NOT BETWEEN 1 AND 1073741824 THEN RETURN NULL; END IF;
- -- access_session_active holds the current enrollment row lock to transaction end;
- -- neither disabled enrollment nor a stale generation can authorize the write.
- IF store_forge_private.access_session_active(p_claim,p_session,p_commit,p_expires) IS DISTINCT FROM true THEN RETURN NULL; END IF;
- INSERT INTO store_forge_private.admission(product_id,source_commit,artifact_sha256,artifact_bytes,created_by)
- VALUES('musitu-foundry-forge',p_commit,p_sha,p_bytes,p_session)
- ON CONFLICT(product_id,source_commit,artifact_sha256) DO NOTHING;
+ -- Serialize quota checks with all claim consumption, enrollment changes, and artifact writes.
+ SELECT max_admissions_per_hour,max_admissions_total INTO hourly_limit,total_limit
+ FROM store_forge_private.workload_enrollment WHERE product_id='musitu-foundry-forge' AND enabled FOR UPDATE;
+ IF hourly_limit IS NULL OR store_forge_private.access_session_active(p_claim,p_session,p_commit,p_expires) IS DISTINCT FROM true THEN RETURN NULL; END IF;
  SELECT * INTO a FROM store_forge_private.admission
  WHERE product_id='musitu-foundry-forge' AND source_commit=p_commit AND artifact_sha256=p_sha;
+ IF NOT FOUND THEN
+  IF (SELECT count(*) FROM store_forge_private.admission WHERE product_id='musitu-foundry-forge')>=total_limit OR
+     (SELECT count(*) FROM store_forge_private.admission WHERE product_id='musitu-foundry-forge' AND created_at>=clock_timestamp()-interval '1 hour')>=hourly_limit
+     THEN RETURN NULL; END IF;
+  IF p_expires<=floor(extract(epoch from clock_timestamp()))::bigint THEN RETURN NULL; END IF;
+  INSERT INTO store_forge_private.admission(product_id,source_commit,artifact_sha256,artifact_bytes,created_by)
+  VALUES('musitu-foundry-forge',p_commit,p_sha,p_bytes,p_session)
+  ON CONFLICT(product_id,source_commit,artifact_sha256) DO NOTHING;
+  SELECT * INTO a FROM store_forge_private.admission
+  WHERE product_id='musitu-foundry-forge' AND source_commit=p_commit AND artifact_sha256=p_sha;
+ END IF;
  IF NOT FOUND OR a.artifact_bytes<>p_bytes THEN RETURN NULL; END IF;
  RETURN jsonb_build_object('id',a.id,'productId',a.product_id,'sourceCommit',a.source_commit,
  'artifactSha256',a.artifact_sha256,'artifactBytes',a.artifact_bytes,'status','pending_artifact_verification');
@@ -200,13 +216,19 @@ RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,store
 DECLARE
  a store_forge_private.admission%ROWTYPE;
  receipt_id uuid;
+ byte_limit bigint;
 BEGIN
  IF p_admission IS NULL OR p_sha IS NULL OR p_sha !~ '^[a-f0-9]{64}$' OR p_bytes IS NULL OR p_bytes NOT BETWEEN 1 AND 1073741824 OR
     p_key IS NULL OR p_key !~ '^private/forge/[0-9a-f]{48}$' THEN RETURN NULL; END IF;
- IF store_forge_private.access_session_active(p_claim,p_session,p_commit,p_expires) IS DISTINCT FROM true THEN RETURN NULL; END IF;
+ SELECT max_quarantine_bytes INTO byte_limit FROM store_forge_private.workload_enrollment
+ WHERE product_id='musitu-foundry-forge' AND enabled FOR UPDATE;
+ IF byte_limit IS NULL OR store_forge_private.access_session_active(p_claim,p_session,p_commit,p_expires) IS DISTINCT FROM true THEN RETURN NULL; END IF;
  SELECT * INTO a FROM store_forge_private.admission WHERE id=p_admission AND product_id='musitu-foundry-forge' AND source_commit=p_commit
  AND artifact_sha256=p_sha AND artifact_bytes=p_bytes;
  IF NOT FOUND THEN RETURN NULL; END IF;
+ IF (SELECT coalesce(sum(x.artifact_bytes),0) FROM store_forge_private.artifact_receipt r
+ JOIN store_forge_private.admission x ON x.id=r.admission_id WHERE x.product_id='musitu-foundry-forge')+p_bytes>byte_limit THEN RETURN NULL; END IF;
+ IF p_expires<=floor(extract(epoch from clock_timestamp()))::bigint THEN RETURN NULL; END IF;
  INSERT INTO store_forge_private.artifact_receipt(admission_id,object_key,created_by)
  VALUES(p_admission,p_key,p_session) ON CONFLICT DO NOTHING RETURNING id INTO receipt_id;
  IF receipt_id IS NULL THEN RETURN NULL; END IF;
