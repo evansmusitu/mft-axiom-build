@@ -234,10 +234,39 @@ CREATE TABLE store_forge_private.review_request (
  requested_at timestamptz NOT NULL DEFAULT clock_timestamp()
 );
 REVOKE ALL ON store_forge_private.review_request FROM PUBLIC,store_forge_gate_runtime;
-CREATE FUNCTION store_forge_private.request_review(text,text,text,bigint,uuid,uuid)
-RETURNS jsonb LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,store_forge_private AS $$ SELECT NULL::jsonb $$;
-CREATE FUNCTION store_forge_private.read_review_request(text,text,text,bigint,uuid)
-RETURNS jsonb LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,store_forge_private AS $$ SELECT NULL::jsonb $$;
+-- The machine may request independent review, but cannot issue reviewer decisions.
+CREATE FUNCTION store_forge_private.request_review(p_claim text,p_session text,p_commit text,p_expires bigint,p_admission uuid,p_artifact uuid)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,store_forge_private AS $fn$
+DECLARE
+ a store_forge_private.admission%ROWTYPE;
+ request_id uuid;
+BEGIN
+ IF p_admission IS NULL OR p_artifact IS NULL OR
+ store_forge_private.access_session_active(p_claim,p_session,p_commit,p_expires) IS DISTINCT FROM true THEN RETURN NULL; END IF;
+ SELECT a0.* INTO a FROM store_forge_private.admission a0 JOIN store_forge_private.artifact_receipt r ON r.admission_id=a0.id
+ WHERE a0.id=p_admission AND a0.product_id='musitu-foundry-forge' AND a0.source_commit=p_commit AND r.id=p_artifact;
+ IF NOT FOUND THEN RETURN NULL; END IF;
+ INSERT INTO store_forge_private.review_request(artifact_receipt_id,requested_by)
+ VALUES(p_artifact,p_session) ON CONFLICT(artifact_receipt_id) DO NOTHING;
+ SELECT id INTO request_id FROM store_forge_private.review_request WHERE artifact_receipt_id=p_artifact;
+ IF request_id IS NULL THEN RETURN NULL; END IF;
+ RETURN jsonb_build_object('id',request_id,'admissionId',a.id,'artifactReceiptId',p_artifact,'productId',a.product_id,
+ 'sourceCommit',a.source_commit,'artifactSha256',a.artifact_sha256,'artifactBytes',a.artifact_bytes,'status','requested_unreviewed');
+END;
+$fn$;
+CREATE FUNCTION store_forge_private.read_review_request(p_claim text,p_session text,p_commit text,p_expires bigint,p_admission uuid)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,store_forge_private AS $fn$
+DECLARE result jsonb;
+BEGIN
+ IF p_admission IS NULL OR store_forge_private.access_session_active(p_claim,p_session,p_commit,p_expires) IS DISTINCT FROM true THEN RETURN NULL; END IF;
+ SELECT jsonb_build_object('id',q.id,'admissionId',a.id,'artifactReceiptId',r.id,'productId',a.product_id,'sourceCommit',a.source_commit,
+ 'artifactSha256',a.artifact_sha256,'artifactBytes',a.artifact_bytes,'status','requested_unreviewed') INTO result
+ FROM store_forge_private.review_request q JOIN store_forge_private.artifact_receipt r ON r.id=q.artifact_receipt_id
+ JOIN store_forge_private.admission a ON a.id=r.admission_id
+ WHERE a.id=p_admission AND a.product_id='musitu-foundry-forge' AND a.source_commit=p_commit;
+ RETURN result;
+END;
+$fn$;
 REVOKE ALL ON FUNCTION store_forge_private.request_review(text,text,text,bigint,uuid,uuid),store_forge_private.read_review_request(text,text,text,bigint,uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION store_forge_private.request_review(text,text,text,bigint,uuid,uuid),store_forge_private.read_review_request(text,text,text,bigint,uuid) TO store_forge_gate_runtime;
 
