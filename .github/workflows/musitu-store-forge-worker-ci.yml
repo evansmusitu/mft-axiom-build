@@ -1,0 +1,35 @@
+name: FORGE Cloudflare private metadata adapter qualification
+on:
+  push:
+    branches: [integration/musitu-store-forge-identity-20261201]
+    paths:
+      - 'store/phase1/forge-worker/**'
+      - 'store/phase1/developer_portal/forge-workload-gate*'
+      - '.github/workflows/musitu-store-forge-worker-ci.yml'
+permissions:
+  contents: read
+jobs:
+  qualify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Test metadata adapter without secrets
+        working-directory: store/phase1/forge-worker
+        run: |
+          set -euo pipefail
+          node --test worker.test.mjs
+          if test -f package-lock.json; then npm ci --ignore-scripts --no-audit --no-fund; else npm install --package-lock-only --ignore-scripts --no-audit --no-fund; npm ci --ignore-scripts --no-audit --no-fund; fi
+          node --input-type=module -e "import('./index.mjs').then(async m=>{const r=await m.default.fetch(new Request('https://forge-admission.mftintelligence.com/v1/forge/token'),{});if(r.status!==503)process.exit(1)})"
+          npm audit --omit=dev --audit-level=high
+      - uses: actions/upload-artifact@v4
+        with:
+          name: forge-worker-package-lock
+          path: store/phase1/forge-worker/package-lock.json
+          if-no-files-found: error
+          retention-days: 3

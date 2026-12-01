@@ -1,0 +1,16 @@
+name = "musitu-forge-private-admission-candidate"
+main = "index.mjs"
+compatibility_date = "2025-11-01"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = false
+preview_urls = false
+# No route and no enabled binding. Qualification only.
+[vars]
+FORGE_STAGE_MODE = "private-metadata-stage"
+FORGE_STAGE_ENABLED = "false"
+FORGE_STAGE_ARTIFACT_ENABLED = "false"
+FORGE_STAGE_REVIEW_ENABLED = "false"
+FORGE_STAGE_ORIGIN = "https://forge-admission.mftintelligence.com"
+FORGE_STAGE_ENVIRONMENT_NODE_ID = "EN_kwDOV_MPcs8AAAAGwa78ow"
+# Deployment requires separately provisioned secret bindings, explicit route,
+# approved limiter binding, protected main and authorized enrollment.
