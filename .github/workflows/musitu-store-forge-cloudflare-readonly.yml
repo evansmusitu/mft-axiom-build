@@ -1,0 +1,58 @@
+name: FORGE Cloudflare scoped credential read-only qualification
+on:
+  push:
+    branches: [integration/musitu-store-forge-identity-20261201]
+    paths:
+      - '.github/workflows/musitu-store-forge-cloudflare-readonly.yml'
+permissions: {}
+jobs:
+  read-only:
+    if: github.repository == 'evansmusitu/mft-axiom-build' && github.ref == 'refs/heads/integration/musitu-store-forge-identity-20261201'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Check existing Cloudflare token with fixed read-only endpoints
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json, os, urllib.request, urllib.error
+          aid='93f395f5121954671f92fffa453d6b61'
+          target='musitu-forge-private-admission-candidate'
+          token=os.environ.get('CF_TOKEN','')
+          if not token:
+              print('SCOPED_TOKEN_PRESENT=false')
+              raise SystemExit(1)
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*args,**kwargs): return None
+          opener=urllib.request.build_opener(NoRedirect)
+          def get(path):
+              req=urllib.request.Request('https://api.cloudflare.com/client/v4'+path,method='GET',headers={'Authorization':'Bearer '+token,'Accept':'application/json','User-Agent':'MUSITU-Store-FORGE-Readonly/1.0'})
+              try:
+                  with opener.open(req,timeout=15) as r:
+                      raw=r.read(4194305)
+                      if len(raw)>4194304: return r.status,False,None
+                      doc=json.loads(raw)
+                      return r.status,doc.get('success') is True,doc.get('result')
+              except urllib.error.HTTPError as e: return e.code,False,None
+              except Exception: return 0,False,None
+          s,ok,v=get('/user/tokens/verify')
+          active=ok and isinstance(v,dict) and v.get('status')=='active'
+          print(json.dumps({'probe':'user_token_verify','status':s,'active':active}))
+          if not active:
+              s,ok,v=get('/accounts/'+aid+'/tokens/verify')
+              active=ok and isinstance(v,dict) and v.get('status')=='active'
+              print(json.dumps({'probe':'account_token_verify','status':s,'active':active}))
+          s,ok,v=get('/accounts/'+aid+'/workers/scripts')
+          scripts_read=ok and isinstance(v,list)
+          exists=any(isinstance(x,dict) and x.get('id')==target for x in v) if scripts_read else None
+          print(json.dumps({'probe':'worker_inventory','status':s,'read_allowed':scripts_read,'candidate_name_exists':exists}))
+          s,ok,v=get('/zones?account.id='+aid+'&name=mftintelligence.com&per_page=50')
+          owned=ok and isinstance(v,list) and any(isinstance(x,dict) and x.get('name')=='mftintelligence.com' and (x.get('account') or {}).get('id')==aid and x.get('status')=='active' for x in v)
+          print(json.dumps({'probe':'owned_zone','status':s,'active_zone_verified':owned}))
+          print('CLOUDFLARE_WRITE_PERFORMED=false')
+          if not scripts_read: raise SystemExit(1)
+          print('FORGE_CLOUDFLARE_SCOPED_READ=PASS')
+          PY
