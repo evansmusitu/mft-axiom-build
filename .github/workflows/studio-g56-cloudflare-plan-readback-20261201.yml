@@ -1,0 +1,77 @@
+name: Studio Cloudflare plan and policy readback
+on:
+  push:
+    branches: [experiments/studio-g56-budgeted-render-20261122]
+    paths: ['.github/workflows/studio-g56-cloudflare-plan-readback-20261201.yml']
+permissions: {contents: read}
+concurrency:
+  group: studio-g56-cloudflare-plan-readback-20261201
+  cancel-in-progress: false
+jobs:
+  cloudflare-readonly:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+      ACCOUNT_SECRET: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      ACCOUNT_VAR: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - name: Classify Cloudflare account plan and spend policies without writes
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os, re, urllib.request, urllib.error
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, *args, **kwargs): return None
+          opener=urllib.request.build_opener(NoRedirect())
+          token=os.environ.get('CLOUDFLARE_API_TOKEN') or os.environ.get('CF_API_TOKEN')
+          expected='68d517b5b40ac48a42707ecc6bdec18e28a12255efc450857f297b3c91e2b6f2'
+          def matches(a):
+              return isinstance(a,str) and re.fullmatch('[a-f0-9]{32}',a) is not None and hashlib.sha256(a.encode()).hexdigest()==expected
+          def get(path):
+              if not token: return None,None
+              try:
+                  req=urllib.request.Request('https://api.cloudflare.com/client/v4'+path,headers={'Authorization':'Bearer '+token,'Accept':'application/json'},method='GET')
+                  with opener.open(req, timeout=12) as response:
+                      body=json.loads(response.read(4*1024*1024))
+                      return response.status, body.get('result') if body.get('success') is True else None
+              except urllib.error.HTTPError as exc: return exc.code,None
+              except Exception: return None,None
+          report={'account_bound':False,'zero_payable_proven':False,'provider_writes':False}
+          a=next((x for x in (os.environ.get('ACCOUNT_SECRET'),os.environ.get('ACCOUNT_VAR')) if matches(x)),None)
+          if not a:
+              status, accounts=get('/accounts?per_page=50')
+              report['account_list_http']=status
+              if isinstance(accounts,list): a=next((x.get('id') for x in accounts if isinstance(x,dict) and matches(x.get('id'))),None)
+          if a:
+              status, account=get('/accounts/'+a)
+              report['account_http']=status
+              report['account_bound']=isinstance(account,dict) and matches(account.get('id'))
+          def enum(value, allowed):
+              return value.lower() if type(value) is str and value.lower() in allowed else 'UNKNOWN'
+          def price(value):
+              return ('ZERO' if value==0 else 'POSITIVE' if value>0 else 'NEGATIVE') if type(value) in (int,float) else 'MISSING_OR_NONNUMERIC'
+          if report['account_bound']:
+              prefix='/accounts/'+a
+              status, subs=get(prefix+'/subscriptions')
+              report['subscriptions_http']=status
+              report['subscriptions_count']=len(subs) if type(subs) is list else None
+              if type(subs) is list:
+                  plans=[]
+                  for s in subs:
+                      if type(s) is not dict or type(s.get('rate_plan')) is not dict: continue
+                      p=s['rate_plan']
+                      if 'worker' not in ' '.join(str(p.get(k,'')) for k in ('id','public_name','scope','sets')).lower(): continue
+                      plans.append({'id':enum(p.get('id'),{'free','workers_free','workers-free','workers_free_plan','workers_paid','workers-paid','workers','workers_unbound','workers_bundled','workers_unlimited','workers-paid-plan'}),'name':enum(p.get('public_name'),{'workers free','workers free plan','workers paid','workers paid plan','workers','workers bundled','workers unbound','workers unlimited','cloudflare workers free','cloudflare workers paid'}),'state':enum(s.get('state'),{'trial','provisioned','paid','awaitingpayment','cancelled','failed','expired'}),'price':price(s.get('price')),'contract':p.get('is_contract') if type(p.get('is_contract')) is bool else None,'external':p.get('externally_managed') if type(p.get('externally_managed')) is bool else None})
+                  report['workers_plans']=plans[:32]
+                  report['workers_plan_output_truncated']=len(plans)>32
+              status, policies=get(prefix+'/billing/spend-policies')
+              report['spend_policies_http']=status
+              report['spend_result_shape']='LIST' if type(policies) is list else 'OBJECT' if type(policies) is dict else 'UNKNOWN'
+              if type(policies) is list:
+                  report['policies']=[{'product':enum(p.get('product_id'),{'workers','durable_objects'}),'action':enum(p.get('action'),{'notification','pause','block','limit','stop'}),'enabled':p.get('enabled') if type(p.get('enabled')) is bool else None,'threshold':price(p.get('threshold_cents')),'state':enum((p.get('current_state') or {}).get('status') if type(p.get('current_state')) is dict else None,{'below_limit','limit_reached','no_current_period','unavailable'})} for p in policies[:32] if type(p) is dict]
+                  report['policy_output_truncated']=len(policies)>32
+          print('SANITIZED_CF_PLAN_READBACK='+json.dumps(report,sort_keys=True))
+          if not report['account_bound']: raise SystemExit(1)
+          PY
