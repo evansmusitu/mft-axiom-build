@@ -1,4 +1,4 @@
-name: FORGE private deployment readback
+name: FORGE owner signing binding readback
 on:
   push:
     branches: [integration/musitu-store-forge-identity-20261201]
@@ -52,7 +52,10 @@ jobs:
               versions=d.get('versions') or []
               safe.append({'id':d.get('id') if re.fullmatch(r'[a-fA-F0-9-]{32,36}',str(d.get('id',''))) else None,'versions':[{'version_id':v.get('version_id'),'percentage':v.get('percentage')} for v in versions if isinstance(v,dict)]})
           print(json.dumps({'deployments':safe}))
-          exact=len(safe)==1 and safe[0]['id'] and safe[0]['versions']==[{'version_id':vid,'percentage':100}]
+          exact=bool(safe and safe[0]['id'] and len(safe[0]['versions'])==1 and safe[0]['versions'][0]['percentage']==100)
+          if not exact:raise SystemExit('ACTIVE_DEPLOYMENT_NOT_SINGLE_VERSION')
+          vid=safe[0]['versions'][0]['version_id']
+          if not re.fullmatch(r'[a-fA-F0-9-]{36}',str(vid)):raise SystemExit('ACTIVE_VERSION_ID_DENIED')
           s,ok,r=get('/workers/scripts/'+name+'/versions/'+vid)
           if not(ok and isinstance(r,dict) and r.get('id')==vid):raise SystemExit('VERSION_READBACK_DENIED')
           rows=(r.get('resources') or {}).get('bindings')
@@ -60,7 +63,21 @@ jobs:
           by={x.get('name'):x for x in rows if isinstance(x,dict)}
           disabled=all(by.get(k,{}).get('text')=='false' for k in ('FORGE_STAGE_ENABLED','FORGE_STAGE_ARTIFACT_ENABLED','FORGE_STAGE_REVIEW_ENABLED'))
           db=by.get('FORGE_STAGE_DATABASE_URL',{}).get('type')=='secret_text'
-          print(json.dumps({'exact_deployment':bool(exact),'disabled':disabled,'database_binding':db,'binding_names':sorted(by)}))
-          if not(isolated and exact and disabled and db):raise SystemExit('PRIVATE_DEPLOYMENT_NOT_QUALIFIED')
-          print('FORGE_ROUTELESS_DISABLED_DEPLOYMENT_READBACK=PASS')
+          import base64
+          secret=by.get('FORGE_STAGE_ACCESS_PRIVATE_KEY',{}).get('type')=='secret_text'
+          key_id=by.get('FORGE_STAGE_ACCESS_KEY_ID',{}).get('text')
+          keyid_ok=isinstance(key_id,str) and bool(re.fullmatch(r'[A-Za-z0-9_-]{3,200}',key_id))
+          public_ok=False
+          try:
+              keys=json.loads(by.get('FORGE_STAGE_ACCESS_PUBLIC_KEYS',{}).get('text',''))
+              prefix=bytes.fromhex('302a300506032b6570032100')
+              public_ok=keyid_ok and isinstance(keys,dict) and 1<=len(keys)<=16 and key_id in keys
+              for k,pem in keys.items():
+                  if not isinstance(pem,str) or not re.fullmatch(r'[A-Za-z0-9_-]{3,200}',k):raise ValueError()
+                  der=base64.b64decode(''.join(pem.removeprefix('-----BEGIN PUBLIC KEY-----').removesuffix('\n').removesuffix('-----END PUBLIC KEY-----').split()),validate=True)
+                  public_ok=public_ok and len(der)==44 and der.startswith(prefix)
+          except Exception:public_ok=False
+          print(json.dumps({'active_version':vid,'exact_deployment':bool(exact),'disabled':disabled,'database_binding':db,'private_key_secret_present':secret,'public_ed25519_format_valid':public_ok,'key_id_valid':keyid_ok,'rate_limiter_binding_present':by.get('FORGE_RATE_LIMITER',{}).get('type')=='ratelimit','binding_names':sorted(by)}))
+          if not(isolated and exact and disabled and db and secret and public_ok and keyid_ok):raise SystemExit('OWNER_BINDINGS_NOT_QUALIFIED')
+          print('FORGE_OWNER_SIGNING_BINDINGS_READBACK=PASS')
           PY
