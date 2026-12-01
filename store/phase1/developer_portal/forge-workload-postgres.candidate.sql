@@ -179,4 +179,12 @@ $fn$;
 REVOKE ALL ON FUNCTION store_forge_private.submit_admission(text,text,text,bigint,text,bigint),store_forge_private.read_admission(text,text,text,bigint,uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION store_forge_private.submit_admission(text,text,text,bigint,text,bigint),store_forge_private.read_admission(text,text,text,bigint,uuid) TO store_forge_gate_runtime;
 
+
+CREATE FUNCTION store_forge_private.record_artifact(text,text,text,bigint,uuid,text,bigint,text)
+RETURNS jsonb LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,store_forge_private AS $$ SELECT NULL::jsonb $$;
+CREATE FUNCTION store_forge_private.read_artifact_receipt(text,text,text,bigint,uuid)
+RETURNS jsonb LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,store_forge_private AS $$ SELECT NULL::jsonb $$;
+REVOKE ALL ON FUNCTION store_forge_private.record_artifact(text,text,text,bigint,uuid,text,bigint,text),store_forge_private.read_artifact_receipt(text,text,text,bigint,uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION store_forge_private.record_artifact(text,text,text,bigint,uuid,text,bigint,text),store_forge_private.read_artifact_receipt(text,text,text,bigint,uuid) TO store_forge_gate_runtime;
+
 COMMIT;

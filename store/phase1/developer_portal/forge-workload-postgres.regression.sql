@@ -87,6 +87,20 @@ BEGIN
  PERFORM set_config('store_test.admission_id',rec->>'id',true);
  END;
 
+
+ DECLARE artifact jsonb; aid uuid:=current_setting('store_test.admission_id')::uuid;
+ BEGIN
+ IF store_forge_private.record_artifact(d,s,c,e,aid,repeat('5',64),123456,'private/forge/'||repeat('a',48)) IS NOT NULL OR
+    store_forge_private.record_artifact(d,s,c,e,aid,repeat('4',64),123455,'private/forge/'||repeat('a',48)) IS NOT NULL OR
+    store_forge_private.record_artifact(d,s,c,e,aid,repeat('4',64),123456,'public/forge/'||repeat('a',48)) IS NOT NULL THEN RAISE EXCEPTION 'INVALID_ARTIFACT_RECEIPT'; END IF;
+ artifact:=store_forge_private.record_artifact(d,s,c,e,aid,repeat('4',64),123456,'private/forge/'||repeat('a',48));
+ IF artifact IS NULL THEN RAISE EXCEPTION 'VALID_ARTIFACT_RECEIPT_NOT_RECORDED'; END IF;
+ IF artifact->>'status' IS DISTINCT FROM 'quarantined_unscanned' OR artifact->>'admissionId' IS DISTINCT FROM aid::text OR
+    artifact IS DISTINCT FROM store_forge_private.read_artifact_receipt(d,s,c,e,aid) OR
+    artifact ? 'objectKey' THEN RAISE EXCEPTION 'ARTIFACT_RECEIPT_MISMATCH'; END IF;
+ IF store_forge_private.record_artifact(d,s,c,e,aid,repeat('4',64),123456,'private/forge/'||repeat('b',48)) IS NOT NULL THEN RAISE EXCEPTION 'DUPLICATE_ARTIFACT_RECEIPT'; END IF;
+ END;
+
  PERFORM set_config('store_test.session_expiry',e::text,true);
 END;
 $session$;
@@ -97,6 +111,7 @@ DO $session$
 BEGIN
  IF store_forge_private.access_session_active(repeat('3',64),repeat('d',64),repeat('a',40),current_setting('store_test.session_expiry')::bigint) IS DISTINCT FROM false THEN RAISE EXCEPTION 'DISABLED_SESSION_ACTIVE'; END IF;
  IF store_forge_private.read_admission(repeat('3',64),repeat('d',64),repeat('a',40),current_setting('store_test.session_expiry')::bigint,current_setting('store_test.admission_id')::uuid) IS NOT NULL THEN RAISE EXCEPTION 'REVOKED_ADMISSION_READ'; END IF;
+ IF store_forge_private.read_artifact_receipt(repeat('3',64),repeat('d',64),repeat('a',40),current_setting('store_test.session_expiry')::bigint,current_setting('store_test.admission_id')::uuid) IS NOT NULL THEN RAISE EXCEPTION 'REVOKED_ARTIFACT_READ'; END IF;
 END;
 $session$;
 RESET ROLE;
