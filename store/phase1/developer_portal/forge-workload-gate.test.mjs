@@ -13,7 +13,7 @@ const other=generateKeyPairSync('rsa',{modulusLength:2048});
 const pem=publicKey.export({type:'spki',format:'pem'});
 const base={iss:issuer,aud:audience,sub:subject,repository:'evansmusitu/musitu_forge',
  repository_id:'1475546994',repository_owner_id:'285482095',environment:'forge-store',
- ref:'refs/heads/main',ref_type:'branch',event_name:'workflow_dispatch',
+ ref:'refs/heads/main',ref_type:'branch',ref_protected:'true',event_name:'workflow_dispatch',
  workflow_ref:'evansmusitu/musitu_forge/.github/workflows/forge-store-admission.yml@refs/heads/main',
  sha:'a'.repeat(40),jti:'fixture-jti-123456',iat:now-10,nbf:now-10,exp:now+240};
 function jwt(changes={},headerChanges={},key=privateKey){
@@ -38,7 +38,7 @@ for(const [name,changes] of Object.entries({
  issuer:{iss:'https://other.example'}, audience:{aud:'other'}, arrayAudience:{aud:[audience]},
  subject:{sub:'other'}, repository:{repository:'other/musitu_forge'}, repoId:{repository_id:'1'},
  ownerId:{repository_owner_id:'1'}, environment:{environment:'other'}, branch:{ref:'refs/heads/dev'},
- tag:{ref_type:'tag'}, event:{event_name:'pull_request_target'}, workflow:{workflow_ref:'other'},
+ tag:{ref_type:'tag'}, unprotectedRef:{ref_protected:'false'}, missingProtection:{ref_protected:undefined}, wrongProtectionType:{ref_protected:true}, event:{event_name:'pull_request_target'}, workflow:{workflow_ref:'other'},
  sourceCommit:{sha:'bad'}, missingJti:{jti:undefined}, expired:{exp:now}, future:{nbf:now+1},
  overlong:{exp:now+900}, futureIat:{iat:now+1}, reusedWorkflow:{job_workflow_ref:'other/repo/.github/workflows/x.yml@refs/heads/main'}
 })){

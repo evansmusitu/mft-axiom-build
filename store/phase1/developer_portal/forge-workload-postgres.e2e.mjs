@@ -5,7 +5,8 @@ import {createRequire} from 'node:module';
 import {createServer} from 'node:http';
 import {Readable} from 'node:stream';
 import {generateKeyPairSync,randomBytes,sign} from 'node:crypto';
-import {createForgeService} from './forge-workload-gate-service.mjs';
+import * as service from './forge-workload-gate-service.mjs';
+const {createForgeService}=service;
 const require=createRequire(import.meta.url);
 const {Pool}=require(process.env.FORGE_TEST_PG_MODULE);
 const adminUrl=process.env.FORGE_TEST_DB_ADMIN_URL,runtimeUrl=process.env.FORGE_TEST_DB_RUNTIME_URL;
@@ -22,7 +23,7 @@ const config={
 function assertion(commit='a'.repeat(40)){
  const now=Math.floor(Date.now()/1000);
  const c={iss:issuer,aud:audience,sub:subject,repository:'evansmusitu/musitu_forge',repository_id:'1475546994',
- repository_owner_id:'285482095',environment:'forge-store',ref:'refs/heads/main',ref_type:'branch',event_name:'workflow_dispatch',
+ repository_owner_id:'285482095',environment:'forge-store',ref:'refs/heads/main',ref_type:'branch',ref_protected:'true',event_name:'workflow_dispatch',
  workflow_ref:'evansmusitu/musitu_forge/.github/workflows/forge-store-admission.yml@refs/heads/main',
  sha:commit,jti:randomBytes(24).toString('base64url'),iat:now-1,nbf:now-1,exp:now+240};
  const enc=v=>Buffer.from(JSON.stringify(v)).toString('base64url');
@@ -79,6 +80,33 @@ test('real HTTP and PostgreSQL: one exchange, durable receipt, restart, revocati
   assert.equal((await server.call('/v1/forge/admissions','POST',{...artifact,status:'approved'},other)).status,400);
   assert.equal((await server.call('/v1/forge/publish','POST',artifact,other)).status,404);
   assert.equal((await admin.query('SELECT count(*)::int AS n FROM store_forge_private.admission')).rows[0].n,1);
+ }finally{
+  if(server)await server.close();if(runtime)await runtime.end();
+  await admin.query('DELETE FROM store_forge_private.admission; DELETE FROM store_forge_private.access_session; DELETE FROM store_forge_private.workload_claim; DELETE FROM store_forge_private.workload_enrollment');
+  await admin.end();
+ }
+});
+
+test('production-shaped composition accepts only the fixed GitHub JWKS source',async()=>{
+ const admin=new Pool({connectionString:adminUrl});let runtime,server;
+ try{
+  await admin.query('INSERT INTO store_forge_private.workload_enrollment(product_id,repository_id,owner_id,issuer,audience,subject,enabled) VALUES($1,$2,$3,$4,$5,$6,true)',[product,'1475546994','285482095',issuer,audience,subject]);
+  runtime=new Pool({connectionString:runtimeUrl});
+  assert.equal(typeof service.createGitHubForgeService,'function');
+  const fetchImpl=async(url,options)=>{
+   assert.equal(url,'https://token.actions.githubusercontent.com/.well-known/jwks');assert.equal(options.redirect,'error');
+   const jwk={...rsa.publicKey.export({format:'jwk'}),kid:'fixture-rsa',alg:'RS256',use:'sig'};
+   const res=new Response(JSON.stringify({keys:[jwk]}),{headers:{'content-type':'application/json'}});
+   Object.defineProperty(res,'url',{value:url});return res;
+  };
+  const workload={audience,subject,fetchImpl};
+  const query=(sql,params)=>runtime.query(sql,params);
+  assert.throws(()=>service.createGitHubForgeService({workload:{...workload,publicKeys:config.workload.publicKeys},access:config.access,query}),/invalid_forge_service_configuration/);
+  server=await serve(service.createGitHubForgeService({workload,access:config.access,query}));
+  const res=await server.call('/v1/forge/token','POST',{assertion:assertion()});assert.equal(res.status,200);
+  const token=(await res.json()).access_token;
+  const admission=await server.call('/v1/forge/admissions','POST',{artifactSha256:'f'.repeat(64),artifactBytes:15},token);
+  assert.equal(admission.status,200);assert.equal((await admission.json()).status,'pending_artifact_verification');
  }finally{
   if(server)await server.close();if(runtime)await runtime.end();
   await admin.query('DELETE FROM store_forge_private.admission; DELETE FROM store_forge_private.access_session; DELETE FROM store_forge_private.workload_claim; DELETE FROM store_forge_private.workload_enrollment');
