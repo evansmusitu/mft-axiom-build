@@ -107,6 +107,7 @@ test('production-shaped composition accepts only the fixed GitHub JWKS source',a
   const workload={audience,subject,fetchImpl};
   const query=(sql,params)=>runtime.query(sql,params);
   assert.throws(()=>service.createGitHubForgeService({workload:{...workload,publicKeys:config.workload.publicKeys},access:config.access,query}),/invalid_forge_service_configuration/);
+  assert.throws(()=>service.createGitHubForgeService({workload:{...workload,subject:'repo:evansmusitu/musitu_forge:environment:forge-store'},access:config.access,query}),/invalid_forge_service_configuration/);
   server=await serve(service.createGitHubForgeService({workload,access:config.access,query}));
   const res=await server.call('/v1/forge/token','POST',{assertion:assertion()});assert.equal(res.status,200);
   const token=(await res.json()).access_token;
