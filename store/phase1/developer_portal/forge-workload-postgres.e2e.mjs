@@ -9,6 +9,7 @@ import {mkdtemp,chmod,readdir,readFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createPrivateFilesystemForgeQuarantine} from './forge-workload-gate-artifact-filesystem.mjs';
+import {createForgeMetadataIngress} from './forge-workload-gate-node-http.mjs';
 import * as service from './forge-workload-gate-service.mjs';
 const {createForgeService}=service;
 const require=createRequire(import.meta.url);
@@ -50,6 +51,11 @@ async function serve(handle){
   upload:async(path,bytes,token)=>fetch(root+path,{method:'PUT',headers:{'content-type':'application/octet-stream',authorization:'Bearer '+token},body:bytes}),
   call:async(path,method='GET',body,token)=>fetch(root+path,{method,headers:{...(body?{'content-type':'application/json'}:{}),...(token?{authorization:'Bearer '+token}:{})},...(body?{body:JSON.stringify(body)}:{})})
  };
+}
+async function serveMetadata(handle){
+ const ingress=createForgeMetadataIngress({origin:'https://store-qualification.mftintelligence.com',handle});
+ const port=await ingress.listen(0);
+ return {close:()=>ingress.close(),call:(path,method='GET',body,token)=>fetch('http://127.0.0.1:'+port+path,{method,headers:{...(body?{'content-type':'application/json'}:{}),...(token?{authorization:'Bearer '+token}:{})},...(body?{body:JSON.stringify(body)}:{})})};
 }
 test('real HTTP and PostgreSQL: one exchange, durable receipt, restart, revocation and cross-source denial',async()=>{
  const admin=new Pool({connectionString:adminUrl});let runtime,server;
@@ -108,7 +114,7 @@ test('production-shaped composition accepts only the fixed GitHub JWKS source',a
   const query=(sql,params)=>runtime.query(sql,params);
   assert.throws(()=>service.createGitHubForgeService({workload:{...workload,publicKeys:config.workload.publicKeys},access:config.access,query}),/invalid_forge_service_configuration/);
   assert.throws(()=>service.createGitHubForgeService({workload:{...workload,subject:'repo:evansmusitu/musitu_forge:environment:forge-store'},access:config.access,query}),/invalid_forge_service_configuration/);
-  server=await serve(service.createGitHubForgeService({workload,access:config.access,query}));
+  server=await serveMetadata(service.createGitHubForgeService({workload,access:config.access,query}));
   const res=await server.call('/v1/forge/token','POST',{assertion:assertion()});assert.equal(res.status,200);
   const token=(await res.json()).access_token;
   const admission=await server.call('/v1/forge/admissions','POST',{artifactSha256:'f'.repeat(64),artifactBytes:15},token);
