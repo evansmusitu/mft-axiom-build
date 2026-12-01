@@ -31,7 +31,7 @@ function reply(status,value){
 }
 const err=(status)=>reply(status,{error:({400:'invalid_request',401:'access_denied',403:'admission_denied',404:'not_found',413:'request_too_large',503:'service_unavailable'})[status]});
 class BodyError extends Error{constructor(status){super('request_denied');this.status=status;}}
-async function body(req,max){
+export async function readForgeJsonBody(req,max){
  if(!/^application\/json(?:;\s*charset=utf-8)?$/i.test(req.headers.get('content-type')||''))throw new BodyError(400);
  const length=req.headers.get('content-length');
  if(length!==null&&(!/^\d+$/.test(length)||Number(length)>max))throw new BodyError(413);
@@ -52,7 +52,7 @@ export function createForgeAdmissionHttp({authority,admissions}={}){
    const url=new URL(req.url);if(url.search||url.hash)return err(404);
    const path=url.pathname;
    if(path==='/v1/forge/token'&&req.method==='POST'){
-    const v=await body(req,33792);
+    const v=await readForgeJsonBody(req,33792);
     if(!exact(v,['assertion'])||typeof v.assertion!=='string'||!v.assertion.length||v.assertion.length>32768)return err(400);
     let token;try{token=await authority.exchange(v.assertion);}catch{return err(401);}
     if(typeof token!=='string'||!token.length||token.length>8192)return err(503);
@@ -66,7 +66,7 @@ export function createForgeAdmissionHttp({authority,admissions}={}){
    let identity;try{identity=await authority.authorize(match[1],submit?'admissions:submit':'admissions:read');}catch{return err(401);}
    if(!session(identity))return err(401);
    if(submit){
-    const v=await body(req,1024);if(!artifact(v))return err(400);
+    const v=await readForgeJsonBody(req,1024);if(!artifact(v))return err(400);
     const result=record(await admissions.submit(identity,v),identity,v);
     return result?reply(200,result):err(403);
    }
