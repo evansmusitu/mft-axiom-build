@@ -4,17 +4,20 @@ import {createGitHubForgeWorkloadGate} from './forge-workload-gate-jwks.mjs';
 import {createForgeAccessAuthority} from './forge-workload-gate-access.mjs';
 import {createPostgresForgeClaim,createPostgresForgeSessions} from './forge-workload-gate-postgres.mjs';
 import {createForgeAdmissionHttp,createPostgresForgeAdmissions} from './forge-workload-gate-admission.mjs';
-function compose({workload,access,query}={},buildVerify){
+import {createForgeArtifactHttp,createPostgresForgeArtifacts} from './forge-workload-gate-artifact.mjs';
+function compose({workload,access,query,artifactStorage}={},buildVerify){
  if(!workload||!access||typeof query!=='function')throw Error('invalid_forge_service_configuration');
  const claim=createPostgresForgeClaim({query});
  const sessions=createPostgresForgeSessions({query});
  const verifyWorkload=buildVerify({...workload,claim});
  const authority=createForgeAccessAuthority({...access,verifyWorkload,issue:sessions.issue,active:sessions.active});
- return createForgeAdmissionHttp({authority,admissions:createPostgresForgeAdmissions({query})});
+ const admissions=createPostgresForgeAdmissions({query});
+ const base=createForgeAdmissionHttp({authority,admissions});
+ return artifactStorage===undefined?base:createForgeArtifactHttp({base,authority,admissions,repository:createPostgresForgeArtifacts({query}),storage:artifactStorage});
 }
 // Explicit pinned-key qualification only. The hosted candidate uses the GitHub issuer source below.
 export function createForgeService(config){return compose(config,createForgeWorkloadGate);}
 export function createGitHubForgeService(config){
- if(!config?.workload||Object.hasOwn(config.workload,'publicKeys'))throw Error('invalid_forge_service_configuration');
+ if(!config?.workload||Object.hasOwn(config.workload,'publicKeys')||config.artifactStorage!==undefined)throw Error('invalid_forge_service_configuration');
  return compose(config,createGitHubForgeWorkloadGate);
 }

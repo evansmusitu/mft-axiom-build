@@ -97,3 +97,46 @@ export async function intakeForgeArtifact({req,identity,admission:pending,storag
   if(reader){cancelReader();try{reader.releaseLock();}catch{}}
  }
 }
+
+// Optional laboratory HTTP extension. Hosted service deliberately does not enable
+// binary intake until a separately qualified private object-storage adapter exists.
+export function createForgeArtifactHttp({base,authority,admissions,repository,storage}={}){
+ if(typeof base!=='function'||typeof authority?.authorize!=='function'||typeof admissions?.read!=='function'||
+    typeof repository?.record!=='function'||typeof repository?.read!=='function'||typeof storage?.begin!=='function'||typeof storage?.revoke!=='function')
+  throw Error('invalid_forge_artifact_configuration');
+ const reply=(status,value)=>new Response(JSON.stringify(value),{status,headers:{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'}});
+ const fail=status=>reply(status,{error:'artifact_denied'});
+ return async req=>{
+  try{
+   const url=new URL(req.url);
+   const match=/^\/v1\/forge\/admissions\/([a-f0-9-]+)\/(artifact|artifact-receipt)$/.exec(url.pathname);
+   if(!match||!valid(match[1],ID))return base(req);
+   const upload=match[2]==='artifact'&&req.method==='PUT';
+   const read=match[2]==='artifact-receipt'&&req.method==='GET';
+   if(url.search||url.hash||(!upload&&!read))return fail(404);
+   const bearer=/^Bearer ([A-Za-z0-9_.-]{1,8192})$/.exec(req.headers.get('authorization')||'');
+   if(!bearer)return fail(401);
+   const permission=upload?'artifacts:upload':'receipts:read';
+   let identity;
+   try{identity=await authority.authorize(bearer[1],permission);}catch{return fail(401);}
+   if(!session(identity))return fail(401);
+   if(read){
+    const found=await repository.read(identity,match[1]);
+    return receipt(found,identity,match[1])?reply(200,found):fail(404);
+   }
+   const pending=await admissions.read(identity,match[1]);
+   if(!admission(pending,identity)||pending.id!==match[1])return fail(404);
+   const revalidateSession=async()=>{
+    try{
+     const next=await authority.authorize(bearer[1],permission);
+     return session(next)&&['productId','sourceCommit','replayDigest','sessionDigest','expiresAt'].every(k=>next[k]===identity[k]);
+    }catch{return false;}
+   };
+   const result=await intakeForgeArtifact({req,identity,admission:pending,storage,repository,revalidateSession});
+   return reply(200,result);
+  }catch(e){
+   const allowed=[401,404,408,409,413,415,422,503];
+   return fail(allowed.includes(e?.httpStatus)?e.httpStatus:503);
+  }
+ };
+}
