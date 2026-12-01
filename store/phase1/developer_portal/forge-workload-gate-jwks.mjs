@@ -66,14 +66,14 @@ export function createGitHubForgeKeySource({fetchImpl=globalThis.fetch,now=Date.
   }catch{throw deny();}
  };
 }
-export function createGitHubForgeWorkloadGate({audience,subject,claim,now=Date.now,fetchImpl=globalThis.fetch}={}){
+export function createGitHubForgeWorkloadGate({audience,subject,environmentNodeId,claim,now=Date.now,fetchImpl=globalThis.fetch}={}){
  check(typeof claim==='function');
  const load=createGitHubForgeKeySource({now,fetchImpl});
  let currentKeys=null,gate=null;
  return async assertion=>{
   try{
    const keys=await load(assertion);
-   if(keys!==currentKeys){gate=createForgeWorkloadGate({audience,subject,claim,now,publicKeys:keys});currentKeys=keys;}
+   if(keys!==currentKeys){gate=createForgeWorkloadGate({audience,subject,environmentNodeId,claim,now,publicKeys:keys});currentKeys=keys;}
    return await gate(assertion);
   }catch{throw deny();}
  };

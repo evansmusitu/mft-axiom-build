@@ -38,6 +38,8 @@ export async function loadForgeMetadataStageConfig(env=process.env){
   check(['postgresql:','postgres:'].includes(db.protocol)&&db.hostname===host&&(!db.port||db.port==='5432')&&
     decodeURIComponent(db.username)===databaseLogin&&db.password.length>0&&db.pathname==='/'+databaseName&&!db.hash&&
     [...db.searchParams].length===1&&db.searchParams.get('sslmode')==='verify-full');
+  const environmentNodeId=env.FORGE_STAGE_ENVIRONMENT_NODE_ID;
+  check(typeof environmentNodeId==='string'&&/^[A-Za-z0-9_+/=-]{8,200}$/.test(environmentNodeId));
   const audience=env.FORGE_STAGE_WORKLOAD_AUDIENCE,issuer=env.FORGE_STAGE_ACCESS_ISSUER,accessAudience=env.FORGE_STAGE_ACCESS_AUDIENCE,keyId=env.FORGE_STAGE_ACCESS_KEY_ID;
   check([audience,issuer,accessAudience].every(label)&&new Set([audience,issuer,accessAudience]).size===3&&typeof keyId==='string'&&KID.test(keyId));
   const privateKey=await readTrusted(env.FORGE_STAGE_ACCESS_PRIVATE_KEY_FILE,8192,true);
@@ -52,7 +54,7 @@ export async function loadForgeMetadataStageConfig(env=process.env){
   return Object.freeze({port,pool:Object.freeze({connectionString:raw,ssl:{rejectUnauthorized:true},max:4,
     connectionTimeoutMillis:5000,statement_timeout:5000,query_timeout:6000,idleTimeoutMillis:10000,application_name:'store_forge_metadata_stage'}),
    runtime:Object.freeze({enabled:true,origin,databaseName,databaseLogin,
-    workload:Object.freeze({audience,subject:'repo:evansmusitu@285482095/musitu_forge@1475546994:environment:forge-store'}),
+    workload:Object.freeze({audience,environmentNodeId,subject:'repo:evansmusitu@285482095/musitu_forge@1475546994:environment:forge-store'}),
     access:Object.freeze({issuer,audience:accessAudience,keyId,privateKey,publicKeys:Object.freeze(publicKeys)}),maxConcurrent:8,requestDeadlineMs:10000})});
  }catch{throw deny();}
 }

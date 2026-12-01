@@ -9,7 +9,7 @@ const receipt={productId:'musitu-foundry-forge',repositoryId:'1475546994',ownerI
  issuer:'https://token.actions.githubusercontent.com',audience:'urn:musitu:store:forge:fixture',
  subject:'repo:evansmusitu/musitu_forge:environment:forge-store',environmentNodeId:'EN_fixture_identity',sourceCommit:'a'.repeat(40),
  expiresAt:now+240,replayDigest:'b'.repeat(64),permissions};
-test('claim adapter binds all nine fields in fixed order and accepts only strict database boolean',async()=>{
+test('claim adapter binds all ten fields in fixed order and accepts only strict database boolean',async()=>{
  let call;
  const claim=createPostgresForgeClaim({query:async(...args)=>{call=args;return {rows:[{accepted:true}]};}});
  assert.equal(await claim(receipt),true);

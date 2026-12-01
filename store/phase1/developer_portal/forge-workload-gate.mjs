@@ -29,8 +29,8 @@ function object(bytes){
  check(value!==null&&typeof value==='object'&&!Array.isArray(value));
  return value;
 }
-export function createForgeWorkloadGate({audience,subject,publicKeys,claim,now=Date.now}={}){
- check(typeof audience==='string'&&audience.length>=10&&audience.length<=256&&SUBJECTS.has(subject));
+export function createForgeWorkloadGate({audience,subject,environmentNodeId,publicKeys,claim,now=Date.now}={}){
+ check(typeof audience==='string'&&audience.length>=10&&audience.length<=256&&SUBJECTS.has(subject)&&typeof environmentNodeId==='string'&&/^[A-Za-z0-9_+/=-]{8,200}$/.test(environmentNodeId));
  check(typeof claim==='function'&&typeof now==='function'&&publicKeys&&typeof publicKeys==='object'&&!Array.isArray(publicKeys));
  const keys=new Map();
  for(const [kid,pem] of Object.entries(publicKeys)){
@@ -53,7 +53,7 @@ export function createForgeWorkloadGate({audience,subject,publicKeys,claim,now=D
    const c=object(decode(parts[1],24576)),time=Math.floor(now()/1000);
    check(Number.isSafeInteger(time)&&c.iss===ISSUER&&c.aud===audience&&c.sub===subject);
    check(c.repository===REPO&&c.repository_id===REPO_ID&&c.repository_owner_id===OWNER_ID);
-   check(c.environment==='forge-store'&&c.ref===REF&&c.ref_type==='branch'&&c.ref_protected==='true'&&c.event_name==='workflow_dispatch');
+   check(c.environment==='forge-store'&&c.environment_node_id===environmentNodeId&&c.ref===REF&&c.ref_type==='branch'&&c.ref_protected==='true'&&c.event_name==='workflow_dispatch');
    check(c.workflow_ref===WORKFLOW&&(!Object.hasOwn(c,'job_workflow_ref')||c.job_workflow_ref===WORKFLOW));
    check(typeof c.sha==='string'&&SHA.test(c.sha)&&(!Object.hasOwn(c,'workflow_sha')||c.workflow_sha===c.sha));
    check(typeof c.jti==='string'&&/^[A-Za-z0-9_-]{12,200}$/.test(c.jti));
@@ -61,7 +61,7 @@ export function createForgeWorkloadGate({audience,subject,publicKeys,claim,now=D
       c.exp>c.iat&&c.exp>c.nbf&&c.exp-c.iat<=300&&time-c.iat<=300);
    const replayDigest=createHash('sha256').update(ISSUER+'\0'+c.jti).digest('hex');
    const receipt=Object.freeze({productId:'musitu-foundry-forge',repositoryId:REPO_ID,
-     ownerId:OWNER_ID,sourceCommit:c.sha,issuer:ISSUER,audience,subject,
+     ownerId:OWNER_ID,sourceCommit:c.sha,issuer:ISSUER,audience,subject,environmentNodeId,
      expiresAt:c.exp,replayDigest,permissions:PERMISSIONS});
    check(await claim(receipt)===true);
    check(Math.floor(now()/1000)<receipt.expiresAt);

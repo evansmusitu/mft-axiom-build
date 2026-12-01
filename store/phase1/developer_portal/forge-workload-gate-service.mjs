@@ -21,6 +21,6 @@ function compose({workload,access,query,artifactStorage}={},buildVerify){
 // Explicit pinned-key qualification only. The hosted candidate uses the GitHub issuer source below.
 export function createForgeService(config){return compose(config,createForgeWorkloadGate);}
 export function createGitHubForgeService(config){
- if(!config?.workload||config.workload.subject!=='repo:evansmusitu@285482095/musitu_forge@1475546994:environment:forge-store'||Object.hasOwn(config.workload,'publicKeys')||config.artifactStorage!==undefined)throw Error('invalid_forge_service_configuration');
+ if(!config?.workload||typeof config.workload.environmentNodeId!=='string'||!/^[A-Za-z0-9_+/=-]{8,200}$/.test(config.workload.environmentNodeId)||config.workload.subject!=='repo:evansmusitu@285482095/musitu_forge@1475546994:environment:forge-store'||Object.hasOwn(config.workload,'publicKeys')||config.artifactStorage!==undefined)throw Error('invalid_forge_service_configuration');
  return compose({...config,access:{...config.access,metadataOnly:true}},createGitHubForgeWorkloadGate);
 }

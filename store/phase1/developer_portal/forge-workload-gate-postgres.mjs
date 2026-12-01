@@ -7,8 +7,8 @@ function bind(query,sql){
  };
 }
 export function createPostgresForgeClaim({query}={}){
- const consume=bind(query,'SELECT store_forge_private.consume_workload_claim($1,$2,$3,$4,$5,$6,$7,$8,$9) AS accepted');
- return async r=>consume([r?.productId,r?.repositoryId,r?.ownerId,r?.issuer,r?.audience,r?.subject,r?.sourceCommit,r?.expiresAt,r?.replayDigest]);
+ const consume=bind(query,'SELECT store_forge_private.consume_workload_claim($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) AS accepted');
+ return async r=>consume([r?.productId,r?.repositoryId,r?.ownerId,r?.issuer,r?.audience,r?.subject,r?.environmentNodeId,r?.sourceCommit,r?.expiresAt,r?.replayDigest]);
 }
 export function createPostgresForgeSessions({query}={}){
  const issue=bind(query,'SELECT store_forge_private.issue_access_session($1,$2,$3,$4) AS accepted');
