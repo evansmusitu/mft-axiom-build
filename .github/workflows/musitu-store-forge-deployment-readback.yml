@@ -18,7 +18,7 @@ jobs:
           aid='93f395f5121954671f92fffa453d6b61'
           wid='b8936a397e964b7ab97ca3a7222a9333'
           name='musitu-forge-private-admission-candidate'
-          vid='1ba66c26-a809-4300-8b9b-def738f795dd'
+          vid='d71de6b4-caa0-48c2-ace0-344d812d141c'
           host='forge-admission.mftintelligence.com'
           token=os.environ.get('CF_TOKEN','')
           if not token:raise SystemExit('TOKEN_MISSING')
@@ -44,6 +44,7 @@ jobs:
           version=get('/workers/scripts/'+name+'/versions/'+vid)
           b={x.get('name'):x for x in (version.get('resources') or {}).get('bindings',[])}
           secrets={'FORGE_STAGE_DATABASE_URL','FORGE_STAGE_ACCESS_PRIVATE_KEY','FORGE_STAGE_ACCESS_PUBLIC_KEYS','FORGE_STAGE_ACCESS_KEY_ID'}
+          print(json.dumps({'binding_types':{k:v.get('type') for k,v in b.items()},'disabled_flags':{k:b.get(k,{}).get('text')=='false' for k in ('FORGE_STAGE_ENABLED','FORGE_STAGE_ARTIFACT_ENABLED','FORGE_STAGE_REVIEW_ENABLED')},'limiter_config_matches':b.get('FORGE_RATE_LIMITER',{}).get('simple')=={'limit':30,'period':60}}))
           assert all(b.get(k,{}).get('type')=='secret_text' for k in secrets)
           assert all(b.get(k,{}).get('text')=='false' for k in ('FORGE_STAGE_ENABLED','FORGE_STAGE_ARTIFACT_ENABLED','FORGE_STAGE_REVIEW_ENABLED'))
           lim=b.get('FORGE_RATE_LIMITER',{})
