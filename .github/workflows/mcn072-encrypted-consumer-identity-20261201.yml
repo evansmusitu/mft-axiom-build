@@ -35,17 +35,17 @@ jobs:
           set -euo pipefail
           umask 077
           cat > /tmp/mcn072-audit-public.pem <<'MCN072_PUBLIC_KEY_END'
------BEGIN PUBLIC KEY-----
-MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAz6PmBI1c+ljNEN8uapVc
-77DqOvq+BMF6Y/ifkmaWfFsFQSvarmQottk7oSZU66foxxDlVqTycL6ROJrjS1PS
-tNjFhvJqPTzE4YdoK7JsRrisGQHTO1NJOvQOY/yXH2E20rr+NzNAJ4bLju2FJj7x
-S9jh8mZf+1HTPkBowqkzQO5tTUnGvP1iLuMzHjCbd3U/uGmjpfMF2FOzObcwjh79
-m3ngq+ib3dwAdbs2R/+c58HinCnvWMKa3ipy6i1p2v+oYtofSKb3ju7QvHFZPHPT
-rao2y2e+VltwR/T9m7eSwBvVkOC8+d7/whLl1SxnlDdlgsDxLUy4p9WA7HA44329
-ulDni0EOwKjFqOVIVSQtlqe5U16Z1VA9l9+TTRnN8VboWwUDUlhp1kz1cFIHUT6Q
-jSK4t3HplByj7UN63lh6sST6VzP9j/aqlliebXDQyye5lG2UjHmK7K3HK0Li0Q6o
-6ackid/1FhqqUMaJPG31E+/9gXvehYRt7Fq/TkQHfx8BAgMBAAE=
------END PUBLIC KEY-----
+          -----BEGIN PUBLIC KEY-----
+          MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAz6PmBI1c+ljNEN8uapVc
+          77DqOvq+BMF6Y/ifkmaWfFsFQSvarmQottk7oSZU66foxxDlVqTycL6ROJrjS1PS
+          tNjFhvJqPTzE4YdoK7JsRrisGQHTO1NJOvQOY/yXH2E20rr+NzNAJ4bLju2FJj7x
+          S9jh8mZf+1HTPkBowqkzQO5tTUnGvP1iLuMzHjCbd3U/uGmjpfMF2FOzObcwjh79
+          m3ngq+ib3dwAdbs2R/+c58HinCnvWMKa3ipy6i1p2v+oYtofSKb3ju7QvHFZPHPT
+          rao2y2e+VltwR/T9m7eSwBvVkOC8+d7/whLl1SxnlDdlgsDxLUy4p9WA7HA44329
+          ulDni0EOwKjFqOVIVSQtlqe5U16Z1VA9l9+TTRnN8VboWwUDUlhp1kz1cFIHUT6Q
+          jSK4t3HplByj7UN63lh6sST6VzP9j/aqlliebXDQyye5lG2UjHmK7K3HK0Li0Q6o
+          6ackid/1FhqqUMaJPG31E+/9gXvehYRt7Fq/TkQHfx8BAgMBAAE=
+          -----END PUBLIC KEY-----
 MCN072_PUBLIC_KEY_END
           python3 -B - <<'PY'
           import os,json,base64,hashlib,subprocess
