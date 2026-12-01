@@ -24,10 +24,9 @@ jobs:
         run: |
           set -euo pipefail
           node --test worker.test.mjs
-          if test -f package-lock.json; then npm ci --ignore-scripts --no-audit --no-fund; else npm install --package-lock-only --ignore-scripts --no-audit --no-fund; npm ci --ignore-scripts --no-audit --no-fund; fi
+          npm ci --ignore-scripts --no-audit --no-fund
           node --input-type=module -e "import('./index.mjs').then(async m=>{const r=await m.default.fetch(new Request('https://forge-admission.mftintelligence.com/v1/forge/token'),{});if(r.status!==503)process.exit(1)})"
           npm audit --omit=dev --audit-level=high
-          node -e "console.log('PUBLIC_PRODUCTION_LOCK='+Buffer.from(require('node:fs').readFileSync('package-lock.json')).toString('base64'))"
       - name: Qualify actual local Workers runtime without deploy credentials
         working-directory: store/phase1/forge-worker
         env:
