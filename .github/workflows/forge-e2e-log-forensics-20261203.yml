@@ -1,0 +1,82 @@
+name: MUSITU FORGE e2e backend log forensics (read-only, FORGE-only)
+
+# Reads the retained logs of the stopped isolated e2e qualification apps (synthetic
+# identities only) and keeps only: container IDs with timestamps, custody-server
+# startup markers, and exception/traceback lines. Long token-like strings are
+# redacted before anything is printed or uploaded. Never reads pilot logs.
+
+on:
+  push:
+    branches: [forge/edge-canary-20261203]
+    paths: ['.github/workflows/forge-e2e-log-forensics-20261203.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: forge-edge-canary
+  cancel-in-progress: false
+
+jobs:
+  logs:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+      MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+    steps:
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12.13'
+      - run: python -m pip install --disable-pip-version-check --quiet 'modal==1.5.5'
+      - name: Collect filtered logs per stopped e2e app
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/logs"; mkdir -p "$OUT"; echo "OUT=$OUT" >> "$GITHUB_ENV"
+          modal app list --json > "$RUNNER_TEMP/apps.json"
+          python - <<'PY' > "$RUNNER_TEMP/ids.txt"
+          import json, os
+          apps = json.load(open(os.environ['RUNNER_TEMP'] + '/apps.json'))
+          for a in apps:
+              if a.get('description') == 'musitu-forge-e2e-canary':
+                  print(a['app_id'], a.get('created_at'), a.get('stopped_at'), sep='\t')
+          PY
+          cat "$RUNNER_TEMP/ids.txt"
+          while IFS=$'\t' read -r app created stopped; do
+            timeout 120 modal app logs "$app" --since 6h --timestamps --show-container-id > "$RUNNER_TEMP/raw-$app.log" 2>&1 || true
+            echo "$app: $(wc -l < "$RUNNER_TEMP/raw-$app.log") raw lines"
+          done < "$RUNNER_TEMP/ids.txt"
+          python - <<'PY'
+          import json, os, pathlib, re
+          tmp = pathlib.Path(os.environ['RUNNER_TEMP']); out = pathlib.Path(os.environ['OUT'])
+          token = re.compile(r'[A-Za-z0-9_\-+/=]{32,}')
+          keep = re.compile(r'custody authority listening|Traceback|^\S*\s*File "|(Error|Exception|Exit|Timeout|Reset|Refused)\b|SIGINT|SIGTERM|[Ss]topping|[Ss]hutting|[Tt]erminat|[Pp]reempt|[Ll]ifespan|custody_server')
+          summary = {}
+          for raw in sorted(tmp.glob('raw-*.log')):
+              app = raw.stem[4:]
+              containers, kept = {}, []
+              for line in raw.read_text(errors='replace').splitlines():
+                  ids = re.findall(r'\bta-[A-Za-z0-9]+\b', line)
+                  stamp = re.match(r'^\S+', line)
+                  for cid in ids:
+                      c = containers.setdefault(cid, {'first': None, 'last': None, 'startups': 0})
+                      c['first'] = c['first'] or (stamp.group(0) if stamp else None)
+                      c['last'] = stamp.group(0) if stamp else c['last']
+                      if 'custody authority listening' in line:
+                          c['startups'] += 1
+                  if keep.search(line):
+                      kept.append(token.sub('<redacted>', line)[:400])
+              summary[app] = {'containers': containers, 'filtered_line_count': len(kept)}
+              (out / f'filtered-{app}.log').write_text('\n'.join(kept) + '\n')
+              raw.unlink()
+          (out / 'summary.json').write_text(json.dumps(summary, indent=2, sort_keys=True))
+          print(json.dumps(summary, indent=2, sort_keys=True))
+          for p in sorted(out.glob('filtered-*.log')):
+              print('=====', p.name); print(p.read_text()[:12000])
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: forge-e2e-log-forensics
+          path: ${{ runner.temp }}/logs
+          retention-days: 30
