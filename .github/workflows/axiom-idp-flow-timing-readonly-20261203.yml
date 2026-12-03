@@ -1,0 +1,28 @@
+name: AXIOM IdP flow timing counters 20261203 (READ ONLY)
+on:
+  push:
+    branches: [ops/axiom-customer-login-readback-20261129]
+    paths: [.github/workflows/axiom-idp-flow-timing-readonly-20261203.yml]
+permissions:
+  contents: read
+jobs:
+  inspect-fixed-staging-timing-counters:
+    if: github.repository == 'evansmusitu/mft-axiom-build' && github.actor == 'evansmusitu' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - name: Pin fixed metadata-only SELECTs and check refusal guards
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git hash-object customer_frontier/qualification/idp_flow_timing_readonly_20261203.py)" = '298321a8a06afd9d2b8e7050fdad962207f4cd20'
+          test "$(git hash-object customer_frontier/qualification/test_idp_flow_timing_readonly_20261203.py)" = '7a38bf6114026f8741ec2e55585b9c8172bf12a3'
+          python3 -m unittest discover -s customer_frontier/qualification -p test_idp_flow_timing_readonly_20261203.py -v
+      - name: Read aggregate timing flags without any credential or identity values
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: python3 customer_frontier/qualification/idp_flow_timing_readonly_20261203.py
