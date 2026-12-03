@@ -27,7 +27,7 @@ jobs:
           test "$(git hash-object customer_frontier/qualification/deploy_new_customer_stage_20261203.py)" = '91cfcba583ab80b0791c07ebcd68578c36658760'
           test "$(git hash-object customer_frontier/qualification/deploy_owner_login_stage_20261129.py)" = '6f1ef0717a882c33119bbe147f184296b2de27c4'
           test "$(git hash-object customer_frontier/qualification/existing_customer_ownership_prerequisites_readonly_20261203.py)" = '887b320ddc16fe63753ad50f1523fb7cc6221ed0'
-          test "$(git hash-object customer_frontier/qualification/new_customer_state_readonly_20261203.py)" = '41dc94d58f2132ed836c593b78a6be0e6a43fcb5'
+          test "$(git hash-object customer_frontier/qualification/new_customer_state_readonly_20261203.py)" = 'b18dbef823d98817c4d814cc1930940523c5db28'
           test "$(git hash-object customer_frontier/qualification/test_new_customer_state_readonly_20261203.py)" = 'e121476675a7a26906665488b1e1fa402d58647d'
           python3 -m unittest discover -s customer_frontier/qualification -p test_new_customer_state_readonly_20261203.py -v
       - name: Observe fixed schema metadata and aggregate signup state only

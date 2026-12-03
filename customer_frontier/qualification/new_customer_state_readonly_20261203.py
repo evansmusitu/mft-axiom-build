@@ -22,6 +22,10 @@ QUERIES={
  (SELECT count(*) FROM customer_signup_sessions_v1) AS sessions,
  (SELECT count(*) FROM customer_signup_sessions_v1 WHERE status='active' AND expires_at_ms>"""+NOW+""") AS fresh_sessions,
  (SELECT coalesce(max("""+NOW+"""-created_at_ms),0) FROM customer_signup_sessions_v1 WHERE created_at_ms=(SELECT max(created_at_ms) FROM customer_signup_sessions_v1)) AS newest_session_age_ms,
+ (SELECT coalesce(min(expires_at_ms-created_at_ms),0) FROM customer_signup_sessions_v1) AS shortest_session_window_ms,
+ (SELECT coalesce(max(expires_at_ms-created_at_ms),0) FROM customer_signup_sessions_v1) AS longest_session_window_ms,
+ (SELECT coalesce(max(expires_at_ms-created_at_ms),0) FROM customer_signup_sessions_v1 WHERE created_at_ms=(SELECT max(created_at_ms) FROM customer_signup_sessions_v1)) AS newest_session_window_ms,
+ (SELECT coalesce(max(created_at_ms-auth_time_ms),0) FROM customer_signup_sessions_v1 WHERE created_at_ms=(SELECT max(created_at_ms) FROM customer_signup_sessions_v1)) AS newest_session_auth_age_ms,
  (SELECT count(*) FROM customer_signup_reservations_v1) AS reservations,
  (SELECT count(*) FROM customer_signup_reservations_v1 WHERE status='prepared') AS prepared_reservations,
  (SELECT count(*) FROM customer_signup_reservations_v1 WHERE status='active') AS active_reservations,
@@ -31,7 +35,7 @@ QUERIES={
  'accounts':(ACCOUNT,"SELECT count(*) AS customers,coalesce(sum(status='active'),0) AS active_customers,coalesce(sum(name='AXIOM customer' AND created_at>='2026-12-02T22:00:00.000Z'),0) AS cohort_customer_count FROM customers"),
 }
 EXPECTED={
- 'staging':{'flows','complete_flows','failed_flows','sessions','fresh_sessions','newest_session_age_ms','reservations','prepared_reservations','active_reservations','new_active_links','signup_subjects_with_identity'},
+ 'staging':{'flows','complete_flows','failed_flows','sessions','fresh_sessions','newest_session_age_ms','shortest_session_window_ms','longest_session_window_ms','newest_session_window_ms','newest_session_auth_age_ms','reservations','prepared_reservations','active_reservations','new_active_links','signup_subjects_with_identity'},
  'accounts':{'customers','active_customers','cohort_customer_count'},
 }
 class Hold(Exception):pass
