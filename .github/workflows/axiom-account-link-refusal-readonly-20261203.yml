@@ -1,0 +1,34 @@
+name: AXIOM account-link refusal diagnosis 20261203 (READ ONLY)
+on:
+  push:
+    branches: [ops/axiom-customer-login-readback-20261129]
+    paths: [.github/workflows/axiom-account-link-refusal-readonly-20261203.yml]
+permissions:
+  contents: read
+jobs:
+  inspect-nonsecret-aggregates-and-deployed-versions:
+    if: github.repository == 'evansmusitu/mft-axiom-build' && github.actor == 'evansmusitu' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - name: Verify diagnostic has no per-key or user-identity read
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git hash-object customer_frontier/qualification/existing_customer_ownership_prerequisites_readonly_20261203.py)" = '28d92bf0b237d9e6e59da6291b38f85466ff0598'
+          test "$(git hash-object customer_frontier/qualification/account_link_failure_readonly_20261203.py)" = '2ababa0f6ad260523f3864e5b8fb673b6b18e14e'
+          test "$(git hash-object customer_frontier/qualification/test_account_link_failure_readonly_20261203.py)" = '40a4d38855bdbade41d810a0c4a496d84ba96ddc'
+          python3 -m unittest discover -s customer_frontier/qualification -p test_account_link_failure_readonly_20261203.py -v
+          python3 -m unittest discover -s customer_frontier/qualification -p test_existing_customer_ownership_prerequisites_readonly_20261203.py -v
+      - name: Read scalar canonical state and account-ID shape only, without credential replay
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        shell: bash
+        run: |
+          set -e
+          python3 customer_frontier/qualification/stage_canonical_aggregate_readonly.py
+          python3 customer_frontier/qualification/account_link_failure_readonly_20261203.py

@@ -35,7 +35,17 @@ TABLE_COLUMNS = {
  'customers': "SELECT name,type,pk FROM pragma_table_info('customers') ORDER BY cid",
  'api_keys': "SELECT name,type,pk FROM pragma_table_info('api_keys') ORDER BY cid",
 }
-SQL_ALLOWED = {SCHEMA_SQL, COUNT_SQL, *TABLE_COLUMNS.values()}
+UUID_COUNTS_SQL = """SELECT count(DISTINCT c.id) AS eligible_accounts,
+ count(DISTINCT CASE WHEN length(c.id)=36 AND lower(c.id)=c.id
+ AND substr(c.id,9,1)='-' AND substr(c.id,14,1)='-' AND substr(c.id,19,1)='-' AND substr(c.id,24,1)='-'
+ AND length(replace(c.id,'-',''))=32 AND replace(c.id,'-','') NOT GLOB '*[^0-9a-f]*'
+ AND substr(c.id,15,1) GLOB '[1-8]' AND substr(c.id,20,1) GLOB '[89ab]'
+ THEN c.id END) AS canonical_uuid_eligible_accounts
+ FROM api_keys k JOIN customers c ON c.id=k.customer_id
+ WHERE k.status='active' AND c.status='active' AND k.revoked_at IS NULL
+ AND (k.expires_at IS NULL OR k.expires_at>strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+ AND substr(k.id,1,13)!='oauth_access_' AND coalesce(k.label,'')!='chatgpt-oauth-access'"""
+SQL_ALLOWED = {SCHEMA_SQL, COUNT_SQL, UUID_COUNTS_SQL, *TABLE_COLUMNS.values()}
 COUNT_NAMES = {'customer_count', 'active_customer_count', 'eligible_legacy_key_count', 'customers_with_eligible_legacy_key'}
 
 class Hold(Exception): pass
