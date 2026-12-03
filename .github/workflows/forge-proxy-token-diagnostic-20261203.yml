@@ -1,0 +1,66 @@
+name: MUSITU FORGE Modal proxy-token diagnostic (read-only, FORGE-only)
+
+# Creates one short-lived workspace proxy token, checks whether Modal accepts it on
+# the FORGE pilot health endpoint, then deletes it. Prints only HTTP status codes and
+# the JSON field names of the CLI output; never token values.
+
+on:
+  push:
+    branches: [forge/edge-canary-20261203]
+    paths: ['.github/workflows/forge-proxy-token-diagnostic-20261203.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: forge-edge-canary
+  cancel-in-progress: false
+
+jobs:
+  diagnose:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+      MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+    steps:
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12.13'
+      - run: python -m pip install --disable-pip-version-check --quiet 'modal==1.5.5'
+      - name: Token shape, acceptance and deletion
+        run: |
+          set -euo pipefail
+          umask 077
+          modal workspace proxy-tokens create --json > "$RUNNER_TEMP/t.json"
+          python - <<'PY'
+          import json,os,pathlib
+          d=json.loads(pathlib.Path(os.environ['RUNNER_TEMP'],'t.json').read_text())
+          def shape(x):
+              if isinstance(x,dict): return {k:shape(v) for k,v in x.items()}
+              if isinstance(x,list): return [shape(v) for v in x]
+              if isinstance(x,str): return x[:3]+'...(len %d)'%len(x)
+              return type(x).__name__
+          print('create output shape:', json.dumps(shape(d)))
+          vals=[]
+          def walk(x):
+              if isinstance(x,dict): [walk(v) for v in x.values()]
+              elif isinstance(x,list): [walk(v) for v in x]
+              elif isinstance(x,str): vals.append(x)
+          walk(d)
+          k=[v for v in vals if v.startswith('wk-')]; s=[v for v in vals if v.startswith('ws-')]
+          print('::add-mask::'+k[0]); print('::add-mask::'+s[0])
+          pathlib.Path(os.environ['RUNNER_TEMP'],'k').write_text(k[0]); pathlib.Path(os.environ['RUNNER_TEMP'],'s').write_text(s[0])
+          print('wk count',len(k),'ws count',len(s))
+          PY
+          rm -f "$RUNNER_TEMP/t.json"
+          URL="$(python -c "import modal;print(modal.Function.from_name('musitu-forge-private-staging','forge_custody').get_web_url())")"
+          for i in 1 2 3 4 5 6; do
+            code="$(curl -sS -o /dev/null -w '%{http_code}' -H "Modal-Key: $(cat "$RUNNER_TEMP/k")" -H "Modal-Secret: $(cat "$RUNNER_TEMP/s")" "$URL/v1/health" || true)"
+            echo "attempt $i: pilot health with fresh token -> HTTP $code"
+            [ "$code" = 200 ] && break; sleep 10
+          done
+          anon="$(curl -sS -o /dev/null -w '%{http_code}' "$URL/v1/health" || true)"; echo "anonymous -> HTTP $anon"
+          modal workspace proxy-tokens list --json 2>/dev/null | python -c "import json,sys;d=json.load(sys.stdin);print('proxy tokens listed:',len(d) if isinstance(d,list) else type(d).__name__);print('fields:',sorted(d[0].keys()) if isinstance(d,list) and d else None)" || echo "list unsupported"
+          modal workspace proxy-tokens delete -y "$(cat "$RUNNER_TEMP/k")" >/dev/null && echo "fresh token deleted"
+          rm -f "$RUNNER_TEMP/k" "$RUNNER_TEMP/s"
