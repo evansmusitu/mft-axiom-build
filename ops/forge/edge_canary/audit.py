@@ -77,7 +77,10 @@ def safe_bindings(bindings) -> list[dict]:
 
 
 def worker_source() -> dict:
-    raw, ctype = cf(f"/accounts/{ACCOUNT_ID}/workers/scripts/{WORKER}", raw=True)
+    found = cf(f"/accounts/{ACCOUNT_ID}/workers/scripts/{WORKER}", raw=True)
+    if isinstance(found, dict):
+        return {"error": found}
+    raw, ctype = found
     message = BytesParser(policy=default).parsebytes(
         f"Content-Type: {ctype}\r\nMIME-Version: 1.0\r\n\r\n".encode() + raw
     )
@@ -182,10 +185,21 @@ def public_probe() -> dict:
             "access_control_allow_origin": headers.get("access-control-allow-origin")}
 
 
+def guarded(fn):
+    try:
+        return fn()
+    except Exception as exc:  # report the failure class; never a credential
+        return {"error": type(exc).__name__, "detail": str(exc)[:300]}
+
+
 def main() -> int:
     settings = cf(f"/accounts/{ACCOUNT_ID}/workers/scripts/{WORKER}/settings")
     bindings = safe_bindings((settings.get("result") or {}).get("bindings")) if settings.get("success") else []
+    user = cf("/user")
     report = {
+        "cloudflare_auth": {"user_api_success": bool(user.get("success")), "http_status": user.get("http_status"),
+                            "errors": [e.get("code") for e in user.get("errors") or []] if isinstance(user.get("errors"), list) else None},
+        "settings_error": None if settings.get("success") else {k: settings.get(k) for k in ("http_status", "error_excerpt", "errors")},
         "schema": "musitu.forge.evidence.live_edge_modal_audit.v1",
         "observed_at_utc": datetime.now(timezone.utc).isoformat(),
         "write_performed": False,
@@ -195,12 +209,12 @@ def main() -> int:
         "binding_names_expected": sorted(EXPECTED_BINDINGS),
         "binding_names_match": {b["name"] for b in bindings} == EXPECTED_BINDINGS,
         "compatibility_date": (settings.get("result") or {}).get("compatibility_date"),
-        "source": worker_source(),
-        "versions": versions_and_deployments(),
-        "custom_domains": custom_domains(),
-        "d1": d1_state(),
-        "modal": modal_state(),
-        "public_probe": public_probe(),
+        "source": guarded(worker_source),
+        "versions": guarded(versions_and_deployments),
+        "custom_domains": guarded(custom_domains),
+        "d1": guarded(d1_state),
+        "modal": guarded(modal_state),
+        "public_probe": guarded(public_probe),
         "production_authorized": False,
     }
     with open(os.environ.get("AUDIT_OUT", "forge-live-audit.json"), "w") as f:
