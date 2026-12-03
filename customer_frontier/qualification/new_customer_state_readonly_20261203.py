@@ -14,7 +14,7 @@ PUBLIC_VERSION='7be1fb26-cd60-4eac-abaa-033412bb970f'
 PRIVATE_VERSION='a8f3a5e6-4671-4e94-b222-a8a74e0f225d'
 NOW="(CAST(strftime('%s','now') AS INTEGER)*1000+CAST(substr(strftime('%f','now'),4,3) AS INTEGER))"
 QUERIES={
- 'clock':(STAGE,"SELECT sqlite_version() AS sqlite_version, CAST(unixepoch('subsec') IS NOT NULL AS INTEGER) AS subsec_available, coalesce(abs(CAST(unixepoch('subsec')*1000 AS INTEGER)-"+NOW+"),0) AS clock_difference_ms"),
+ 'clock':(STAGE,"SELECT CAST(unixepoch('subsec') IS NOT NULL AS INTEGER) AS subsec_available, coalesce(abs(CAST(unixepoch('subsec')*1000 AS INTEGER)-"+NOW+"),0) AS clock_difference_ms"),
  'staging':(STAGE,"""SELECT
  (SELECT count(*) FROM customer_signup_flows_v1) AS flows,
  (SELECT count(*) FROM customer_signup_flows_v1 WHERE status='complete') AS complete_flows,
@@ -77,7 +77,7 @@ def validate(kind,value):
   need(all(set(x)=={'type','name','tbl_name','sql'} and x['tbl_name'] in ['identities','tenants','memberships','canonical_customer_links','customer_signup_reservations_v1'] and x['type'] in ['table','index','trigger'] and all(v is None or isinstance(v,str) for v in x.values()) for x in r),'SCHEMA_METADATA_INVALID');return r
  need(len(r)==1,'COUNTERS_INVALID');r=r[0]
  if kind=='clock':
-  need(set(r)=={'sqlite_version','subsec_available','clock_difference_ms'} and isinstance(r['sqlite_version'],str) and re.fullmatch(r'\d+\.\d+\.\d+',r['sqlite_version']) and type(r['subsec_available']) is int and r['subsec_available'] in [0,1] and type(r['clock_difference_ms']) is int and r['clock_difference_ms']>=0,'CLOCK_METADATA_INVALID')
+  need(set(r)=={'subsec_available','clock_difference_ms'} and type(r['subsec_available']) is int and r['subsec_available'] in [0,1] and type(r['clock_difference_ms']) is int and r['clock_difference_ms']>=0,'CLOCK_METADATA_INVALID')
  else:need(kind in EXPECTED and set(r)==EXPECTED[kind] and all(type(v) is int and v>=0 for v in r.values()),'COUNTERS_INVALID')
  return r
 def inspect(api):

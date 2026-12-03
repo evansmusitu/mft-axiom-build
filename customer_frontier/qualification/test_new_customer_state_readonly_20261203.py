@@ -8,6 +8,9 @@ class Tests(unittest.TestCase):
  def test_fixed_queries_are_readonly_and_valid_against_actual_reviewed_schemas(self):
   root=Path(__file__).resolve().parents[1];stage=sqlite3.connect(':memory:');account=sqlite3.connect(':memory:')
   self.addCleanup(stage.close);self.addCleanup(account.close)
+  # D1's guarded SQL surface does not admit SQLite engine introspection.
+  # Keep this diagnostic usable when sqlite_version() is denied by the host.
+  stage.set_authorizer(lambda action,arg1,arg2,db,source: sqlite3.SQLITE_DENY if action==sqlite3.SQLITE_FUNCTION and arg2=='sqlite_version' else sqlite3.SQLITE_OK)
   stage.executescript((root/'customer_control_plane/schema.sql').read_text());stage.executescript((root/'customer_control_plane/new_customer_accounts_candidate.sql').read_text())
   account.executescript((root/'qualification/fixtures/new_customer_authority_observed_20261203.sql').read_text())
   for kind,(db,sql) in q.QUERIES.items():
