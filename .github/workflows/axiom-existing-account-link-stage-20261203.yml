@@ -1,0 +1,114 @@
+name: AXIOM existing-account secure link staging 20261203 (NOT RELEASE)
+on:
+  push:
+    branches: [ops/axiom-customer-login-readback-20261129]
+    paths: [.github/workflows/axiom-existing-account-link-stage-20261203.yml]
+permissions:
+  contents: read
+concurrency:
+  group: axiom-existing-account-link-stage-20261203
+  cancel-in-progress: false
+jobs:
+  qualify-and-connect-existing-account-link:
+    if: >-
+      github.repository == 'evansmusitu/mft-axiom-build' &&
+      github.actor == 'evansmusitu' &&
+      github.ref == 'refs/heads/ops/axiom-customer-login-readback-20261129' &&
+      github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Pin identity core and exact scoped source before existing credential
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -z "${CLOUDFLARE_API_TOKEN:-}"
+          test "$(git hash-object customer_frontier/customer_control_plane/zitadel_session_worker_candidate.mjs)" = '456e7d63dfa2470ff72b497e80610ee259a7e09a'
+          test "$(git hash-object customer_frontier/customer_control_plane/staging_identity_frontdoor.mjs)" = '319a1f63eb76c8f24d17213b46ca5b79376c6a2b'
+          test "$(git hash-object customer_frontier/customer_control_plane/zitadel_session_broker_candidate.mjs)" = '24d8cef5737beac2d88ec0f24868920da1206254'
+          test "$(git hash-object customer_frontier/customer_control_plane/oauth_handoff_frontdoor_candidate.mjs)" = 'bc0887caf6eb90a1d9e1a9249c71ddf17df1c1c1'
+          test "$(git hash-object customer_frontier/customer_control_plane/zitadel_provider_tokens_candidate.mjs)" = 'e6e4344b6b1a9416032fe78dc9602710d278bb23'
+          test "$(git hash-object customer_frontier/customer_control_plane/oauth_handoff_contract_candidate.mjs)" = '12bfaaed63eb28122c2dac17ede7473d780e3f7e'
+          test "$(git hash-object customer_frontier/customer_control_plane/identity_session.mjs)" = '727a4c24810e56b8a771e0aaeaa7c70673c2194e'
+          test "$(git hash-object customer_frontier/qualification/owner_login_stage_frontdoor_candidate.mjs)" = 'b4d5ffde8ad383ac792095e80941346f9f83c0d7'
+          test "$(git hash-object customer_frontier/qualification/deploy_owner_login_stage_20261129.py)" = '6f1ef0717a882c33119bbe147f184296b2de27c4'
+          test "$(git hash-object customer_frontier/qualification/existing_stage_idp_schema_parity_readonly.py)" = 'b2e16d95e099bad66574999be563caa38077164a'
+          test "$(git hash-object customer_frontier/qualification/stage_canonical_aggregate_readonly.py)" = '4a5d364699317c715139e85559df7d02c7e061c1'
+          test "$(git hash-object customer_frontier/customer_control_plane/zitadel_session_broker_candidate.sql)" = '8ee3d092d2634e7fc44fc65db4b44e9fce2058fc'
+          test "$(git hash-object customer_frontier/customer_control_plane/schema.sql)" = '274446b98fbea044aeb6ae835758777e76a10adc'
+          test "$(git hash-object customer_frontier/customer_control_plane/existing_customer_ownership_verifier_candidate.mjs)" = '1117126bc7c39728c0cd2574d871c374a69d866c'
+          test "$(git hash-object customer_frontier/customer_control_plane/existing_customer_link_browser_candidate.mjs)" = '133c5ff02c4adc5f0d39131b4bcd65a4dd57d8d0'
+          test "$(git hash-object customer_frontier/qualification/existing_customer_link_worker_candidate.mjs)" = '3f77b4ccd74ec9f7787283d90d44e93a41181214'
+          test "$(git hash-object customer_frontier/qualification/existing_customer_link_frontdoor_candidate.mjs)" = '751c698c8dfe05abd0b6cf3d875197e69c0a8216'
+          test "$(git hash-object customer_frontier/qualification/existing_customer_link_browser.test.mjs)" = '6778727ff14fb7b683cba33fd25f3afa348c06b4'
+          test "$(git hash-object customer_frontier/qualification/existing_customer_link_frontdoor.test.mjs)" = 'bbb0b80d8c4d7f95ebf0b7fe40593ec59d7958d3'
+          test "$(git hash-object customer_frontier/runtime_acceptance/existing_customer_link_runtime.test.mjs)" = 'de11cce7a7e6f05b75941f8e11d18c3419b64786'
+          test "$(git hash-object customer_frontier/qualification/deploy_existing_customer_link_stage_20261203.py)" = '13ffc44e0918c9d407f0c3518bb25553bbab4160'
+          test "$(git hash-object customer_frontier/qualification/test_deploy_existing_customer_link_stage_20261203.py)" = 'c6dcea9a7aa8325abb6af22bac2a64696f5f6c8d'
+      - name: Candidate regression, actual SQLite and bounded deployment checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --test customer_frontier/tests/*.test.mjs
+          node --test customer_frontier/qualification/owner_login_stage_frontdoor.test.mjs customer_frontier/qualification/existing_customer_ownership_verifier.test.mjs customer_frontier/qualification/existing_customer_link_browser.test.mjs customer_frontier/qualification/existing_customer_link_frontdoor.test.mjs
+          python3 -m unittest discover -s customer_frontier/tests -p 'test_*.py'
+          python3 -m unittest discover -s customer_frontier/qualification -p test_existing_customer_ownership_prerequisites_readonly_20261203.py -v
+          python3 -m unittest discover -s customer_frontier/qualification -p test_deploy_existing_customer_link_stage_20261203.py -v
+      - name: Install locked local Workers runtime without scripts
+        working-directory: customer_frontier/runtime_acceptance
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Actual workerd and D1 acceptance before hosted access
+        working-directory: customer_frontier/runtime_acceptance
+        run: |
+          set -e
+          npm test
+          node --test owner_login_stage_frontdoor_runtime.test.mjs existing_customer_ownership_runtime.test.mjs existing_customer_link_runtime.test.mjs
+      - name: Bundle exact private proof, private linking and public ingress without deployment credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --prefix /tmp/axiom-existing-link-builder --ignore-scripts --no-audit --no-fund esbuild@0.25.5
+          mkdir account-link-stage-build
+          node - <<'JS'
+          const esbuild=require('/tmp/axiom-existing-link-builder/node_modules/esbuild');
+          const entries={proof:'customer_frontier/qualification/existing_customer_ownership_worker_candidate.mjs',link:'customer_frontier/qualification/existing_customer_link_worker_candidate.mjs',frontdoor:'customer_frontier/qualification/existing_customer_link_frontdoor_candidate.mjs'};
+          for(const [name,entry] of Object.entries(entries))esbuild.buildSync({entryPoints:[entry],bundle:true,format:'esm',platform:'browser',target:'es2022',external:['cloudflare:workers'],outfile:'account-link-stage-build/'+name+'.mjs'});
+          JS
+          python3 - <<'PY'
+          import hashlib,json,os,subprocess
+          from pathlib import Path
+          root=Path('account-link-stage-build')
+          value={'source_commit':os.environ['GITHUB_SHA'],'source_tree':subprocess.check_output(['git','rev-parse','HEAD^{tree}'],text=True).strip(),'sha256':{n:hashlib.sha256((root/(n+'.mjs')).read_bytes()).hexdigest() for n in ['proof','link','frontdoor']}}
+          (root/'manifest.json').write_text(json.dumps(value,indent=2)+'\n')
+          print(json.dumps(value,sort_keys=True))
+          PY
+      - name: Fresh provider metadata, schema and scalar counts without SQL writes
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -e
+          python3 customer_frontier/qualification/existing_stage_idp_schema_parity_readonly.py
+          python3 customer_frontier/qualification/stage_canonical_aggregate_readonly.py
+          python3 customer_frontier/qualification/existing_customer_ownership_prerequisites_readonly_20261203.py
+      - name: Connect isolated staged account-key proof under owner existing-account request
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          AXIOM_EXISTING_ACCOUNT_LINK_ACTIVATION: owner_requested_existing_account_20261203
+        run: python3 customer_frontier/qualification/deploy_existing_customer_link_stage_20261203.py
+      - name: Preserve sanitized activation or rollback outcome
+        if: always()
+        run: |
+          if test -s axiom-existing-account-link-activation-20261203.json; then
+            cat axiom-existing-account-link-activation-20261203.json
+          else
+            echo AXIOM_EXISTING_ACCOUNT_LINK_NOT_ATTEMPTED
+          fi
