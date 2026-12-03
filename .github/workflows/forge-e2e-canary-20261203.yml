@@ -1,0 +1,271 @@
+name: MUSITU FORGE authenticated end-to-end qualification (isolated canary)
+
+# Owner-authorized FORGE-only operation (2026-11-30). Deploys an isolated Modal
+# backend (same verified pilot runtime, its own volume and keys), stages a
+# 0%-traffic canary edge Worker version that routes to it, and drives the full
+# authenticated protocol through https://forge.mftintelligence.com with a version
+# override. Identities are synthetic qualification identities, revoked at the end.
+# The pilot's state and stable traffic are never touched. Secrets are masked and
+# never written to artifacts.
+
+on:
+  push:
+    branches: [forge/edge-canary-20261203]
+    paths:
+      - 'ops/forge/e2e_canary/**'
+      - '.github/workflows/forge-e2e-canary-20261203.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: forge-edge-canary
+  cancel-in-progress: false
+
+jobs:
+  e2e:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CLOUDFLARE_ACCOUNT_ID: 93f395f5121954671f92fffa453d6b61
+      FORGE_WORKER_NAME: musitu-forge-edge
+      FORGE_EDGE_HOST: forge.mftintelligence.com
+      FORGE_STABLE_WORKER_VERSION: 0dec2b5e-c406-4ea5-b6e1-78e45efdd5f3
+      FORGE_E2E_APP: musitu-forge-e2e-canary
+      FORGE_SOURCE_COMMIT: ada9ba523e3d0ae2778ce7f6be70aa903bfca73c
+      FORGE_WORKER_SOURCE_SHA256: 94ec9a7980ffae28820c853f26fc38d21dd7910408291c5626a666d7d48e3f41
+      PAYLOAD_COMMIT: ea7070ad6fb3a7ea5e05e700016562d17cdc7581
+      PAYLOAD_DIR: deploy_payload/foundry_forge_v3
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12.13'
+      - name: Install pinned tools
+        run: |
+          python -m pip install --disable-pip-version-check --quiet 'modal==1.5.5' 'cryptography==50.0.1'
+          mkdir -p "$RUNNER_TEMP/e2e" && chmod 700 "$RUNNER_TEMP/e2e"
+          echo "E2E=$RUNNER_TEMP/e2e" >> "$GITHUB_ENV"
+      - name: Fetch the verified pilot runtime transport and the pinned Worker source
+        run: |
+          set -euo pipefail
+          git fetch -q --depth 1 origin foundry-forge-runtime-transport-bootstrap-20260913
+          test "$(git rev-parse FETCH_HEAD)" = "$PAYLOAD_COMMIT"
+          git checkout -q FETCH_HEAD -- "$PAYLOAD_DIR"
+          mkdir -p "$RUNNER_TEMP/forge-src" && cd "$RUNNER_TEMP/forge-src" && git init -q
+          git fetch -q --depth 1 https://github.com/evansmusitu/musitu_forge.git "$FORGE_SOURCE_COMMIT"
+          git checkout -q FETCH_HEAD -- deploy/axiom_parity/cloudflare/worker.mjs
+          test "$(sha256sum deploy/axiom_parity/cloudflare/worker.mjs | cut -d' ' -f1)" = "$FORGE_WORKER_SOURCE_SHA256"
+          echo "FORGE_WORKER_SOURCE=$RUNNER_TEMP/forge-src/deploy/axiom_parity/cloudflare/worker.mjs" >> "$GITHUB_ENV"
+      - name: Reconstruct and decrypt the verified runtime (same procedure as pilot V4)
+        env:
+          CLOUDFLARE_GLOBAL_API_KEY: ${{ secrets.CLOUDFLARE_GLOBAL_API_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          cat "$PAYLOAD_DIR/bundle.part.00.txt" "$PAYLOAD_DIR/bundle.part.01.txt" "$PAYLOAD_DIR/bundle.part.02.txt" \
+              "$PAYLOAD_DIR/bundle.part.03.00.txt" "$PAYLOAD_DIR/bundle.part.03.01.txt" "$PAYLOAD_DIR/bundle.part.03.02.txt" \
+              "$PAYLOAD_DIR/bundle.part.04.00a.txt" "$PAYLOAD_DIR/bundle.part.04.00b.txt" "$PAYLOAD_DIR/bundle.part.04.01.txt" \
+              "$PAYLOAD_DIR/bundle.part.04.02.correct.txt" > "$E2E/bundle.json"
+          test "$(stat -c %s "$E2E/bundle.json")" = '72860'
+          test "$(sha256sum "$E2E/bundle.json" | awk '{print $1}')" = '07aa7a330de816bb6a22e9954435fd4a26807eec6a124482c99ef35224253e86'
+          python - <<'PY'
+          import base64,hashlib,json,os,pathlib
+          e=pathlib.Path(os.environ['E2E']); b=json.loads((e/'bundle.json').read_text())
+          assert b['schema']=='musitu.foundry_forge.private_payload_transport_bundle.v3' and b['source_commit']=='f0e805ae298b4720f9263dc15d10f4864b385669'
+          c=dict(b); expected=c.pop('bundle_content_sha256')
+          assert hashlib.sha256(json.dumps(c,sort_keys=True,separators=(',',':')).encode()).hexdigest()==expected
+          m=b['envelope']; km=b['transport_key_manifest']
+          cipher=base64.b64decode(b['ciphertext_base64'],validate=True); wrapped=base64.b64decode(b['wrapped_master_secret_base64'],validate=True)
+          encpriv=base64.b64decode(b['transport_private_key_encrypted_base64'],validate=True)
+          assert hashlib.sha256(cipher).hexdigest()==m['ciphertext_sha256'] and hashlib.sha256(wrapped).hexdigest()==m['wrapped_master_secret_sha256']
+          assert hashlib.sha256(encpriv).hexdigest()==km['encrypted_private_key_sha256']
+          assert b['plaintext_source_committed'] is False and b['private_signing_material_included'] is False
+          (e/'payload.enc').write_bytes(cipher); (e/'master.wrapped').write_bytes(wrapped); (e/'private.pem.enc').write_bytes(encpriv)
+          PY
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 250000 -in "$E2E/private.pem.enc" -out "$E2E/private.pem" -pass env:CLOUDFLARE_GLOBAL_API_KEY
+          openssl pkeyutl -decrypt -inkey "$E2E/private.pem" -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256 -pkeyopt rsa_mgf1_md:sha256 -in "$E2E/master.wrapped" -out "$E2E/master.secret"
+          python - <<'PY'
+          import hashlib,hmac,json,os,pathlib
+          e=pathlib.Path(os.environ['E2E']); m=json.loads((e/'bundle.json').read_text())['envelope']
+          master=(e/'master.secret').read_bytes(); cipher=(e/'payload.enc').read_bytes(); assert len(master)==32
+          hkey=hashlib.sha256(b'musitu.foundry_forge.private_payload.hmac.v3\0'+master).digest()
+          assert hmac.compare_digest(hmac.new(hkey,cipher,hashlib.sha256).hexdigest(),m['ciphertext_hmac_sha256'])
+          (e/'master.hex').write_text(master.hex())
+          PY
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 250000 -in "$E2E/payload.enc" -out "$E2E/runtime.tar.gz" -pass file:"$E2E/master.hex"
+          python - <<'PY'
+          import hashlib,json,os,pathlib
+          e=pathlib.Path(os.environ['E2E']); m=json.loads((e/'bundle.json').read_text())['envelope']; raw=(e/'runtime.tar.gz').read_bytes()
+          assert len(raw)==m['plaintext_tar_gz_bytes'] and hashlib.sha256(raw).hexdigest()==m['plaintext_tar_gz_sha256']
+          PY
+          mkdir runtime && tar -xzf "$E2E/runtime.tar.gz" -C runtime
+          python - <<'PY'
+          import hashlib,json,pathlib
+          root=pathlib.Path('runtime'); m=json.loads((root/'FORGE_PRIVATE_RUNTIME_MANIFEST.json').read_text())
+          assert m['source_commit']=='f0e805ae298b4720f9263dc15d10f4864b385669' and m['staging_truth_boundary']['production_authorized'] is False
+          bad=[f['path'] for f in m['files'] if not (root/f['path']).is_file() or len((root/f['path']).read_bytes())!=f['size'] or hashlib.sha256((root/f['path']).read_bytes()).hexdigest()!=f['sha256']]
+          assert not bad, bad
+          print('runtime_transport=PASS files=%d' % len(m['files']))
+          PY
+          rm -f "$E2E/private.pem" "$E2E/private.pem.enc" "$E2E/master.secret" "$E2E/master.hex" "$E2E/master.wrapped" "$E2E/payload.enc" "$E2E/runtime.tar.gz" "$E2E/bundle.json"
+      - name: Deploy the isolated e2e backend
+        env:
+          MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+          MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+        run: |
+          set -euo pipefail
+          sed -e "s/__FORGE_E2E_APP_NAME__/$FORGE_E2E_APP/" -e "s/__FORGE_E2E_VOLUME_NAME__/$FORGE_E2E_APP-state-$GITHUB_RUN_ID/" \
+            ops/forge/e2e_canary/forge_e2e_canary_modal.py > forge_e2e_canary_modal.py
+          python -m py_compile forge_e2e_canary_modal.py
+          modal deploy forge_e2e_canary_modal.py --name "$FORGE_E2E_APP" --tag "e2e-$GITHUB_RUN_ID" > "$E2E/deploy.log"
+          python - <<'PY'
+          import json,modal,os,pathlib
+          e=pathlib.Path(os.environ['E2E']); app=os.environ['FORGE_E2E_APP']
+          url=modal.Function.from_name(app,'forge_custody').get_web_url(); assert url.startswith('https://') and url.endswith('.modal.run')
+          (e/'modal-url.txt').write_text(url)
+          probe=modal.Function.from_name(app,'runtime_probe').remote()
+          assert probe['source_manifest_ok'] and not probe['bad_files'] and probe['protocol_digest']=='c9fe2c0dcbc51ed7329aeea8b8d9985c0ccfc70123ac181c755285f1a0fbf3de'
+          (e/'probe.json').write_text(json.dumps(probe,indent=2,sort_keys=True))
+          print(json.dumps({k:probe[k] for k in ('python','libc','packages','persistent_state')},sort_keys=True))
+          PY
+          code="$(curl -sS -o /dev/null -w '%{http_code}' "$(cat "$E2E/modal-url.txt")/v1/health" || true)"
+          echo "anonymous direct Modal access: HTTP $code"
+          case "$code" in 401|403) ;; *) echo "proxy_auth_boundary_failed" >&2; exit 1;; esac
+          echo "ANON_MODAL_HTTP=$code" >> "$GITHUB_ENV"
+      - name: Enroll synthetic qualification identities (activation-code digests only)
+        env:
+          MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+          MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+        run: |
+          set -euo pipefail
+          umask 077
+          python - <<'PY'
+          import hashlib,json,modal,os,pathlib,secrets
+          e=pathlib.Path(os.environ['E2E']); codes={l:secrets.token_urlsafe(32) for l in ('a','b')}
+          for v in codes.values(): print('::add-mask::'+v)
+          (e/'codes.json').write_text(json.dumps(codes))
+          rows=[{'technician_id':f'qual-tech-{l}','assignment_id':f'qual-assign-{l}','activation_code_sha256':hashlib.sha256(codes[l].encode()).hexdigest()} for l in ('a','b')]
+          r=modal.Function.from_name(os.environ['FORGE_E2E_APP'],'qualification_enroll').remote(rows)
+          assert r['enrolled_technicians']==['qual-tech-a','qual-tech-b'] and not r['verify_problems']
+          (e/'enroll.json').write_text(json.dumps(r,indent=2,sort_keys=True)); print(json.dumps(r['snapshot'],sort_keys=True))
+          PY
+      - name: Stage the 0% canary edge version routed to the isolated backend
+        env:
+          MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+          MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          FORGE_E2E_WORKER_STATE: ${{ runner.temp }}/e2e/worker-stage.json
+          FORGE_E2E_MODAL_URL_FILE: ${{ runner.temp }}/e2e/modal-url.txt
+          FORGE_E2E_PROXY_KEY_FILE: ${{ runner.temp }}/e2e/proxy-key
+          FORGE_E2E_PROXY_SECRET_FILE: ${{ runner.temp }}/e2e/proxy-secret
+        run: |
+          set -euo pipefail
+          umask 077
+          modal workspace proxy-tokens create --json > "$E2E/proxy-token.json"
+          python - <<'PY'
+          import json,os,pathlib
+          e=pathlib.Path(os.environ['E2E']); vals=[]
+          def walk(x):
+              if isinstance(x,dict): [walk(v) for v in x.values()]
+              elif isinstance(x,list): [walk(v) for v in x]
+              elif isinstance(x,str): vals.append(x)
+          walk(json.loads((e/'proxy-token.json').read_text()))
+          keys=[x for x in vals if x.startswith('wk-')]; secs=[x for x in vals if x.startswith('ws-')]
+          assert len(keys)==1 and len(secs)==1, 'proxy_token_shape_invalid'
+          print('::add-mask::'+keys[0]); print('::add-mask::'+secs[0])
+          (e/'proxy-key').write_text(keys[0]); (e/'proxy-secret').write_text(secs[0])
+          PY
+          rm -f "$E2E/proxy-token.json"
+          python ops/forge/e2e_canary/worker_version.py stage | tee "$E2E/stage.out"
+          echo "FORGE_CANARY_WORKER_VERSION=$(sed -n 's/^CANARY_VERSION=//p' "$E2E/stage.out")" >> "$GITHUB_ENV"
+          sleep 25
+      - name: Phase 1 - authenticated protocol through the production domain
+        id: pre
+        continue-on-error: true
+        env:
+          FORGE_E2E_PROBE_JSON: ${{ runner.temp }}/e2e/probe.json
+        run: |
+          set -euo pipefail
+          export FORGE_E2E_CODE_A="$(python -c "import json,os;print(json.load(open(os.environ['E2E']+'/codes.json'))['a'])")"
+          export FORGE_E2E_CODE_B="$(python -c "import json,os;print(json.load(open(os.environ['E2E']+'/codes.json'))['b'])")"
+          python ops/forge/e2e_canary/e2e_client.py --phase pre --state "$E2E/ctx.json" --report "$E2E/report-pre.json"
+      - name: Restart the isolated backend (recreate deployment, same volume)
+        if: always() && env.FORGE_CANARY_WORKER_VERSION != ''
+        env:
+          MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+          MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+        run: |
+          set -euo pipefail
+          modal deploy forge_e2e_canary_modal.py --name "$FORGE_E2E_APP" --strategy recreate --tag "e2e-restart-$GITHUB_RUN_ID" > "$E2E/redeploy.log"
+          for i in $(seq 1 40); do
+            code="$(curl -sS -o /dev/null -w '%{http_code}' -H "Cloudflare-Workers-Version-Overrides: $FORGE_WORKER_NAME=\"$FORGE_CANARY_WORKER_VERSION\"" "https://$FORGE_EDGE_HOST/v1/health" || true)"
+            [ "$code" = 200 ] && break; sleep 3
+          done
+          echo "post-restart health via edge: HTTP $code"
+      - name: Phase 2 - persistence across restart and device revocation
+        id: post
+        if: always() && env.FORGE_CANARY_WORKER_VERSION != ''
+        continue-on-error: true
+        env:
+          FORGE_E2E_PROBE_JSON: ${{ runner.temp }}/e2e/probe.json
+        run: python ops/forge/e2e_canary/e2e_client.py --phase post --state "$E2E/ctx.json" --report "$E2E/report-post.json"
+      - name: Phase 3 - partner revocation propagates
+        id: revoked
+        if: always() && env.FORGE_CANARY_WORKER_VERSION != ''
+        continue-on-error: true
+        env:
+          MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+          MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+          FORGE_E2E_PROBE_JSON: ${{ runner.temp }}/e2e/probe.json
+        run: |
+          set -euo pipefail
+          python -c "import json,modal,os,pathlib;r=modal.Function.from_name(os.environ['FORGE_E2E_APP'],'qualification_revoke').remote();pathlib.Path(os.environ['E2E'],'revoke.json').write_text(json.dumps(r,sort_keys=True));print(json.dumps(r['snapshot'],sort_keys=True))"
+          python ops/forge/e2e_canary/e2e_client.py --phase revoked --state "$E2E/ctx.json" --report "$E2E/report-revoked.json"
+      - name: Cleanup - stable edge only, revoke proxy token, stop isolated backend
+        if: always()
+        env:
+          MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+          MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          FORGE_E2E_WORKER_STATE: ${{ runner.temp }}/e2e/worker-stage.json
+        run: |
+          set +e
+          python ops/forge/e2e_canary/worker_version.py restore; echo "RESTORE_RC=$?" >> "$GITHUB_ENV"
+          if [ -s "$E2E/proxy-key" ]; then modal workspace proxy-tokens delete -y "$(cat "$E2E/proxy-key")" >/dev/null 2>&1; echo "PROXY_DELETE_RC=$?" >> "$GITHUB_ENV"; fi
+          yes | modal app stop "$FORGE_E2E_APP" >/dev/null 2>&1; echo "APP_STOP_RC=$?" >> "$GITHUB_ENV"
+          rm -f "$E2E/proxy-key" "$E2E/proxy-secret" "$E2E/codes.json" "$E2E/ctx.json"
+          true
+      - name: Assemble receipt (no secrets)
+        if: always()
+        run: |
+          python - <<'PY'
+          import glob,hashlib,json,os,pathlib
+          e=pathlib.Path(os.environ['E2E']); out={'schema':'musitu.forge.evidence.authenticated_e2e_qualification.v1','run_id':os.environ.get('GITHUB_RUN_ID'),
+            'edge_host':os.environ['FORGE_EDGE_HOST'],'stable_worker_version':os.environ['FORGE_STABLE_WORKER_VERSION'],
+            'canary_worker_version':os.environ.get('FORGE_CANARY_WORKER_VERSION'),'anonymous_direct_modal_http':os.environ.get('ANON_MODAL_HTTP'),
+            'cleanup':{'restore_rc':os.environ.get('RESTORE_RC'),'proxy_token_delete_rc':os.environ.get('PROXY_DELETE_RC'),'app_stop_rc':os.environ.get('APP_STOP_RC')},
+            'synthetic_identities_only':True,'field_evidence':False,'production_authorized':False,'phases':{}}
+          for name in ('probe','enroll','worker-stage','revoke'):
+              p=e/f'{name}.json'
+              if p.exists(): out[name.replace('-','_')]=json.loads(p.read_text())
+          for p in sorted(e.glob('report-*.json')): out['phases'][p.stem.replace('report-','')]=json.loads(p.read_text())
+          out['passed']=sum(r['passed'] for r in out['phases'].values()); out['total']=sum(r['total'] for r in out['phases'].values())
+          out['failed_cases']=[c['case'] for r in out['phases'].values() for c in r['cases'] if c['verdict']!='PASS']
+          (e/'E2E_RECEIPT.json').write_text(json.dumps(out,indent=2,sort_keys=True))
+          print(json.dumps({'passed':out['passed'],'total':out['total'],'failed_cases':out['failed_cases'],'cleanup':out['cleanup']},indent=2))
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: forge-e2e-qualification
+          path: ${{ runner.temp }}/e2e/E2E_RECEIPT.json
+          retention-days: 90
+          if-no-files-found: warn
+      - name: Gate
+        if: always()
+        run: |
+          python -c "import json,os,sys;r=json.load(open(os.environ['E2E']+'/E2E_RECEIPT.json'));sys.exit(0 if r['total']>0 and r['passed']==r['total'] and r['cleanup']['restore_rc']=='0' else 1)"
