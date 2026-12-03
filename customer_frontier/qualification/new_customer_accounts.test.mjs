@@ -33,7 +33,7 @@ test('verified identity and explicit consent create one new UUID and workspace w
  assert.equal(f.prod._sqlite.prepare('SELECT plan FROM customers WHERE id=?').get(p.customer_id).plan,'developer');assert.equal(f.count('canonical_customer_links'),1);
 });
 test('new signup rejects cross-origin, missing consent, duplicate fields and browser-selected authority',async t=>{
- const f=fixture(t),form=await f.form();for(const [patch,headers] of [[{}, {origin:'https://evil.invalid'}],[{consent:'no'},{}],[{customer_id:'historical-customer'},{}],[{role:'admin'},{}],[{email:'older@example.test'},{}],[{csrf:'X'.repeat(43)},{}],[{}, {'sec-fetch-site':'cross-site'}]]){
+ const f=fixture(t),form=await f.form();for(const [patch,headers] of [[{}, {origin:'https://evil.invalid'}],[{}, {origin:'null'}],[{}, {origin:''}],[{consent:'no'},{}],[{customer_id:'historical-customer'},{}],[{role:'admin'},{}],[{email:'older@example.test'},{}],[{csrf:'X'.repeat(43)},{}],[{}, {'sec-fetch-site':'cross-site'}]]){
   assert.equal((await f.post(form,patch,headers)).status,403);
  }assert.equal(f.count('customers',f.prod),1);assert.equal(f.count('customer_signup_reservations_v1'),0);
 });

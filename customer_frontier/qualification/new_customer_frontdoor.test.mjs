@@ -26,3 +26,18 @@ test('missing admission, old linking routes, other business APIs and wrong origi
  for(const path of ['/account/link','/v1/customer/orders','/auth/oauth/authorize'])assert.equal((await publicWorker.fetch(new Request(origin+path),env(()=>{throw Error('must not call');}))).status,503);
  assert.equal((await publicWorker.fetch(new Request('https://evil.invalid/account'),{})).status,404);
 });
+// Fetch Standard: no-referrer makes native form navigation POSTs send Origin:
+// null. These two same-origin form pages must preserve Origin for their strict
+// setup/logout handlers, while withholding referrers from every other origin.
+test('native setup and logout form pages preserve same-origin POST verification',async()=>{
+ for(const path of ['/account/setup','/account']){
+  const r=await publicWorker.fetch(new Request(origin+path),env(()=>new Response('<form method="post"></form>',{headers:{'content-type':'text/html; charset=utf-8','referrer-policy':'no-referrer'}})));
+  assert.equal(r.status,200);assert.equal(r.headers.get('referrer-policy'),'same-origin');
+ }
+});
+test('callbacks, APIs, refusals and non-form responses retain no-referrer',async()=>{
+ for(const [path,status,type,method] of [['/account/setup',403,'text/html; charset=utf-8','GET'],['/account',409,'text/html; charset=utf-8','GET'],['/v1/customer/identity',200,'application/json','GET'],['/auth/callback',400,'text/html; charset=utf-8','GET'],['/account/setup',200,'text/html; charset=utf-8','POST']]){
+  const r=await publicWorker.fetch(new Request(origin+path,{method}),env(()=>new Response('synthetic',{status,headers:{'content-type':type,'referrer-policy':'unsafe-url'}})));
+  assert.equal(r.status,status);assert.equal(r.headers.get('referrer-policy'),'no-referrer');
+ }
+});

@@ -1,0 +1,82 @@
+name: AXIOM native signup form origin correction 20261203 (NOT RELEASE)
+on:
+  push:
+    branches: [ops/axiom-customer-login-readback-20261129]
+    paths: [.github/workflows/axiom-new-customer-form-origin-refresh-20261203.yml]
+permissions:
+  contents: read
+concurrency:
+  group: axiom-existing-account-link-public-resume-20261203
+  cancel-in-progress: false
+jobs:
+  qualify-and-refresh-public-form-policy:
+    if: github.repository == 'evansmusitu/mft-axiom-build' && github.actor == 'evansmusitu' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - name: Pin corrected public form policy and unchanged private services before credential access
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -z "${CLOUDFLARE_API_TOKEN:-}"
+          test "$(git hash-object customer_frontier/qualification/new_customer_frontdoor_candidate.mjs)" = '65f8ece223504c5d6bd2c85e37f4e62219ce103e'
+          test "$(git hash-object customer_frontier/qualification/new_customer_frontdoor.test.mjs)" = '291985a62f9211a84a13e8be1b8623c26f2c2064'
+          test "$(git hash-object customer_frontier/qualification/new_customer_accounts.test.mjs)" = 'b5a434dc2ec10ffb4966c1a188356b846e327086'
+          test "$(git hash-object customer_frontier/runtime_acceptance/new_customer_runtime.test.mjs)" = 'de908108ac216867ee942d03f75e4e20b2b3c398'
+          test "$(git hash-object customer_frontier/qualification/refresh_new_customer_form_origin_20261203.py)" = '6847f53ac5d6b1376d88635a9e773452b1d63521'
+          test "$(git hash-object customer_frontier/qualification/test_refresh_new_customer_form_origin_20261203.py)" = 'af18db12b63493731cbe7c6bca8c9c810be71894'
+          test "$(git hash-object customer_frontier/customer_control_plane/new_customer_accounts_candidate.mjs)" = '82d56189dd0f070238ca5371d6b19a5e54a32d44'
+          test "$(git hash-object customer_frontier/customer_control_plane/new_customer_identity_candidate.mjs)" = 'b27e0b683a55ba77fe1af25431e54b18fe0188ce'
+          test "$(git hash-object customer_frontier/customer_control_plane/new_customer_idp_tokens_candidate.mjs)" = '8e9b59aef580431f2654984da98af76acbc78559'
+          test "$(git hash-object customer_frontier/customer_control_plane/new_customer_accounts_candidate.sql)" = '7afb49d01f0986d016b8d815e8254624a45d54c3'
+          test "$(git hash-object customer_frontier/qualification/new_customer_worker_candidate.mjs)" = '476a4f496870fa43724272f658138f25327d9ecb'
+          test "$(git hash-object customer_frontier/qualification/deploy_new_customer_stage_20261203.py)" = '91cfcba583ab80b0791c07ebcd68578c36658760'
+          test "$(git hash-object customer_frontier/qualification/deploy_owner_login_stage_20261129.py)" = '6f1ef0717a882c33119bbe147f184296b2de27c4'
+          test "$(git hash-object customer_frontier/qualification/deploy_existing_customer_link_stage_20261203.py)" = 'b4a269739d64b2a73b2a266d988d9c4567da3115'
+          test "$(git hash-object customer_frontier/qualification/existing_customer_ownership_prerequisites_readonly_20261203.py)" = '887b320ddc16fe63753ad50f1523fb7cc6221ed0'
+          test "$(git hash-object customer_frontier/qualification/new_customer_state_readonly_20261203.py)" = 'b18dbef823d98817c4d814cc1930940523c5db28'
+      - name: Verify signup cryptography, account isolation, strict origin refusal and guarded refresh
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --test customer_frontier/qualification/new_customer_*.test.mjs
+          python3 -m unittest discover -s customer_frontier/qualification -p test_refresh_new_customer_form_origin_20261203.py -v
+          python3 -m unittest discover -s customer_frontier/qualification -p test_new_customer_state_readonly_20261203.py -v
+      - name: Verify actual Workers and both D1 stores with signed synthetic identities
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm ci --prefix customer_frontier/runtime_acceptance --ignore-scripts --no-audit --no-fund
+          cd customer_frontier/runtime_acceptance
+          node --test new_customer_runtime.test.mjs
+      - name: Build the tested public ingress without deployment credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --prefix /tmp/axiom-public-form-builder --ignore-scripts --no-audit --no-fund esbuild@0.25.5
+          mkdir new-customer-form-build
+          node - <<'JS'
+          const esbuild=require('/tmp/axiom-public-form-builder/node_modules/esbuild');
+          esbuild.buildSync({entryPoints:['customer_frontier/qualification/new_customer_frontdoor_candidate.mjs'],bundle:true,format:'esm',platform:'browser',target:'es2022',outfile:'new-customer-form-build/frontdoor.mjs'});
+          JS
+          python3 - <<'PY'
+          import hashlib,json,os
+          from pathlib import Path
+          root=Path('new-customer-form-build')
+          (root/'manifest.json').write_text(json.dumps({'source_commit':os.environ['GITHUB_SHA'],'sha256':hashlib.sha256((root/'frontdoor.mjs').read_bytes()).hexdigest()}))
+          PY
+      - name: Refresh only the existing public staging ingress with immutable version rollback
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          AXIOM_PUBLIC_FORM_REFRESH: owner_requested_release_blocker_20261203
+        run: python3 customer_frontier/qualification/refresh_new_customer_form_origin_20261203.py
+      - name: Preserve the bounded refresh result
+        if: always()
+        run: |
+          if test -s axiom-new-customer-form-origin-refresh-20261203.json; then cat axiom-new-customer-form-origin-refresh-20261203.json; fi

@@ -49,8 +49,8 @@ async function runtime(t){
  const login=async()=>{const start=await get('/auth/start?intent=register');assert.equal(start.status,303);authorization=new URL(start.headers.get('location'));assert.equal(authorization.searchParams.get('prompt'),'create');
   const r=await browser.fetch(origin+'/auth/callback?state='+authorization.searchParams.get('state')+'&code=synthetic-code',{headers:{cookie:start.headers.getSetCookie()[0].split(';')[0]},redirect:'manual'});
   assert.equal(r.status,303,await r.clone().text());session=r.headers.getSetCookie().find(c=>c.startsWith('__Host-axiom_signup=')).split(';')[0];return r;};
- const form=async()=>{const r=await get('/account/setup');assert.equal(r.status,200,await r.clone().text());const html=await r.text();return {csrf:html.match(/name="csrf" value="([A-Za-z0-9_-]{43})"/)[1],cookie:r.headers.get('set-cookie').split(';')[0]};};
- const post=f=>browser.fetch(origin+'/account/setup',{method:'POST',headers:{cookie:session+'; '+f.cookie,'x-local-origin':origin,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({csrf:f.csrf,consent:'create_new_account_20261203_v1'}).toString(),redirect:'manual'});
+ const form=async()=>{const r=await get('/account/setup');assert.equal(r.status,200,await r.clone().text());assert.equal(r.headers.get('referrer-policy'),'same-origin');const html=await r.text();return {csrf:html.match(/name="csrf" value="([A-Za-z0-9_-]{43})"/)[1],cookie:r.headers.get('set-cookie').split(';')[0]};};
+ const post=(f,requestOrigin=origin)=>browser.fetch(origin+'/account/setup',{method:'POST',headers:{cookie:session+'; '+f.cookie,'x-local-origin':requestOrigin,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({csrf:f.csrf,consent:'create_new_account_20261203_v1'}).toString(),redirect:'manual'});
  return {mf,db,prod,privateWorker,get,login,form,post,logout:()=>browser.fetch(origin+'/auth/logout',{method:'POST',headers:{cookie:session,'x-local-origin':origin},redirect:'manual'})};
 }
 test('workerd completes signed IdP callback, explicit signup, new UUID and durable logout without modifying the earlier customer',{timeout:60000},async t=>{
@@ -58,7 +58,14 @@ test('workerd completes signed IdP callback, explicit signup, new UUID and durab
  const identity=await f.get('/v1/customer/identity');assert.equal(identity.status,200);const p=await identity.json();assert.match(p.customer_id,/^[0-9a-f-]{36}$/);
  assert.equal((await f.prod.prepare('SELECT count(*) n FROM customers').first()).n,2);assert.equal((await f.prod.prepare('SELECT count(*) n FROM api_keys').first()).n,0);
  assert.deepEqual(await f.prod.prepare("SELECT * FROM customers WHERE id='historical'").first(),before);assert.equal((await f.post(form)).status,303);
- assert.equal((await f.get('/account')).status,200);assert.equal((await f.logout()).status,303);assert.equal((await f.get('/account')).status,303);
+ const account=await f.get('/account');assert.equal(account.status,200);assert.equal(account.headers.get('referrer-policy'),'same-origin');assert.equal((await f.logout()).status,303);assert.equal((await f.get('/account')).status,303);
+});
+test('opaque and foreign origins remain refused before reservation despite valid signed session and CSRF',{timeout:60000},async t=>{
+ const f=await runtime(t);await f.login();const form=await f.form();
+ for(const requestOrigin of ['null','https://evil.invalid'])assert.equal((await f.post(form,requestOrigin)).status,403);
+ assert.equal((await f.db.prepare('SELECT count(*) n FROM customer_signup_reservations_v1').first()).n,0);
+ assert.equal((await f.prod.prepare('SELECT count(*) n FROM customers').first()).n,1);
+ assert.equal((await f.post(form)).status,303);
 });
 test('actual D1 rollback denies account activation after session revocation inside the workspace transaction',{timeout:60000},async t=>{
  const f=await runtime(t);await f.login();const form=await f.form();await f.db.prepare("CREATE TRIGGER synthetic_revoke BEFORE INSERT ON tenants BEGIN UPDATE customer_signup_sessions_v1 SET status='revoked',session_version=session_version+1; END").run();

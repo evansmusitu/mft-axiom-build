@@ -36,6 +36,10 @@ export default {async fetch(request,env){
   if(r.status===303){headers.set('location',location);return new Response(null,{status:303,headers});}
   if(u.pathname==='/auth/callback'&&r.status===400){const result=newCustomerPage('Sign-in could not be completed','<p>The sign-in window may have expired. Start again when you are ready and complete verification in the same browser.</p><p><a href="/auth/start?intent=login">Start a new sign-in</a></p>',{status:400});for(const c of cookies)result.headers.append('set-cookie',c);return result;}
   const type=r.headers.get('content-type');if(!['text/html; charset=utf-8','application/json'].includes(type))return closed();
+  // Native form POSTs under no-referrer send Origin: null. Preserve the exact
+  // same-origin Origin required by setup/logout without disclosing a referrer
+  // to another origin. All other responses retain no-referrer.
+  if(request.method==='GET'&&r.status===200&&type==='text/html; charset=utf-8'&&['/account/setup','/account'].includes(u.pathname))headers.set('referrer-policy','same-origin');
   headers.set('content-type',type);headers.set('content-security-policy',"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
   return new Response(r.body,{status:r.status,headers});
  }catch{return closed();}
