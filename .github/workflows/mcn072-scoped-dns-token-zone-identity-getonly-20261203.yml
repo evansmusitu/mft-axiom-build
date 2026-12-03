@@ -1,0 +1,106 @@
+name: MCN072 scoped DNS token zone/account identity GET-only diagnostic
+on:
+  push:
+    branches:
+      - audit/mcn072-encrypted-consumer-identity-20261201
+    paths:
+      - .github/workflows/mcn072-scoped-dns-token-zone-identity-getonly-20261203.yml
+permissions:
+  contents: read
+jobs:
+  inspect:
+    if: github.repository == 'evansmusitu/mft-axiom-build' && github.ref == 'refs/heads/audit/mcn072-encrypted-consumer-identity-20261201'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Checkout pinned diagnostic helper
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify pinned original provider helper
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git hash-object qualification/mcn072_cloudflare_consumer_field_diag.py)" = "2e907fb3460d3cc19c6709775bff35fe043d16c8"
+      - name: Inspect scoped secret GET-only and emit safe response metadata
+        shell: bash
+        env:
+          MCN072_DNS_TOKEN: ${{ secrets.CLOUDFLARE_MCN072_DNS_EDIT_TOKEN }}
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 -B - <<'PY'
+          import os,json,hashlib,urllib.request,urllib.error
+          from datetime import datetime,timezone
+          from pathlib import Path
+          from qualification import mcn072_cloudflare_consumer_field_diag as base
+          zone='mftintelligence.com'
+          paths=[
+            '/client/v4/user/tokens/verify',
+            '/client/v4/zones?name=mftintelligence.com&status=active&per_page=100&page=1',
+            '/client/v4/zones?name=mftintelligence.com&per_page=100&page=1']
+          out={'schema':'musitu.mcn072.dns_token_zone_getonly.v1',
+            'at_utc':datetime.now(timezone.utc).isoformat(),
+            'secret_present':bool(os.environ.get('MCN072_DNS_TOKEN')),
+            'requests':[], 'mutations':0,'secret_exported':False,
+            'mcn072':'NO_GO','commercial_ga':'NO_GO'}
+          token=os.environ.get('MCN072_DNS_TOKEN','')
+          if 12<=len(token)<=4096 and not any(c.isspace() for c in token):
+            o=urllib.request.build_opener(base.NoRedirect())
+            for path in paths:
+              entry={'route':path.replace('mftintelligence.com','TARGET_ZONE'),'status':None}
+              try:
+                req=urllib.request.Request(base.BASE+path,headers={
+                  'Authorization':'Bearer '+token,'Accept':'application/json',
+                  'User-Agent':'MUSITU-MCN072-Scope-GETONLY/1.0'},method='GET')
+                try:
+                  with o.open(req,timeout=18) as h:
+                    entry['status']=h.status
+                    raw=h.read(131073)
+                    mime=h.headers.get('content-type','')
+                except urllib.error.HTTPError as e:
+                  entry['status']=e.code
+                  raw=e.read(131073)
+                  mime=e.headers.get('content-type','')
+                if len(raw)>131072 or 'json' not in mime.lower():
+                  entry['valid_reply']=False
+                else:
+                  v=json.loads(raw,object_pairs_hook=base.unique_object)
+                  if type(v)==dict:
+                    entry['success']=v.get('success') is True
+                    errors=v.get('errors')
+                    entry['error_codes']=[x.get('code') for x in (errors or [])[:5] if type(x)==dict and type(x.get('code'))==int] if type(errors)==list else []
+                    if '/zones?' in path:
+                      result=v.get('result')
+                      info=v.get('result_info')
+                      entry['result_list']=type(result)==list
+                      entry['result_count']=len(result) if type(result)==list else None
+                      entry['result_info']={k:info.get(k) for k in ('page','per_page','total_pages','count','total_count') if k in info} if type(info)==dict else None
+                      if type(result)==list:
+                        entry['target_zones']=[{
+                          'zone_matched':x.get('name')==zone,
+                          'active':x.get('status')=='active',
+                          'account_matched':type(x.get('account'))==dict and x['account'].get('id')==base.ACCOUNT,
+                          'id_format_valid':type(x.get('id'))==str and bool(base.ID_RE.fullmatch(x.get('id'))),
+                        } for x in result[:5] if type(x)==dict]
+                    if '/verify' in path:
+                      result=v.get('result')
+                      entry['token_status']=result.get('status') if type(result)==dict and result.get('status') in ('active','disabled','expired') else 'OTHER_OR_MISSING'
+              except Exception:
+                entry['transport_or_parse_error']='FAIL_CLOSED'
+              out['requests'].append(entry)
+          b=(json.dumps(out,indent=2,sort_keys=True)+'\n').encode()
+          Path('mcn072-scoped-dns-zone-identity.json').write_bytes(b)
+          Path('mcn072-scoped-dns-zone-identity.json.sha256').write_text(hashlib.sha256(b).hexdigest()+'  mcn072-scoped-dns-zone-identity.json\n')
+          print('MCN072_SCOPED_TOKEN_SAFE_RESULTS',json.dumps(out['requests'],sort_keys=True))
+          PY
+      - name: Upload sanitized evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: mcn072-scoped-dns-identity-getonly-20261203
+          path: |
+            mcn072-scoped-dns-zone-identity.json
+            mcn072-scoped-dns-zone-identity.json.sha256
+          retention-days: 7
+          if-no-files-found: warn
