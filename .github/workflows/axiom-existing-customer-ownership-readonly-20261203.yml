@@ -1,0 +1,46 @@
+name: AXIOM existing-customer ownership prerequisites 20261203 (READ ONLY)
+on:
+  push:
+    branches: [ops/axiom-customer-login-readback-20261129]
+    paths: [.github/workflows/axiom-existing-customer-ownership-readonly-20261203.yml]
+permissions:
+  contents: read
+concurrency:
+  group: axiom-existing-customer-ownership-readonly-20261203
+  cancel-in-progress: false
+jobs:
+  existing-account-prerequisites:
+    if: >-
+      github.repository == 'evansmusitu/mft-axiom-build' &&
+      github.actor == 'evansmusitu' &&
+      github.ref == 'refs/heads/ops/axiom-customer-login-readback-20261129' &&
+      github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify bounded read-only source before existing credential
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git hash-object customer_frontier/qualification/existing_customer_ownership_prerequisites_readonly_20261203.py)" = '9f711646c98121e6ee258938ea6dc288a4219ba5'
+          test "$(git hash-object customer_frontier/qualification/test_existing_customer_ownership_prerequisites_readonly_20261203.py)" = '9de1ab0abfe20740adbe620b1fcda2b6549984f9'
+          python3 -m unittest discover -s customer_frontier/qualification -p test_existing_customer_ownership_prerequisites_readonly_20261203.py -v
+      - name: Read current production account authority, schema and aggregates only
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 customer_frontier/qualification/existing_customer_ownership_prerequisites_readonly_20261203.py
+      - name: Retain sanitized observation even on hold
+        if: always()
+        run: |
+          if test -s axiom-existing-customer-ownership-prerequisites-20261203.json; then
+            cat axiom-existing-customer-ownership-prerequisites-20261203.json
+          fi
