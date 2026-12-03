@@ -49,7 +49,8 @@ test('admitted login redirects forward only validated location and host-only coo
  }});
  const result=await stagingIdentityRoute(browser(),admitted(upstream));
  assert.equal(result.status,303);
- assert.equal(result.headers.get('location'),authorize());
+ const expected=new URL(authorize());expected.searchParams.set('prompt','login');
+ assert.equal(result.headers.get('location'),expected.href);
  assert.equal(result.headers.get('set-cookie'),cookie);
  assert.equal(result.headers.get('access-control-allow-origin'),null);
  assert.equal(result.headers.get('x-provider-internal'),null);
