@@ -1,0 +1,102 @@
+name: MCN072 live origin TLS peer-denial and certificate public probe (NO QUEUE)
+on:
+  push:
+    branches:
+      - audit/mcn072-encrypted-consumer-identity-20261201
+    paths:
+      - .github/workflows/mcn072-origin-negative-tls-public-20261203.yml
+permissions:
+  contents: read
+jobs:
+  live-tls:
+    if: github.repository == 'evansmusitu/mft-axiom-build' && github.ref == 'refs/heads/audit/mcn072-encrypted-consumer-identity-20261201'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    steps:
+      - name: Checkout without token persistence
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Probe public TLS origin and fail-closed unauthenticated application boundary
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 -B - <<'PY'
+          import subprocess,json,hashlib,datetime,re,ssl,os,urllib.request
+          from pathlib import Path
+          host="mcn072-qualification-origin.mftintelligence.com"
+          proxy="reseau.proxy.rlwy.net"
+          port=51426
+          expected="d0ca99fd4da4ccf94a44abb35e6b3209190de8364877f4ea243e162b4f71b6c8"
+          r={"schema":"musitu.mcn072.origin_public_live_tls_negative.v1",
+             "at_utc":datetime.datetime.now(datetime.timezone.utc).isoformat(),
+             "hostname":host,"proxy_port":port,
+             "verified_server_leaf_sha256":False,
+             "trusted_public_chain":False,"server_tls_1_3":False,
+             "unauthenticated_admission_rejected":False,
+             "postgresql_commit_claimed":False,"mcn072":"NO_GO","commercial_ga":"NO_GO"}
+          try:
+            # Public DNS and hostname resolution, no secrets.
+            p=subprocess.run(["getent","ahosts",host],capture_output=True,text=True,timeout=12)
+            r["dns_hostname_resolves"]=p.returncode==0
+            # openssl can print the server certificate before a certificate-required alert.
+            cmd=["openssl","s_client","-connect",f"{host}:{port}","-servername",host,
+                "-tls1_3","-showcerts"]
+            hand=subprocess.run(cmd,input="",capture_output=True,text=True,timeout=20)
+            text=hand.stdout+"\n"+hand.stderr
+            certs=re.findall(r"-----BEGIN CERTIFICATE-----[\sA-Za-z0-9+/=]+-----END CERTIFICATE-----",text)
+            r["presented_server_certificates"]=len(certs)
+            if certs:
+              leaf=certs[0]+"\n"
+              der=ssl.PEM_cert_to_DER_cert(leaf)
+              got=hashlib.sha256(der).hexdigest()
+              r["public_leaf_sha256"]=got
+              r["verified_server_leaf_sha256"]=got==expected
+              Path("mcn072-public-server-leaf.pem").write_text(leaf)
+              p=subprocess.run(["openssl","x509","-in","mcn072-public-server-leaf.pem",
+                "-noout","-ext","subjectAltName","-checkend","604800"],capture_output=True,text=True,timeout=10)
+              r["hostname_san_valid"]=p.returncode==0 and f"DNS:{host}" in p.stdout
+              # Verify issuer/chain with the OS trust bundle (not self-signed).
+              with open("mcn072-public-server-chain.pem","w") as f:f.write("\n".join(certs[1:])+"\n")
+              p=subprocess.run(["openssl","verify","-purpose","sslserver",
+                "-CAfile","/etc/ssl/certs/ca-certificates.crt",
+                "-untrusted","mcn072-public-server-chain.pem",
+                "mcn072-public-server-leaf.pem"],capture_output=True,text=True,timeout=10)
+              r["trusted_public_chain"]=p.returncode==0
+              r["server_tls_1_3"]="TLSv1.3" in text or "TLS_AES_" in text
+            # This request MUST NOT be accepted without a client cert. No body, no delivery.
+            c=subprocess.run(["curl","--silent","--show-error","--max-time","15",
+              "--output","/dev/null","--write-out","%{http_code}",
+              "--request","POST",f"https://{host}:{port}/_private/mcn072/queue-intake"],
+              capture_output=True,text=True,timeout=20)
+            code=c.stdout.strip()
+            r["anonymous_curl_exit_code"]=c.returncode
+            r["anonymous_http_status"]=code if re.fullmatch(r"\d{3}",code) else "INVALID"
+            r["unauthenticated_admission_rejected"]=code not in ("201","200","202","204") and (
+              c.returncode!=0 or code in ("403","400","401","503","000","495","496"))
+            r["status"]="PUBLIC_TLS_READY_ANONYMOUS_REJECTED" if all((
+              r["dns_hostname_resolves"],r["verified_server_leaf_sha256"],
+              r.get("hostname_san_valid"),r["trusted_public_chain"],
+              r["unauthenticated_admission_rejected"])) else "BLOCKED"
+          except Exception:
+            r["status"]="BLOCKED"
+            r["error_code"]="NETWORK_OR_TLS_PROBE_FAILED"
+          b=(json.dumps(r,indent=2,sort_keys=True)+"\n").encode()
+          Path("mcn072-public-tls-negative.json").write_bytes(b)
+          Path("mcn072-public-tls-negative.json.sha256").write_text(
+            hashlib.sha256(b).hexdigest()+"  mcn072-public-tls-negative.json\n")
+          print("MCN072_PUBLIC_ORIGIN_LIVE_NEGATIVE",r.get("status"),"NO_QUEUE_TRAFFIC_NO_GA")
+          PY
+      - name: Store public evidence only
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: mcn072-public-tls-negative-live-20261203
+          path: |
+            mcn072-public-tls-negative.json
+            mcn072-public-tls-negative.json.sha256
+            mcn072-public-server-leaf.pem
+            mcn072-public-server-chain.pem
+          retention-days: 7
+          if-no-files-found: warn
