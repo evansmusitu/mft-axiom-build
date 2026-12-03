@@ -29,7 +29,7 @@ jobs:
       - name: Provision only isolated DNS-only CNAME when absent; provider readback
         shell: bash
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_MCN072_DNS_EDIT_TOKEN }}
         run: |
           set -euo pipefail
           umask 077
