@@ -1,0 +1,146 @@
+name: MUSITU MCN072 dedicated DNS-only Railway TCP CNAME provisioning
+on:
+  push:
+    branches:
+      - audit/mcn072-encrypted-consumer-identity-20261201
+    paths:
+      - .github/workflows/mcn072-dns-only-cname-20261203.yml
+permissions:
+  contents: read
+concurrency:
+  group: mcn072-dns-only-cname-20261203
+  cancel-in-progress: false
+jobs:
+  dns-only:
+    if: github.repository == 'evansmusitu/mft-axiom-build' && github.ref == 'refs/heads/audit/mcn072-encrypted-consumer-identity-20261201'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    steps:
+      - name: Checkout pinned provider verifier
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify source integrity before Cloudflare token injection
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git hash-object qualification/mcn072_cloudflare_consumer_field_diag.py)" = "2e907fb3460d3cc19c6709775bff35fe043d16c8"
+          PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest discover -s tests -p test_mcn072_cloudflare_consumer_field_diag.py -q
+      - name: Ensure one isolated DNS-only CNAME with exact noncollision guard
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 -B - <<'PY'
+          import hashlib,json,os,urllib.request,urllib.error,urllib.parse
+          from pathlib import Path
+          from datetime import datetime,timezone
+          from qualification import mcn072_cloudflare_consumer_field_diag as base
+          ZONE="mftintelligence.com"
+          HOST="mcn072-qualification-origin.mftintelligence.com"
+          RAILWAY="reseau.proxy.rlwy.net"
+          r={"schema":"musitu.mcn072.dns_only_origin_cname_v1",
+             "observed_at":datetime.now(timezone.utc).isoformat(),
+             "requested_hostname":HOST,"tcp_proxy_target":RAILWAY,
+             "cloudflare_mutations":0,"queue_operations":0,
+             "existing_mail_fabric_queue_unchanged":True,
+             "worker_consumer_attached":False,"mcn072":"NO_GO","commercial_ga":"NO_GO"}
+          def call(path,token,opener,method="GET",body=None):
+            prefix=f"/client/v4/zones/"
+            if method=="GET":
+              if path!="/client/v4/zones?per_page=100&page=1" and not (
+               path.startswith(prefix) and path.endswith(
+                 "/dns_records?name="+urllib.parse.quote(HOST,safe="")+"&per_page=100&page=1")):
+                raise base.ProbeFailure("UNAPPROVED_GET")
+            elif method=="POST":
+              if not (path.startswith(prefix) and path.endswith("/dns_records")
+                    and body=={"type":"CNAME","name":HOST,"content":RAILWAY,"ttl":300,"proxied":False}):
+                raise base.ProbeFailure("UNAPPROVED_POST")
+            else:raise base.ProbeFailure("UNAPPROVED_METHOD")
+            kwargs={"method":method,"headers":{"Authorization":"Bearer "+token,"Accept":"application/json",
+                "User-Agent":"MUSITU-MCN072-DNSOnly-20261203/1.0"}}
+            if body is not None:
+              kwargs["data"]=json.dumps(body,sort_keys=True,separators=(",",":")).encode()
+              kwargs["headers"]["Content-Type"]="application/json"
+            req=urllib.request.Request(base.BASE+path,**kwargs)
+            try:
+              with opener.open(req,timeout=22) as response:
+                code=response.status
+                ct=response.headers.get("Content-Type","").lower()
+                raw=response.read(1048577)
+            except urllib.error.HTTPError as e:
+              raise base.ProbeFailure("PROVIDER_HTTP_"+str(e.code)) from None
+            if code not in (200,201) or len(raw)>1048576 or "json" not in ct:
+              raise base.ProbeFailure("PROVIDER_RESPONSE_INVALID")
+            d=json.loads(raw,object_pairs_hook=base.unique_object)
+            if type(d)!=dict or d.get("success") is not True:
+              raise base.ProbeFailure("PROVIDER_ENVELOPE_UNSUCCESSFUL")
+            return d
+          def checked_dns_rows(page):
+            xs=page.get("result")
+            info=page.get("result_info")
+            if type(xs)!=list or type(info)!=dict or info.get("total_pages")!=1 or info.get("total_count")!=len(xs) or len(xs)>100:
+              raise base.ProbeFailure("DNS_INVENTORY_INCOMPLETE")
+            rows=[x for x in xs if type(x)==dict and x.get("name")==HOST]
+            if len(rows)!=len(xs):raise base.ProbeFailure("DNS_RESPONSE_NAME_MISMATCH")
+            return rows
+          try:
+            token=os.environ.get("CLOUDFLARE_API_TOKEN","")
+            if base.sha(base.ACCOUNT)!="68d517b5b40ac48a42707ecc6bdec18e28a12255efc450857f297b3c91e2b6f2":
+              raise base.ProbeFailure("ACCOUNT_PIN_MISMATCH")
+            if not 12<=len(token)<=4096 or any(c.isspace() for c in token):
+              raise base.ProbeFailure("TOKEN_UNAVAILABLE")
+            opener=urllib.request.build_opener(base.NoRedirect())
+            z=call("/client/v4/zones?per_page=100&page=1",token,opener)
+            zones=z.get("result")
+            info=z.get("result_info")
+            if (type(zones)!=list or len(zones)!=1 or type(info)!=dict or info.get("total_pages")!=1 or
+                zones[0].get("name")!=ZONE or zones[0].get("status")!="active"):
+              raise base.ProbeFailure("ZONE_IDENTITY_INVALID")
+            zid=zones[0].get("id")
+            if type(zid)!=str or not base.ID_RE.fullmatch(zid):
+              raise base.ProbeFailure("ZONE_ID_INVALID")
+            readpath=f"/client/v4/zones/{zid}/dns_records?name="+urllib.parse.quote(HOST,safe="")+"&per_page=100&page=1"
+            before=checked_dns_rows(call(readpath,token,opener))
+            if before:
+              if (len(before)!=1 or before[0].get("type")!="CNAME" or
+                  before[0].get("content")!=RAILWAY or before[0].get("proxied") is not False):
+                raise base.ProbeFailure("DNS_EXISTING_NAME_CONFLICT_DO_NOT_MODIFY")
+              r["operation"]="ALREADY_MATCHED_NO_WRITE"
+            else:
+              payload={"type":"CNAME","name":HOST,"content":RAILWAY,"ttl":300,"proxied":False}
+              created=call(f"/client/v4/zones/{zid}/dns_records",token,opener,method="POST",body=payload)
+              x=created.get("result")
+              if (type(x)!=dict or x.get("name")!=HOST or x.get("type")!="CNAME" or
+                  x.get("proxied") is not False or x.get("content")!=RAILWAY):
+                raise base.ProbeFailure("CREATION_RESPONSE_CONFLICT")
+              r.update(operation="NEW_ISOLATED_CNAME_CREATED",cloudflare_mutations=1)
+            after=checked_dns_rows(call(readpath,token,opener))
+            if len(after)!=1 or after[0].get("type")!="CNAME" or after[0].get("content")!=RAILWAY or after[0].get("proxied") is not False:
+              raise base.ProbeFailure("POST_READBACK_MISMATCH")
+            r.update(status="ISOLATED_DNS_ONLY_CNAME_CONFIRMED",dns_only=True,
+                     record_id_sha256=base.sha(str(after[0].get("id",""))),
+                     record_ttl=after[0].get("ttl"))
+          except base.ProbeFailure as e:
+            r.update(status="BLOCKED",reason_code=str(e))
+          except Exception:
+            r.update(status="BLOCKED",reason_code="UNEXPECTED_FAIL_CLOSED")
+          p=Path("mcn072-dns-only-origin.json")
+          b=(json.dumps(r,sort_keys=True,indent=2)+"\n").encode()
+          p.write_bytes(b)
+          Path(str(p)+".sha256").write_text(hashlib.sha256(b).hexdigest()+"  "+p.name+"\n")
+          print("MCN072_DNS_ONLY_ORIGIN",r["status"],r.get("reason_code","NO_ERROR"),
+                "NO_WORKER_CONSUMER_OR_QUEUE_MUTATION; NO_GO")
+          PY
+      - name: Publish no-secret DNS receipt
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: mcn072-dns-only-cname-20261203
+          path: |
+            mcn072-dns-only-origin.json
+            mcn072-dns-only-origin.json.sha256
+          retention-days: 7
+          if-no-files-found: warn
