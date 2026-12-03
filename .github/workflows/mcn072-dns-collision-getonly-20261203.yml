@@ -1,0 +1,116 @@
+name: MUSITU MCN072 isolated DNS-only ingress hostname noncollision GET
+on:
+  push:
+    branches:
+      - audit/mcn072-tls-zone-readonly-20261203
+    paths:
+      - .github/workflows/mcn072-dns-collision-getonly-20261203.yml
+permissions:
+  contents: read
+jobs:
+  dns-witness:
+    if: github.repository == 'evansmusitu/mft-axiom-build' && github.ref == 'refs/heads/audit/mcn072-tls-zone-readonly-20261203'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    steps:
+      - name: Checkout exact provider account validator
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify pinned provider account and negative tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git hash-object qualification/mcn072_cloudflare_consumer_field_diag.py)" = "2e907fb3460d3cc19c6709775bff35fe043d16c8"
+          PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest discover -s tests -p test_mcn072_cloudflare_consumer_field_diag.py -q
+      - name: Read one exact active account zone and candidate DNS record; no DNS writes
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          umask 077
+          PYTHONDONTWRITEBYTECODE=1 python3 -B - <<'PY'
+          import os,re,json,hashlib,urllib.request,urllib.error,urllib.parse
+          from pathlib import Path
+          from datetime import datetime,timezone
+          from qualification import mcn072_cloudflare_consumer_field_diag as base
+          result=dict(schema="musitu.mcn072.noncolliding_ingress_dns_getonly.v1",
+            utc=datetime.now(timezone.utc).isoformat(),method="GET_ONLY",
+            dns_writes=0,production_mutations=0,
+            mcn072="NO_GO",commercial_ga="NO_GO")
+          def sha(s):return hashlib.sha256(s.encode()).hexdigest()
+          def get(path,token,opener):
+            req=urllib.request.Request(base.BASE+path,method="GET",headers={
+              "Authorization":"Bearer "+token,"Accept":"application/json",
+              "User-Agent":"MUSITU-MCN072-OriginDNSNoncollision/1.0"})
+            try:
+              with opener.open(req,timeout=20) as r:
+                code=r.status;kind=r.headers.get("Content-Type","").lower()
+                raw=r.read(1048577)
+            except urllib.error.HTTPError as e:
+              return {"status":"HTTP_DENIED","http_status":e.code}
+            except Exception:
+              return {"status":"NETWORK_ERROR"}
+            if code!=200 or len(raw)>1048576 or "json" not in kind:
+              return {"status":"BAD_RESPONSE"}
+            doc=json.loads(raw,object_pairs_hook=base.unique_object)
+            if type(doc)!=dict or doc.get("success") is not True or type(doc.get("result"))!=list:
+              return {"status":"BAD_SCHEMA"}
+            return {"status":"OK","rows":doc["result"],"info":doc.get("result_info")}
+          try:
+            if sha(base.ACCOUNT)!="68d517b5b40ac48a42707ecc6bdec18e28a12255efc450857f297b3c91e2b6f2":
+              raise base.ProbeFailure("ACCOUNT_PIN_MISMATCH")
+            token=os.environ.get("CLOUDFLARE_API_TOKEN","")
+            if not 12<=len(token)<=4096 or any(c.isspace() for c in token):
+              raise base.ProbeFailure("TOKEN_UNAVAILABLE")
+            opener=urllib.request.build_opener(base.NoRedirect())
+            z=get("/client/v4/zones?per_page=50&page=1",token,opener)
+            if z["status"]!="OK":raise base.ProbeFailure("ZONE_GET_"+z["status"])
+            info=z.get("info")
+            if type(info)!=dict or info.get("total_pages")!=1:
+              raise base.ProbeFailure("ZONE_INVENTORY_NOT_COMPLETE")
+            account=[x for x in z["rows"] if type(x)==dict and type(x.get("account"))==dict
+              and x["account"].get("id")==base.ACCOUNT and x.get("status")=="active"]
+            if len(account)!=1:raise base.ProbeFailure("ACTIVE_ZONE_AMBIGUOUS_OR_ABSENT")
+            zone=account[0]
+            zone_name=zone.get("name");zid=zone.get("id")
+            if (type(zone_name)!=str or not re.fullmatch(r"[a-z0-9-]+(?:\.[a-z0-9-]+)+",zone_name) or
+                type(zid)!=str or not re.fullmatch(r"[a-f0-9]{32}",zid)):
+              raise base.ProbeFailure("INVALID_ZONE_SHAPE")
+            fqdn="mcn072-qual-ingress-20261203."+zone_name
+            path="/client/v4/zones/"+zid+"/dns_records?type=CNAME&name="+urllib.parse.quote(fqdn,safe="")+"&per_page=50&page=1"
+            dns=get(path,token,opener)
+            result.update(candidate_ingress_hostname=fqdn,zone_name_sha256=sha(zone_name),
+              zone_id_sha256=sha(zid),dns_get_status=dns["status"])
+            if dns.get("http_status"):result["dns_http_status"]=dns["http_status"]
+            if dns["status"]=="OK":
+              di=dns.get("info")
+              if type(di)!=dict or di.get("total_count")!=len(dns["rows"]):
+                raise base.ProbeFailure("DNS_INVENTORY_INCOMPLETE")
+              result.update(status="DNS_CNAME_READ_OK",
+                existing_candidate_cname_count=len(dns["rows"]),
+                candidate_name_available_for_new_cname=len(dns["rows"])==0)
+            else:
+              result["status"]="DNS_ACCESS_OR_RESPONSE_BLOCKED"
+          except base.ProbeFailure as e:
+            result.update(status="BLOCKED",reason_code=str(e))
+          except Exception:
+            result.update(status="BLOCKED",reason_code="UNEXPECTED_FAIL_CLOSED")
+          p=Path("mcn072-dns-noncollision-receipt.json")
+          raw=(json.dumps(result,indent=2,sort_keys=True)+"\n").encode()
+          p.write_bytes(raw)
+          Path(str(p)+".sha256").write_text(hashlib.sha256(raw).hexdigest()+"  "+p.name+"\n")
+          print("MCN072_DNS_NONCOLLISION_READ",result["status"],
+            "NO_DNS_MUTATIONS","NO_GO")
+          PY
+      - name: Upload nonsecret DNS capability receipt
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: mcn072-dns-noncollision-20261203
+          path: |
+            mcn072-dns-noncollision-receipt.json
+            mcn072-dns-noncollision-receipt.json.sha256
+          retention-days: 7
+          if-no-files-found: warn
