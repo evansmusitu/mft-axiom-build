@@ -30,6 +30,11 @@ PROTOCOL_DIGEST = "c9fe2c0dcbc51ed7329aeea8b8d9985c0ccfc70123ac181c755285f1a0fbf
 
 
 def auth_headers() -> dict[str, str]:
+    # The scoped API token is the current Cloudflare credential; the legacy global
+    # key returned authentication error 10000 on 2026-12-03 (run 47045655688).
+    token = os.environ.get("CLOUDFLARE_API_TOKEN", "")
+    if token:
+        return {"Authorization": "Bearer " + token}
     email = os.environ.get("CLOUDFLARE_EMAIL", "")
     key = os.environ.get("CLOUDFLARE_GLOBAL_API_KEY", "")
     if not email or not key:
@@ -195,10 +200,12 @@ def guarded(fn):
 def main() -> int:
     settings = cf(f"/accounts/{ACCOUNT_ID}/workers/scripts/{WORKER}/settings")
     bindings = safe_bindings((settings.get("result") or {}).get("bindings")) if settings.get("success") else []
-    user = cf("/user")
+    scheme = "api_token" if os.environ.get("CLOUDFLARE_API_TOKEN") else "global_key"
+    verify = cf("/user/tokens/verify") if scheme == "api_token" else cf("/user")
     report = {
-        "cloudflare_auth": {"user_api_success": bool(user.get("success")), "http_status": user.get("http_status"),
-                            "errors": [e.get("code") for e in user.get("errors") or []] if isinstance(user.get("errors"), list) else None},
+        "cloudflare_auth": {"scheme": scheme, "verify_success": bool(verify.get("success")),
+                            "http_status": verify.get("http_status"),
+                            "token_status": (verify.get("result") or {}).get("status") if scheme == "api_token" else None},
         "settings_error": None if settings.get("success") else {k: settings.get(k) for k in ("http_status", "error_excerpt", "errors")},
         "schema": "musitu.forge.evidence.live_edge_modal_audit.v1",
         "observed_at_utc": datetime.now(timezone.utc).isoformat(),
