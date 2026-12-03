@@ -1,0 +1,124 @@
+name: MCN072 dedicated Worker and isolated Queue GET-only deployment identity check
+on:
+  push:
+    branches:
+      - audit/mcn072-encrypted-consumer-identity-20261201
+    paths:
+      - .github/workflows/mcn072-dedicated-worker-inventory-getonly-20261203.yml
+permissions:
+  contents: read
+jobs:
+  inspect:
+    if: github.repository == 'evansmusitu/mft-axiom-build' && github.ref == 'refs/heads/audit/mcn072-encrypted-consumer-identity-20261201'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - name: Checkout pinned helper
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify Cloudflare helper source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git hash-object qualification/mcn072_cloudflare_consumer_field_diag.py)" = "2e907fb3460d3cc19c6709775bff35fe043d16c8"
+      - name: Read-only worker inventory and isolated MCN072 Queue consumer count
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 -B - <<'PY'
+          import urllib.request,urllib.error,hashlib,json,os,datetime
+          from pathlib import Path
+          from qualification import mcn072_cloudflare_consumer_field_diag as base
+          EXPECT_QUEUE="musitu-mcn072-qualification-20261201"
+          result={"schema":"musitu.mcn072.dedicated_worker_readonly_check.v1",
+            "observed_utc":datetime.datetime.now(datetime.timezone.utc).isoformat(),
+            "queue":EXPECT_QUEUE,"qualified_worker_scripts":[],
+            "queue_consumer_count":None,"mutations":0,
+            "source_deployment_evidence":False,"mcn072":"NO_GO","commercial_ga":"NO_GO"}
+          def get(path,token):
+            root="/client/v4/accounts/"+base.ACCOUNT
+            if path not in (root+"/workers/scripts",root+"/queues?per_page=100&page=1") and not (
+              path.startswith(root+"/queues/") and path.endswith("/consumers")):
+              raise base.ProbeFailure("NOT_GET_ALLOWLISTED")
+            opener=urllib.request.build_opener(base.NoRedirect())
+            req=urllib.request.Request(base.BASE+path,headers={
+               "Authorization":"Bearer "+token,"Accept":"application/json",
+               "User-Agent":"MUSITU-MCN072-WorkerInventory-GETONLY/1.0"},method="GET")
+            try:
+              with opener.open(req,timeout=18) as res:
+                status=res.status;content_type=res.headers.get("Content-Type","").lower()
+                body=res.read(262145)
+            except urllib.error.HTTPError as e:
+              return {"http_status":e.code}
+            if status!=200 or len(body)>262144 or "json" not in content_type:
+              raise base.ProbeFailure("PROVIDER_RESPONSE_NOT_VALID")
+            v=json.loads(body,object_pairs_hook=base.unique_object)
+            if type(v)!=dict or v.get("success") is not True:
+              raise base.ProbeFailure("PROVIDER_RESULT_UNSUCCESSFUL")
+            return v
+          try:
+            token=os.environ.get("CLOUDFLARE_API_TOKEN","")
+            if not 12<=len(token)<=4096 or any(c.isspace() for c in token):
+              raise base.ProbeFailure("TOKEN_UNAVAILABLE")
+            if base.sha(base.ACCOUNT)!="68d517b5b40ac48a42707ecc6bdec18e28a12255efc450857f297b3c91e2b6f2":
+              raise base.ProbeFailure("ACCOUNT_PIN_MISMATCH")
+            root="/client/v4/accounts/"+base.ACCOUNT
+            inv=get(root+"/workers/scripts",token)
+            if inv.get("http_status"):
+              result.update(worker_inventory_status="HTTP_DENIED",workers_http_status=inv["http_status"])
+            else:
+              xs=inv.get("result")
+              if type(xs)!=list or len(xs)>300:
+                raise base.ProbeFailure("WORKER_INVENTORY_UNBOUNDED")
+              found=[]
+              for x in xs:
+                if type(x)!=dict:raise base.ProbeFailure("WORKER_ROW_INVALID")
+                name=x.get("id")
+                if type(name)==str and "mcn072" in name.lower():
+                  found.append({"script_name":name,"modified_on":x.get("modified_on"),"created_on":x.get("created_on")})
+              result.update(worker_inventory_status="OK",qualified_worker_scripts=found,
+                deployed_mcn072_worker_count=len(found))
+            q=get(root+"/queues?per_page=100&page=1",token)
+            if q.get("http_status"):result.update(queue_inventory_status="HTTP_DENIED",queues_http_status=q["http_status"])
+            else:
+              qs=q.get("result")
+              info=q.get("result_info")
+              if type(qs)!=list or type(info)!=dict or info.get("total_pages")!=1 or info.get("total_count")!=len(qs):
+                raise base.ProbeFailure("QUEUE_INVENTORY_INCOMPLETE")
+              match=[x for x in qs if type(x)==dict and x.get("queue_name")==EXPECT_QUEUE]
+              if len(match)!=1:raise base.ProbeFailure("DEDICATED_QUEUE_NOT_UNIQUE")
+              queue_id=match[0].get("queue_id")
+              if type(queue_id)!=str or not base.ID_RE.fullmatch(queue_id):
+                raise base.ProbeFailure("DEDICATED_QUEUE_ID_INVALID")
+              detail=get(root+"/queues/"+queue_id+"/consumers",token)
+              if detail.get("http_status"):
+                result.update(queue_consumers_status="HTTP_DENIED",consumers_http_status=detail["http_status"])
+              else:
+                arr=detail.get("result")
+                if type(arr)!=list:raise base.ProbeFailure("CONSUMERS_NOT_LIST")
+                result.update(queue_consumers_status="OK",queue_consumer_count=len(arr),
+                  provider_message_acks_observed=False)
+          except base.ProbeFailure as e:result["blocked_reason"]=str(e)
+          except Exception:result["blocked_reason"]="FAIL_CLOSED_UNEXPECTED"
+          p=Path("mcn072-worker-readonly-check.json")
+          b=(json.dumps(result,indent=2,sort_keys=True)+"\n").encode()
+          p.write_bytes(b)
+          Path(str(p)+".sha256").write_text(hashlib.sha256(b).hexdigest()+"  "+p.name+"\n")
+          print("MCN072_DEDICATED_WORKER_READONLY",result.get("worker_inventory_status","NOT_READ"),
+             "WORKERS",len(result["qualified_worker_scripts"]),
+             "QUEUE_CONSUMERS",result["queue_consumer_count"],"NO_GO_NO_MUTATIONS")
+          PY
+      - name: Upload sanitized provider-check receipt
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: mcn072-dedicated-worker-inventory-getonly-20261203
+          path: |
+            mcn072-worker-readonly-check.json
+            mcn072-worker-readonly-check.json.sha256
+          retention-days: 7
+          if-no-files-found: warn
