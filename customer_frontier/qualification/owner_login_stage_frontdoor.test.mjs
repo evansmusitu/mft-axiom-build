@@ -37,7 +37,8 @@ test('private sign-in errors remain errors and cannot reflect provider values',a
 test('the exact registered IdP authorization flow remains a validated redirect',async()=>{
  const dest=new URL(idp.issuer+'/oauth/v2/authorize');dest.search=new URLSearchParams({client_id:idp.client_id,redirect_uri:idp.redirect_uri,response_type:'code',scope:'openid email',state:'S'.repeat(43),nonce:'N'.repeat(43),code_challenge:'C'.repeat(43),code_challenge_method:'S256',max_age:'300'});
  const env=active(async()=>new Response(null,{status:303,headers:{location:dest.href,'set-cookie':'__Host-axiom_login='+'B'.repeat(43)+'; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=300'}}));
- const r=await worker.fetch(new Request(origin+'/auth/start'),env);assert.equal(r.status,303);assert.equal(r.headers.get('location'),dest.href);
+ const r=await worker.fetch(new Request(origin+'/auth/start'),env);assert.equal(r.status,303);
+ dest.searchParams.set('prompt','login');assert.equal(r.headers.get('location'),dest.href);
 });
 test('another origin cannot reach sign-in, callbacks or customer APIs',async()=>{
  for(const path of ['/','/auth/start','/auth/callback','/v1/customer/me']){

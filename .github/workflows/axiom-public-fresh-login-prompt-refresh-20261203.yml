@@ -1,5 +1,5 @@
 name: AXIOM explicit fresh login public staging fix 20261203 (NOT RELEASE)
-# Preserve upstream response isolation while requiring the fixed fresh-login prompt.
+# Preserve all ingress response-isolation assertions with the fixed fresh-login prompt.
 on:
   push:
     branches: [ops/axiom-customer-login-readback-20261129]
