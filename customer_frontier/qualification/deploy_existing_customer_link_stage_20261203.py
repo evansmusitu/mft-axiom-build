@@ -7,6 +7,7 @@ issues SELECT statements only. No production Worker, shared token or key edit.
 import hashlib
 import json
 import os
+import re
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -26,8 +27,9 @@ BASE='https://api.cloudflare.com/client/v4/accounts/'+ACCOUNT
 def allowed(method,path):
  get={'/workers/domains','/workers/scripts/'+AUTH+'/settings','/workers/scripts/'+IDP+'/settings'}
  for name in [PUBLIC,PROOF,LINK]:get.update('/workers/scripts/'+name+suffix for suffix in ['/settings','/deployments','/subdomain'])
+ if method=='GET' and any(re.fullmatch(r'/workers/scripts/'+re.escape(name)+r'/versions/[0-9a-f-]{36}',path) for name in [PUBLIC,PROOF,LINK]):return True
  return ((method=='GET' and path in get) or (method=='PUT' and path in ['/workers/scripts/'+name for name in [PUBLIC,PROOF,LINK]]) or
-  (method=='POST' and path in ['/workers/scripts/'+PROOF+'/subdomain','/workers/scripts/'+LINK+'/subdomain','/workers/scripts/'+PUBLIC+'/deployments']))
+  (method=='POST' and path in ['/workers/scripts/'+PROOF+'/subdomain','/workers/scripts/'+LINK+'/subdomain','/workers/scripts/'+PUBLIC+'/deployments','/workers/scripts/'+PUBLIC+'/versions']))
 
 class API:
  def __init__(self,token):

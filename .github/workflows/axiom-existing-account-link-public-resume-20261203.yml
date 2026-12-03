@@ -1,0 +1,58 @@
+name: AXIOM existing-account public version resume 20261203 (NOT RELEASE)
+on:
+  push:
+    branches: [ops/axiom-customer-login-readback-20261129]
+    paths: [.github/workflows/axiom-existing-account-link-public-resume-20261203.yml]
+permissions:
+  contents: read
+concurrency:
+  group: axiom-existing-account-link-public-resume-20261203
+  cancel-in-progress: false
+jobs:
+  resume-exact-public-version:
+    if: github.repository == 'evansmusitu/mft-axiom-build' && github.actor == 'evansmusitu' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - name: Verify public-only recovery code before existing credential
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git hash-object customer_frontier/qualification/deploy_existing_customer_link_stage_20261203.py)" = 'b4a269739d64b2a73b2a266d988d9c4567da3115'
+          test "$(git hash-object customer_frontier/qualification/resume_existing_customer_link_stage_20261203.py)" = 'd30e97da36e4a5fa3360d6c5d61027b376e09c9d'
+          test "$(git hash-object customer_frontier/qualification/test_resume_existing_customer_link_stage_20261203.py)" = 'df0fc4ca64ecbe9b4345935e73e412bf9db75b45'
+          test "$(git hash-object customer_frontier/qualification/deploy_owner_login_stage_20261129.py)" = '6f1ef0717a882c33119bbe147f184296b2de27c4'
+          python3 -m unittest discover -s customer_frontier/qualification -p 'test_*existing_customer_link_stage_20261203.py' -v
+      - name: Rebuild previously qualified public bundle and require exact original digest
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --prefix /tmp/axiom-existing-link-builder --ignore-scripts --no-audit --no-fund esbuild@0.25.5
+          mkdir account-link-stage-build
+          node - <<'JS'
+          require('/tmp/axiom-existing-link-builder/node_modules/esbuild').buildSync({entryPoints:['customer_frontier/qualification/existing_customer_link_frontdoor_candidate.mjs'],bundle:true,format:'esm',platform:'browser',target:'es2022',external:['cloudflare:workers'],outfile:'account-link-stage-build/frontdoor.mjs'});
+          JS
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib
+          value=hashlib.sha256(Path('account-link-stage-build/frontdoor.mjs').read_bytes()).hexdigest()
+          assert value=='453d28452da0d58b326d4560b18e24e5c7b46f9d0270397701f6e1e1cf16fd75','qualified bundle changed'
+          print('Exact previously qualified public bundle digest matched')
+          PY
+      - name: Verify private active versions and promote only the public staging version
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          AXIOM_EXISTING_ACCOUNT_LINK_RESUME: owner_requested_existing_account_20261203
+        run: python3 customer_frontier/qualification/resume_existing_customer_link_stage_20261203.py
+      - name: Preserve explicit promotion and canary outcome
+        if: always()
+        run: |
+          if test -s axiom-existing-account-link-public-resume-20261203.json; then
+            cat axiom-existing-account-link-public-resume-20261203.json
+          fi
