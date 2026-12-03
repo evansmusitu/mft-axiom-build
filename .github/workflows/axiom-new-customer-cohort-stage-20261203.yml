@@ -1,0 +1,86 @@
+name: AXIOM new account cohort staging 20261203 (NOT RELEASE)
+on:
+  push:
+    branches: [ops/axiom-customer-login-readback-20261129]
+    paths: [.github/workflows/axiom-new-customer-cohort-stage-20261203.yml]
+permissions:
+  contents: read
+concurrency:
+  group: axiom-existing-account-link-public-resume-20261203
+  cancel-in-progress: false
+jobs:
+  qualify-and-activate-new-account-signup:
+    if: github.repository == 'evansmusitu/mft-axiom-build' && github.actor == 'evansmusitu' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - name: Pin new sources and preserved private identity core before credential access
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -z "${CLOUDFLARE_API_TOKEN:-}"
+          test "$(git hash-object customer_frontier/customer_control_plane/new_customer_idp_tokens_candidate.mjs)" = '8e9b59aef580431f2654984da98af76acbc78559'
+          test "$(git hash-object customer_frontier/customer_control_plane/new_customer_identity_candidate.mjs)" = 'b27e0b683a55ba77fe1af25431e54b18fe0188ce'
+          test "$(git hash-object customer_frontier/customer_control_plane/new_customer_accounts_candidate.mjs)" = '82d56189dd0f070238ca5371d6b19a5e54a32d44'
+          test "$(git hash-object customer_frontier/customer_control_plane/new_customer_accounts_candidate.sql)" = '7afb49d01f0986d016b8d815e8254624a45d54c3'
+          test "$(git hash-object customer_frontier/qualification/new_customer_worker_candidate.mjs)" = '476a4f496870fa43724272f658138f25327d9ecb'
+          test "$(git hash-object customer_frontier/qualification/new_customer_frontdoor_candidate.mjs)" = 'ca717e8513b71a0ec0f145d931938a1735f252f2'
+          test "$(git hash-object customer_frontier/qualification/new_customer_accounts.test.mjs)" = 'c24efd5fce03d30e737c8fc5c7eb59d5cd083443'
+          test "$(git hash-object customer_frontier/qualification/new_customer_identity.test.mjs)" = 'f401f5a339c379a9b5055f07f6f138df10c37940'
+          test "$(git hash-object customer_frontier/qualification/new_customer_frontdoor.test.mjs)" = '23ad9451e2f87eabb53aa517a83d2c1267c1d1ed'
+          test "$(git hash-object customer_frontier/qualification/new_customer_tokens.test.mjs)" = 'ce4d17b73dda630147190b8e8a325c245ae9988a'
+          test "$(git hash-object customer_frontier/qualification/fixtures/new_customer_authority_observed_20261203.sql)" = 'e225e20c8277593e16186a6232cbb9bcd1ad8499'
+          test "$(git hash-object customer_frontier/qualification/deploy_new_customer_stage_20261203.py)" = '91cfcba583ab80b0791c07ebcd68578c36658760'
+          test "$(git hash-object customer_frontier/qualification/test_deploy_new_customer_stage_20261203.py)" = '8436c8efacadf3c292de75041e5dc4e935e5259a'
+          test "$(git hash-object customer_frontier/runtime_acceptance/new_customer_runtime.test.mjs)" = '5ca99f46b9a74b7b98991f83a46930c3bbe048dc'
+          test "$(git hash-object customer_frontier/docs/NEW_CUSTOMER_COHORT_20261203_NOT_RELEASE.md)" = 'f3b820b3e914dfdccf28e84f500b9a373731c5fb'
+          test "$(git hash-object customer_frontier/customer_control_plane/zitadel_session_broker_candidate.mjs)" = '24d8cef5737beac2d88ec0f24868920da1206254'
+          test "$(git hash-object customer_frontier/customer_control_plane/zitadel_provider_tokens_candidate.mjs)" = 'e6e4344b6b1a9416032fe78dc9602710d278bb23'
+      - name: Verify new signup, cryptography, unchanged customer behavior and bounded migration
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --test customer_frontier/tests/*.test.mjs
+          node --test customer_frontier/qualification/owner_login_stage_frontdoor.test.mjs customer_frontier/qualification/existing_customer_ownership_verifier.test.mjs customer_frontier/qualification/existing_customer_link_browser.test.mjs customer_frontier/qualification/existing_customer_link_frontdoor.test.mjs
+          node --test customer_frontier/qualification/new_customer_*.test.mjs
+          python3 -m unittest discover -s customer_frontier/tests -p 'test_*.py'
+          python3 -m unittest discover -s customer_frontier/qualification -p test_deploy_new_customer_stage_20261203.py -v
+      - name: Verify actual Workers, D1 and signed synthetic IdP callback end to end
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm ci --prefix customer_frontier/runtime_acceptance --ignore-scripts --no-audit --no-fund
+          cd customer_frontier/runtime_acceptance
+          npm test
+          node --test owner_login_stage_frontdoor_runtime.test.mjs existing_customer_ownership_runtime.test.mjs existing_customer_link_runtime.test.mjs fresh_login_public_runtime.test.mjs new_customer_runtime.test.mjs
+      - name: Build tested private and public sources without deployment credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --prefix /tmp/axiom-new-customer-builder --ignore-scripts --no-audit --no-fund esbuild@0.25.5
+          mkdir new-customer-stage-build
+          node - <<'JS'
+          const esbuild=require('/tmp/axiom-new-customer-builder/node_modules/esbuild');
+          for(const [name,path] of Object.entries({private:'customer_frontier/qualification/new_customer_worker_candidate.mjs',public:'customer_frontier/qualification/new_customer_frontdoor_candidate.mjs'}))esbuild.buildSync({entryPoints:[path],bundle:true,format:'esm',platform:'browser',target:'es2022',outfile:'new-customer-stage-build/'+name+'.mjs'});
+          JS
+          python3 - <<'PY'
+          import hashlib,json,os
+          from pathlib import Path
+          root=Path('new-customer-stage-build')
+          (root/'manifest.json').write_text(json.dumps({'source_commit':os.environ['GITHUB_SHA'],'sha256':{k:hashlib.sha256((root/(k+'.mjs')).read_bytes()).hexdigest() for k in ['private','public']}}))
+          PY
+      - name: Add isolated staging signup namespace and connect the new private account service
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          AXIOM_NEW_ACCOUNT_ACTIVATION: owner_requested_new_accounts_20261203
+        run: python3 customer_frontier/qualification/deploy_new_customer_stage_20261203.py
+      - name: Preserve qualified sources and bounded activation outcome
+        if: always()
+        run: |
+          if test -s axiom-new-customer-cohort-activation-20261203.json; then cat axiom-new-customer-cohort-activation-20261203.json; fi
