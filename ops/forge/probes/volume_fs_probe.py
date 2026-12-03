@@ -6,7 +6,10 @@ volume version, whether the primitives used by the custody app layer work: hard 
 persistence, owner uid, O_NOFOLLOW|O_DIRECTORY opens and st_nlink. Errors are reported
 as exception class and errno name only.
 
-Usage: FORGE_FS_VOLUME=musitu-forge-fs-probe-<id> FORGE_FS_OUT=<json> modal run volume_fs_probe.py
+Usage: sed "s/__FORGE_FS_VOLUME__/musitu-forge-fs-probe-<id>/" volume_fs_probe.py > probe_run.py
+       FORGE_FS_OUT=<json> modal run probe_run.py
+The name is baked into the generated copy because this module is imported again inside
+the container, where the runner's environment variables do not exist.
 """
 import ctypes
 import errno
@@ -18,7 +21,7 @@ import stat
 
 import modal
 
-BASE = os.environ['FORGE_FS_VOLUME']
+BASE = '__FORGE_FS_VOLUME__'
 if not BASE.startswith('musitu-forge-fs-probe-'):
     raise SystemExit('refusing: only musitu-forge-fs-probe-* scratch volumes')
 
