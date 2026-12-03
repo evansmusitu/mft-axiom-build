@@ -46,7 +46,19 @@ jobs:
             if base.sha(base.ACCOUNT)!="68d517b5b40ac48a42707ecc6bdec18e28a12255efc450857f297b3c91e2b6f2":
               raise base.ProbeFailure("ACCOUNT_CONFLICT")
             opener=base.urllib.request.build_opener(base.NoRedirect())
-            data,_=base.fetch("/client/v4/accounts/"+base.ACCOUNT+"/mtls_certificates",token,opener)
+            allowed_path="/client/v4/accounts/"+base.ACCOUNT+"/mtls_certificates"
+            req=base.urllib.request.Request(base.BASE+allowed_path,method="GET",headers={
+              "Authorization":"Bearer "+token,"Accept":"application/json",
+              "User-Agent":"MUSITU-MCN072-PublicClientChain-GETONLY/1.0"})
+            with opener.open(req,timeout=18) as response:
+              status=response.status
+              mime=response.headers.get("Content-Type","").lower()
+              raw=response.read(1048577)
+            if status!=200 or len(raw)>1048576 or "json" not in mime:
+              raise base.ProbeFailure("PROVIDER_REPLY_INVALID")
+            data=json.loads(raw,object_pairs_hook=base.unique_object)
+            if type(data)!=dict or data.get("success") is not True:
+              raise base.ProbeFailure("PROVIDER_ENVELOPE_INVALID")
             a=data.get("result")
             if type(a)!=list:raise base.ProbeFailure("CERTIFICATE_LIST_INVALID")
             xs=[x for x in a if type(x)==dict and x.get("name")==WANT_NAME]
