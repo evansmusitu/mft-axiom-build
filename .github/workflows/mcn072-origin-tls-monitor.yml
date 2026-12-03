@@ -1,0 +1,110 @@
+name: MCN072 daily public TLS expiry and mTLS denial monitor (NO RELEASE)
+on:
+  schedule:
+    - cron: '17 4 * * *'
+  workflow_dispatch:
+  push:
+    branches: [ops/mcn072-origin-tls-monitor-20261203]
+    paths:
+      - .github/workflows/mcn072-origin-tls-monitor.yml
+permissions:
+  contents: read
+  issues: write
+jobs:
+  verify-origin:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - name: Live public cert chain, hostname, expiry and no-client rejection
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/mcn072-monitor
+          python3 -B - <<'PY'
+          import json,hashlib,ssl,re,subprocess,datetime
+          from pathlib import Path
+          origin="mcn072-qualification-origin.mftintelligence.com"
+          pin="d0ca99fd4da4ccf94a44abb35e6b3209190de8364877f4ea243e162b4f71b6c8"
+          out=Path("/tmp/mcn072-monitor")
+          checks={}
+          try:
+            p=subprocess.run(["openssl","s_client","-connect",origin+":51426",
+             "-servername",origin,"-showcerts","-tls1_3"],input="",capture_output=True,text=True,timeout=22)
+            stream=p.stdout+"\n"+p.stderr
+            found=re.findall(r"-----BEGIN CERTIFICATE-----[\sA-Za-z0-9+/=]+-----END CERTIFICATE-----",stream)
+            checks["leaf_present"]=bool(found)
+            if found:
+              (out/"leaf.pem").write_text(found[0]+"\n")
+              (out/"chain.pem").write_text("\n".join(found[1:])+"\n")
+              checks["leaf_pin"]=hashlib.sha256(ssl.PEM_cert_to_DER_cert(found[0])).hexdigest()==pin
+              x=subprocess.run(["openssl","verify","-purpose","sslserver","-CAfile",
+               "/etc/ssl/certs/ca-certificates.crt","-untrusted",str(out/"chain.pem"),
+               str(out/"leaf.pem")],capture_output=True,text=True,timeout=10)
+              checks["public_trust"]=x.returncode==0
+              e=subprocess.run(["openssl","x509","-in",str(out/"leaf.pem"),"-noout",
+               "-checkend","3456000","-ext","subjectAltName"],capture_output=True,text=True,timeout=10)
+              checks["more_than_40_days_remaining"]=e.returncode==0
+              checks["hostname_san"]=("DNS:"+origin) in e.stdout
+            checks["tls1_3"]="TLS_AES_" in stream or "TLSv1.3" in stream
+            q=subprocess.run(["curl","--silent","--show-error","--max-time","15",
+             "--output","/dev/null","--write-out","%{http_code}","--request","POST",
+             "https://"+origin+":51426/_private/mcn072/queue-intake"],
+             capture_output=True,text=True,timeout=20)
+            status=q.stdout.strip()
+            checks["unauthenticated_denied"]=status not in ("200","201","202","204") and (
+               q.returncode!=0 or status in ("400","401","403","405","495","496","503"))
+          except Exception:checks["probe_exception"]=False
+          receipt={"schema":"musitu.mcn072.tls_daily_monitor.v1",
+           "at_utc":datetime.datetime.now(datetime.timezone.utc).isoformat(),
+           "checks":checks,"failures":[k for k,v in checks.items() if not v],
+           "credentials_accessed":False,"queue_messages_sent":0,
+           "mcn072":"NO_GO","commercial_ga":"NO_GO"}
+          receipt["status"]="HEALTHY_MONITOR_ONLY" if checks and all(checks.values()) else "ACTION_REQUIRED"
+          b=(json.dumps(receipt,indent=2,sort_keys=True)+"\n").encode()
+          (out/"receipt.json").write_bytes(b)
+          (out/"receipt.json.sha256").write_text(hashlib.sha256(b).hexdigest()+"  receipt.json\n")
+          print("MCN072_DAILY_TLS_MONITOR",receipt["status"],receipt["failures"])
+          PY
+      - name: Fail closed and deduplicate expiry or TLS failure operator issue
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 -B - <<'PY'
+          import json,os,subprocess,sys
+          from pathlib import Path
+          p=Path("/tmp/mcn072-monitor/receipt.json")
+          r=json.loads(p.read_text()) if p.exists() else {"status":"ACTION_REQUIRED","failures":["receipt_missing"]}
+          if r["status"]=="HEALTHY_MONITOR_ONLY":
+            print("MCN072_MONITOR_HEALTHY; CERT_ROTATION_NOT_AUTOMATED")
+            sys.exit(0)
+          title="[MCN072] Origin TLS health or renewal action required"
+          repository=os.environ["GITHUB_REPOSITORY"]
+          q=subprocess.run(["gh","api",f"repos/{repository}/issues?state=open&per_page=100"],
+           capture_output=True,text=True,timeout=24)
+          existing=False
+          if q.returncode==0:
+            try:existing=any(x.get("title")==title for x in json.loads(q.stdout) if isinstance(x,dict))
+            except Exception:pass
+          if not existing:
+            body=("MCN072 external TLS verification or 40-day certificate renewal threshold failed. "+
+                  "No Queue traffic. Owner REJECT, MCN072 NO-GO, commercial GA NO-GO. Failed checks: "+
+                  ", ".join(r["failures"])+". Inspect monitoring Action receipt and rotate Railway "+
+                  "certificate securely; never bypass client mTLS.")
+            c=subprocess.run(["gh","api","-X","POST",f"repos/{repository}/issues",
+             "-f","title="+title,"-f","body="+body],capture_output=True,text=True,timeout=24)
+            print("MCN072_OPERATOR_ISSUE_CREATION_EXIT",c.returncode)
+          else:print("MCN072_OPERATOR_ISSUE_ALREADY_OPEN")
+          sys.exit("MCN072_TLS_MONITOR_ACTION_REQUIRED")
+          PY
+      - name: Upload sanitized certificate watch receipt
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: mcn072-origin-tls-monitor
+          path: |
+            /tmp/mcn072-monitor/receipt.json
+            /tmp/mcn072-monitor/receipt.json.sha256
+          retention-days: 14
+          if-no-files-found: warn
