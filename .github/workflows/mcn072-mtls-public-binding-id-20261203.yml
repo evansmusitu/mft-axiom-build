@@ -53,7 +53,7 @@ jobs:
           assert len(parts)>=2
           assert hashlib.sha256(ssl.PEM_cert_to_DER_cert(parts[0])).hexdigest()==wanted_sha
           cid=item.get('id')
-          assert type(cid)==str and base.ID_RE.fullmatch(cid)
+          assert type(cid)==str and re.fullmatch(r'[A-Za-z0-9_-]{10,128}',cid)
           result={'schema':'musitu.mcn072.public_binding_certificate_id.v1',
             'certificate_id':cid,'certificate_name':name,'client_leaf_sha256':wanted_sha,
             'expires_on':item.get('expires_on'),'provider_account_id_sha256':base.sha(base.ACCOUNT),
