@@ -32,7 +32,7 @@ jobs:
       - name: Collect filtered logs per stopped e2e app
         run: |
           set -euo pipefail
-          OUT="$RUNNER_TEMP/logs"; mkdir -p "$OUT"; echo "OUT=$OUT" >> "$GITHUB_ENV"
+          export OUT="$RUNNER_TEMP/logs"; mkdir -p "$OUT"
           modal app list --json > "$RUNNER_TEMP/apps.json"
           python - <<'PY' > "$RUNNER_TEMP/ids.txt"
           import json, os
