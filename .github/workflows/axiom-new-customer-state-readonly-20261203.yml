@@ -1,0 +1,36 @@
+name: AXIOM new signup failure state 20261203 (READ ONLY)
+on:
+  push:
+    branches: [ops/axiom-customer-login-readback-20261129]
+    paths: [.github/workflows/axiom-new-customer-state-readonly-20261203.yml]
+permissions:
+  contents: read
+concurrency:
+  group: axiom-existing-account-link-public-resume-20261203
+  cancel-in-progress: false
+jobs:
+  inspect-new-signup-without-account-or-credential-values:
+    if: github.repository == 'evansmusitu/mft-axiom-build' && github.actor == 'evansmusitu' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - name: Pin the exact read-only program and reject credential or write output
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -z "${CLOUDFLARE_API_TOKEN:-}"
+          test "$(git hash-object customer_frontier/qualification/deploy_existing_customer_link_stage_20261203.py)" = 'b4a269739d64b2a73b2a266d988d9c4567da3115'
+          test "$(git hash-object customer_frontier/qualification/deploy_new_customer_stage_20261203.py)" = '91cfcba583ab80b0791c07ebcd68578c36658760'
+          test "$(git hash-object customer_frontier/qualification/deploy_owner_login_stage_20261129.py)" = '6f1ef0717a882c33119bbe147f184296b2de27c4'
+          test "$(git hash-object customer_frontier/qualification/existing_customer_ownership_prerequisites_readonly_20261203.py)" = '887b320ddc16fe63753ad50f1523fb7cc6221ed0'
+          test "$(git hash-object customer_frontier/qualification/new_customer_state_readonly_20261203.py)" = 'a0f557467fdbe032fa6efabab297bf7bf472d733'
+          test "$(git hash-object customer_frontier/qualification/test_new_customer_state_readonly_20261203.py)" = '373bd4c8eddb17e512537e2a1cac16133fb2c90d'
+          python3 -m unittest discover -s customer_frontier/qualification -p test_new_customer_state_readonly_20261203.py -v
+      - name: Observe fixed schema metadata and aggregate signup state only
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: python3 customer_frontier/qualification/new_customer_state_readonly_20261203.py
