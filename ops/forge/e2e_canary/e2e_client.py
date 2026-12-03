@@ -246,11 +246,12 @@ def phase_pre(edge, rec, ctx):
     status, session, _ = edge.request("POST", "/v1/custody/uploads", token=sessions["a"], body=initiate_body(manifest))
     chunks = [image[i:i + CHUNK] for i in range(0, len(image), CHUNK)]
     rec.check("upload_initiated_multi_chunk", status == 201 and (session or {}).get("chunk_count") == len(chunks) == 3
-              and (session or {}).get("next_chunk_index") == 0, status=status, chunks=len(chunks), bytes=len(image))
+              and (session or {}).get("next_chunk_index") == 0, status=status, chunks=len(chunks), bytes=len(image),
+              error=(session or {}).get("error"))
     sid = (session or {}).get("session_id", "")
     ctx["image_session_id"] = sid
-    status, _, _ = put_chunk(edge, sessions["a"], sid, 0, chunks[0])
-    rec.check("chunk_0_accepted", status == 204, status=status)
+    status, body, _ = put_chunk(edge, sessions["a"], sid, 0, chunks[0])
+    rec.check("chunk_0_accepted", status == 204, status=status, error=(body or {}).get("error"))
     status, _, _ = put_chunk(edge, sessions["a"], sid, 0, chunks[0])
     rec.check("chunk_retry_is_idempotent", status == 204, status=status)
     status, body, _ = put_chunk(edge, sessions["a"], sid, 2, chunks[2])
@@ -277,7 +278,8 @@ def phase_pre(edge, rec, ctx):
     ok = status == 201 and (receipt or {}).get("schema") == "musitu.forge.signed_custody_receipt.v1" \
         and verify_envelope(envelope, keys["receipt"]) and inner.get("custody_status") == "SERVER_SEALED" \
         and all(inner.get(k) == manifest[k] for k in ("evidence_id", "asset_sha256", "envelope_sha256", "manifest_sha256"))
-    rec.check("signed_custody_receipt_verified_server_sealed", ok, status=status, receipt_id=inner.get("receipt_id"))
+    rec.check("signed_custody_receipt_verified_server_sealed", ok, status=status, receipt_id=inner.get("receipt_id"),
+              error=(receipt or {}).get("error"))
     ctx["receipt"] = receipt
     status, again, _ = edge.request("POST", f"/v1/custody/uploads/{sid}/commit", token=sessions["a"], body=commit_body(manifest))
     rec.check("commit_retry_returns_identical_receipt", status == 201 and again == receipt, status=status)
