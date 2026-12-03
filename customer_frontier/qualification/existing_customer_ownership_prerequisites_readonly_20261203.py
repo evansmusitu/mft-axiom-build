@@ -12,7 +12,10 @@ import urllib.request
 from pathlib import Path
 
 ACCOUNT = '93f395f5121954671f92fffa453d6b61'
-EXPECTED_CUSTOMER_DB = '4a62b374-7232-4103-b201-34443c467382'
+# Pinned from the repository's actual OAuth production deploy configuration
+# (Git blob e1d7a678fb7ec86d072c9b7e77e3f247a998ccc7), independently matched
+# to the provider's current auth-domain -> Worker -> AXIOM_DB readback.
+EXPECTED_CUSTOMER_DB = '504029cc-f9a5-495e-818f-63c6144b4ea4'
 STAGING_DB = 'ccc473f1-fbb5-4b8d-8a24-45f3696ac10f'
 AUTH_HOST = 'auth.mftintelligence.com'
 ROOT = 'https://api.cloudflare.com/client/v4/accounts/' + ACCOUNT
