@@ -1,8 +1,28 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import ingress from './existing_customer_link_frontdoor_candidate.mjs';
+import {ZITADEL_STAGING} from '../customer_control_plane/zitadel_provider_tokens_candidate.mjs';
 const origin='https://axiom-customer-staging.mftintelligence.com';
 const env=service=>({CUSTOMER_LINK_ROUTE_ADMITTED:'qualified_private_binding',CUSTOMER_ACCOUNT_LINK_BROWSER:{fetch:service}});
+const authorize=()=>new URL(ZITADEL_STAGING.issuer+'/oauth/v2/authorize?'+new URLSearchParams({
+ client_id:ZITADEL_STAGING.client_id,redirect_uri:ZITADEL_STAGING.redirect_uri,response_type:'code',scope:'openid email',
+ state:'S'.repeat(43),nonce:'N'.repeat(43),code_challenge:'C'.repeat(43),code_challenge_method:'S256',max_age:'300'}));
+const idpEnv=url=>({CUSTOMER_IDP_STAGING_ADMITTED:'qualified_staging',CUSTOMER_IDP_ROUTE_ADMITTED:'qualified_private_binding',
+ CUSTOMER_IDP_BROWSER:{fetch:()=>new Response(null,{status:303,headers:{location:url.href,
+ 'set-cookie':'__Host-axiom_login='+'B'.repeat(43)+'; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=300'}})}});
+test('public sign-in requires explicit reauthentication while preserving the exact private S256 flow',async()=>{
+ const original=authorize(),r=await ingress.fetch(new Request(origin+'/auth/start'),idpEnv(original));
+ assert.equal(r.status,303);const target=new URL(r.headers.get('location'));
+ assert.deepEqual(target.searchParams.getAll('prompt'),['login']);target.searchParams.delete('prompt');
+ assert.equal(target.href,original.href);assert.equal(r.headers.get('cache-control'),'no-store');
+ assert.match(r.headers.get('set-cookie'),/^__Host-axiom_login=/);assert.equal(await r.text(),'');
+});
+test('a private prompt override or duplicate cannot turn the fresh-login request into silent authentication',async()=>{
+ for(const prompt of ['none','login','select_account','']){
+  const u=authorize();u.searchParams.append('prompt',prompt);
+  assert.equal((await ingress.fetch(new Request(origin+'/auth/start'),idpEnv(u))).status,502);
+ }
+});
 test('account routes require a separately admitted private browser',async()=>{
  const r=await ingress.fetch(new Request(origin+'/account/link'),{});assert.equal(r.status,503);assert.equal((await r.json()).release_qualified,false);
 });

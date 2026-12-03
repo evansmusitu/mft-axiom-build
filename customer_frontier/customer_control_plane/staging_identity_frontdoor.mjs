@@ -68,7 +68,12 @@ export async function stagingIdentityRoute(request,env){
   // The private service is not allowed to add CORS, Refresh, debug headers
   // or a response body to the public browser contract. Only the validated
   // redirect and host-only cookies cross this boundary.
-  const headers=new Headers({'location':location,'cache-control':'no-store',
+  // Keep the reviewed private broker contract unchanged, then require explicit
+  // reauthentication at the pinned IdP. A saved SSO session may otherwise be
+  // reused silently. Signed MFA/auth_time checks still decide admission.
+  const publicLocation=new URL(location);
+  if(u.pathname==='/auth/start')publicLocation.searchParams.set('prompt','login');
+  const headers=new Headers({'location':publicLocation.href,'cache-control':'no-store',
    'referrer-policy':'no-referrer','x-content-type-options':'nosniff'});
   const cookies=result.headers.getSetCookie?.()||[result.headers.get('set-cookie')].filter(Boolean);
   for(const cookie of cookies)headers.append('set-cookie',cookie);

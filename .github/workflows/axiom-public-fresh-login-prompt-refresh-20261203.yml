@@ -1,0 +1,78 @@
+name: AXIOM explicit fresh login public staging fix 20261203 (NOT RELEASE)
+on:
+  push:
+    branches: [ops/axiom-customer-login-readback-20261129]
+    paths: [.github/workflows/axiom-public-fresh-login-prompt-refresh-20261203.yml]
+permissions:
+  contents: read
+concurrency:
+  group: axiom-existing-account-link-public-resume-20261203
+  cancel-in-progress: false
+jobs:
+  qualify-and-refresh-public-login:
+    if: github.repository == 'evansmusitu/mft-axiom-build' && github.actor == 'evansmusitu' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - name: Pin changed code and preserved private identity core before credential access
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -z "${CLOUDFLARE_API_TOKEN:-}"
+          test "$(git hash-object customer_frontier/customer_control_plane/staging_identity_frontdoor.mjs)" = '17c16e27ce0a4b6075e9ddd45b6fd1d0463ebd92'
+          test "$(git hash-object customer_frontier/tests/staging_idp_frontdoor.test.mjs)" = '370e3f701c11e5c583e78378bf01a0dbe6869c1f'
+          test "$(git hash-object customer_frontier/qualification/existing_customer_link_frontdoor.test.mjs)" = '108c2d8aeea2075695c8dd03acd803e686ca1ce3'
+          test "$(git hash-object customer_frontier/runtime_acceptance/fresh_login_public_runtime.test.mjs)" = '195bcb1498bd5d1f57883e3a017aab010c2355fa'
+          test "$(git hash-object customer_frontier/qualification/refresh_public_login_prompt_20261203.py)" = 'bf6008153c717ecceeecd80f031b7e4ac9175b8f'
+          test "$(git hash-object customer_frontier/qualification/test_refresh_public_login_prompt_20261203.py)" = 'a6e43c0b0cb288f8558775e74178509cf745b873'
+          test "$(git hash-object customer_frontier/customer_control_plane/zitadel_session_broker_candidate.mjs)" = '24d8cef5737beac2d88ec0f24868920da1206254'
+          test "$(git hash-object customer_frontier/customer_control_plane/zitadel_provider_tokens_candidate.mjs)" = 'e6e4344b6b1a9416032fe78dc9602710d278bb23'
+          test "$(git hash-object customer_frontier/qualification/deploy_existing_customer_link_stage_20261203.py)" = 'b4a269739d64b2a73b2a266d988d9c4567da3115'
+          test "$(git hash-object customer_frontier/qualification/resume_existing_customer_link_stage_20261203.py)" = 'd30e97da36e4a5fa3360d6c5d61027b376e09c9d'
+      - name: Verify identity, account linking, durable sessions and public-only refresh guards
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --test customer_frontier/tests/*.test.mjs
+          node --test customer_frontier/qualification/owner_login_stage_frontdoor.test.mjs customer_frontier/qualification/existing_customer_ownership_verifier.test.mjs customer_frontier/qualification/existing_customer_link_browser.test.mjs customer_frontier/qualification/existing_customer_link_frontdoor.test.mjs
+          python3 -m unittest discover -s customer_frontier/qualification -p test_refresh_public_login_prompt_20261203.py -v
+      - name: Install locked runtime and verify actual workerd behavior
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm ci --prefix customer_frontier/runtime_acceptance --ignore-scripts --no-audit --no-fund
+          cd customer_frontier/runtime_acceptance
+          npm test
+          node --test owner_login_stage_frontdoor_runtime.test.mjs existing_customer_ownership_runtime.test.mjs existing_customer_link_runtime.test.mjs fresh_login_public_runtime.test.mjs
+      - name: Build the tested public ingress before existing deployment credential access
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --prefix /tmp/axiom-fresh-login-builder --ignore-scripts --no-audit --no-fund esbuild@0.25.5
+          mkdir fresh-login-stage-build
+          node - <<'JS'
+          require('/tmp/axiom-fresh-login-builder/node_modules/esbuild').buildSync({entryPoints:['customer_frontier/qualification/existing_customer_link_frontdoor_candidate.mjs'],bundle:true,format:'esm',platform:'browser',target:'es2022',external:['cloudflare:workers'],outfile:'fresh-login-stage-build/frontdoor.mjs'});
+          JS
+          python3 - <<'PY'
+          import hashlib,json,os
+          from pathlib import Path
+          root=Path('fresh-login-stage-build')
+          (root/'manifest.json').write_text(json.dumps({'source_commit':os.environ['GITHUB_SHA'],'sha256':hashlib.sha256((root/'frontdoor.mjs').read_bytes()).hexdigest()}))
+          PY
+      - name: Refresh only the existing public staging Worker and inspect anonymous redirect without following it
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          AXIOM_FRESH_LOGIN_PROMPT_REFRESH: owner_requested_release_blocker_20261203
+        run: python3 customer_frontier/qualification/refresh_public_login_prompt_20261203.py
+      - name: Preserve bounded public outcome without authentication values
+        if: always()
+        run: |
+          if test -s axiom-public-fresh-login-prompt-refresh-20261203.json; then
+            cat axiom-public-fresh-login-prompt-refresh-20261203.json
+          fi

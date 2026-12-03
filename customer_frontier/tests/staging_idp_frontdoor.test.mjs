@@ -31,7 +31,8 @@ test('staging sign-in routes through an independently admitted named browser ser
   }}};
   const response=await handle(browser('/auth/start'),env);
   assert.equal(response.status,303);
-  assert.equal(response.headers.get('location'),authorize());
+  const expected=new URL(authorize());expected.searchParams.set('prompt','login');
+  assert.equal(response.headers.get('location'),expected.href);
   expectNoStore(response);
   assert.deepEqual(seen,[[origin+'/auth/start','GET']]);
 });
