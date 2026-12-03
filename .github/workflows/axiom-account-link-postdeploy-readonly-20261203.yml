@@ -1,0 +1,47 @@
+name: AXIOM account-link deployment readback 20261203 (READ ONLY)
+on:
+  push:
+    branches: [ops/axiom-customer-login-readback-20261129]
+    paths: [.github/workflows/axiom-account-link-postdeploy-readonly-20261203.yml]
+permissions:
+  contents: read
+jobs:
+  inspect-deployed-state:
+    if: github.repository == 'evansmusitu/mft-axiom-build' && github.actor == 'evansmusitu' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - name: Read exact staged service metadata and anonymous route status
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json,sys,urllib.parse
+          sys.path.insert(0,'customer_frontier/qualification')
+          import deploy_existing_customer_link_stage_20261203 as p
+          api=p.API(__import__('os').environ['CLOUDFLARE_API_TOKEN'])
+          report={'schema':'musitu.axiom.account-link-postdeploy-readonly.v1','provider_writes':0,'services':{}}
+          for name in [p.PUBLIC,p.PROOF,p.LINK]:
+           settings=api.call('GET','/workers/scripts/'+name+'/settings')
+           deployments=api.call('GET','/workers/scripts/'+name+'/deployments')
+           subdomain=api.call('GET','/workers/scripts/'+name+'/subdomain')
+           report['services'][name]={'new_settings_match':p.settings_match(name,settings),'old_public_settings_match':p.public_settings_ok(settings) if name==p.PUBLIC else None,'active_version':p.latest_version(deployments),'subdomain_enabled':subdomain.get('enabled'),'previews_enabled':subdomain.get('previews_enabled')}
+          report['idp_settings_unchanged']=p.private_settings_ok(api.call('GET','/workers/scripts/'+p.IDP+'/settings'))
+          report['probes']={}
+          for path in ['/account/link','/v1/customer/me']:
+           status,h,raw=api.probe(path);lower={k.lower():v for k,v in h.items()};loc=urllib.parse.urlsplit(lower.get('location',''))
+           item={'status':status,'location_origin':loc.scheme+'://'+loc.netloc if loc.scheme else None,'location_path':loc.path,'location_has_query':bool(loc.query),'content_type':lower.get('content-type')}
+           try:
+            body=json.loads(raw)
+            item['error_code']=body.get('error') if isinstance(body,dict) and isinstance(body.get('error'),str) and len(body['error'])<100 else None
+           except (ValueError,UnicodeError):item['json_response']=False
+           report['probes'][path]=item
+          report['provider_writes']=api.writes_attempted
+          print(json.dumps(report,sort_keys=True))
+          PY
