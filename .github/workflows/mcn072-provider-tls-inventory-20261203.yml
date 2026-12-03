@@ -1,0 +1,134 @@
+name: MUSITU MCN072 Cloudflare domain and mTLS certificate inventory GET-only
+on:
+  push:
+    branches:
+      - audit/mcn072-encrypted-consumer-identity-20261201
+    paths:
+      - .github/workflows/mcn072-provider-tls-inventory-20261203.yml
+permissions:
+  contents: read
+concurrency:
+  group: mcn072-provider-tls-inventory-20261203
+  cancel-in-progress: false
+jobs:
+  inspect:
+    if: github.repository == 'evansmusitu/mft-axiom-build' && github.ref == 'refs/heads/audit/mcn072-encrypted-consumer-identity-20261201'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    steps:
+      - name: Checkout pinned protected validator
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Validate unchanged provider code before secret injection
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git hash-object qualification/mcn072_cloudflare_consumer_field_diag.py)" = "2e907fb3460d3cc19c6709775bff35fe043d16c8"
+          PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest discover -s tests -p test_mcn072_cloudflare_consumer_field_diag.py -q
+      - name: Read DNS zone and certificate metadata only; redact sensitive fields
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 -B - <<'PY'
+          import hashlib, json, os, urllib.error, urllib.request
+          from pathlib import Path
+          from datetime import datetime, timezone
+          from qualification import mcn072_cloudflare_consumer_field_diag as base
+          report={"schema":"musitu.mcn072.cloudflare_tls_inventory_readonly.v1",
+                  "observed_at":datetime.now(timezone.utc).isoformat(),
+                  "mutations":0,"queue_operations":0,"secrets_exported":False,
+                  "mcn072":"NO_GO","commercial_ga":"NO_GO",
+                  "zones":{"status":"NOT_READ","entries":[]},"mtls":{"status":"NOT_READ","entries":[]}}
+          def request(path,token,opener):
+            if not (path=="/client/v4/zones?per_page=100&page=1" or
+                     path==f"/client/v4/accounts/{base.ACCOUNT}/mtls_certificates"):
+              raise base.ProbeFailure("PATH_NOT_ALLOWLISTED")
+            req=urllib.request.Request(base.BASE+path,method="GET",headers={
+                "Authorization":"Bearer "+token,"Accept":"application/json",
+                "User-Agent":"MUSITU-MCN072-TLS-Inventory-GETONLY/1.0"})
+            try:
+              with opener.open(req,timeout=22) as resp:
+                code=resp.status
+                content_type=resp.headers.get("Content-Type","").lower()
+                body=resp.read(1048577)
+            except urllib.error.HTTPError as e:
+              return {"http_status":e.code}
+            if code!=200 or len(body)>1048576 or "json" not in content_type:
+              raise base.ProbeFailure("PROVIDER_REPLY_INVALID")
+            v=json.loads(body,object_pairs_hook=base.unique_object)
+            if type(v)!=dict or type(v.get("success"))!=bool:
+              raise base.ProbeFailure("PROVIDER_ENVELOPE_INVALID")
+            return v
+          def hashed(s):
+            return hashlib.sha256(s.encode()).hexdigest()
+          try:
+            token=os.environ.get("CLOUDFLARE_API_TOKEN","")
+            if base.sha(base.ACCOUNT)!="68d517b5b40ac48a42707ecc6bdec18e28a12255efc450857f297b3c91e2b6f2":
+              raise base.ProbeFailure("ACCOUNT_PIN_MISMATCH")
+            if not 12<=len(token)<=4096 or any(c.isspace() for c in token):
+              raise base.ProbeFailure("TOKEN_NOT_AVAILABLE")
+            opener=urllib.request.build_opener(base.NoRedirect())
+            try:
+              z=request("/client/v4/zones?per_page=100&page=1",token,opener)
+              if z.get("http_status"):
+                report["zones"].update(status="HTTP_DENIED",http_status=z["http_status"])
+              elif z["success"] is True and type(z.get("result"))==list:
+                meta=z.get("result_info")
+                if type(meta)!=dict or meta.get("total_pages")!=1 or meta.get("total_count")!=len(z["result"]):
+                  raise base.ProbeFailure("ZONES_PAGINATION_INCOMPLETE")
+                entries=[]
+                for x in z["result"]:
+                  if type(x)!=dict or type(x.get("name"))!=str:
+                    raise base.ProbeFailure("ZONE_ROW_INVALID")
+                  zone=x["name"].lower()
+                  if not 1<=len(zone)<=253 or any(ch not in "abcdefghijklmnopqrstuvwxyz0123456789-." for ch in zone):
+                    raise base.ProbeFailure("ZONE_NAME_INVALID")
+                  entries.append({"zone":zone,"status":x.get("status") if x.get("status") in ("active","pending","initializing","moved") else "UNKNOWN",
+                                  "id_sha256":hashed(str(x.get("id","")))})
+                report["zones"].update(status="COMPLETE",count=len(entries),entries=entries)
+              else:
+                report["zones"]["status"]="PROVIDER_RETURNED_UNSUCCESSFUL"
+            except base.ProbeFailure as e:
+              report["zones"].update(status="BLOCKED",reason_code=str(e))
+            try:
+              c=request(f"/client/v4/accounts/{base.ACCOUNT}/mtls_certificates",token,opener)
+              if c.get("http_status"):
+                report["mtls"].update(status="HTTP_DENIED",http_status=c["http_status"])
+              elif c["success"] is True and type(c.get("result"))==list:
+                entries=[]
+                for x in c["result"]:
+                  if type(x)!=dict:raise base.ProbeFailure("MTLS_ROW_INVALID")
+                  item={"id_sha256":hashed(str(x.get("id",""))),
+                        "name":str(x.get("name",""))[:160],
+                        "expires_on":str(x.get("expires_on",""))[:50],
+                        "issuer":str(x.get("issuer",""))[:80]}
+                  entries.append(item)
+                report["mtls"].update(status="COMPLETE",count=len(entries),entries=entries)
+              else:
+                report["mtls"]["status"]="PROVIDER_RETURNED_UNSUCCESSFUL"
+            except base.ProbeFailure as e:
+              report["mtls"].update(status="BLOCKED",reason_code=str(e))
+          except (base.ProbeFailure,ValueError,TypeError) as e:
+            report["probe_error_code"]=str(e) if type(e)==base.ProbeFailure else "SCHEMA_FAIL_CLOSED"
+          except Exception:
+            report["probe_error_code"]="UNEXPECTED_FAIL_CLOSED"
+          out=Path("mcn072-provider-tls-inventory.json")
+          b=(json.dumps(report,indent=2,sort_keys=True)+"\n").encode()
+          out.write_bytes(b)
+          out.with_suffix(out.suffix+".sha256").write_text(hashlib.sha256(b).hexdigest()+"  "+out.name+"\n")
+          print("MCN072_PROVIDER_TLS_INVENTORY",report["zones"]["status"],report["mtls"]["status"],"NO_GO_NO_SECRETS")
+          PY
+      - name: Upload sanitized provider inventory only
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: mcn072-provider-tls-inventory-20261203
+          path: |
+            mcn072-provider-tls-inventory.json
+            mcn072-provider-tls-inventory.json.sha256
+          retention-days: 7
+          if-no-files-found: warn
