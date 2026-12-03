@@ -1,0 +1,134 @@
+name: MCN072 publicly trusted origin TLS certificate via DNS-01, encrypted artifact only
+on:
+  push:
+    branches:
+      - audit/mcn072-encrypted-consumer-identity-20261201
+    paths:
+      - .github/workflows/mcn072-acme-origin-certificate-encrypted-20261203.yml
+permissions:
+  contents: read
+concurrency:
+  group: mcn072-acme-origin-20261203
+  cancel-in-progress: false
+jobs:
+  issue:
+    if: github.repository == 'evansmusitu/mft-axiom-build' && github.ref == 'refs/heads/audit/mcn072-encrypted-consumer-identity-20261201'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 17
+    steps:
+      - name: Checkout pinned protected repo without saved credentials
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify Cloudflare helper before injecting DNS token
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git hash-object qualification/mcn072_cloudflare_consumer_field_diag.py)" = "2e907fb3460d3cc19c6709775bff35fe043d16c8"
+      - name: Install Cloudflare DNS-01 ACME client from Ubuntu packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq certbot python3-certbot-dns-cloudflare
+          certbot plugins | grep -F 'dns-cloudflare'
+      - name: Issue server certificate and encrypt exact keychain for isolated handoff
+        shell: bash
+        env:
+          CLOUDFLARE_MCN072_DNS_EDIT_TOKEN: ${{ secrets.CLOUDFLARE_MCN072_DNS_EDIT_TOKEN }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test -n "$CLOUDFLARE_MCN072_DNS_EDIT_TOKEN"
+          mkdir -p /tmp/mcn072-acme /tmp/mcn072-acme/work /tmp/mcn072-acme/logs
+          printf 'dns_cloudflare_api_token = %s\n' "$CLOUDFLARE_MCN072_DNS_EDIT_TOKEN" >/tmp/mcn072-acme/credentials.ini
+          chmod 0600 /tmp/mcn072-acme/credentials.ini
+          cat > /tmp/mcn072-acme/recipient.cert.pem <<'RECIPIENT_CERT_END'
+          -----BEGIN CERTIFICATE-----
+          MIIFZzCCA0+gAwIBAgIUazZJ5vs+FdAtniutuHdQ3JiWz6EwDQYJKoZIhvcNAQEL
+          BQAwQzFBMD8GA1UEAww4TVVTSVRVIE1DTjA3MiBDZXJ0Ym90IFNlY3VyZSBUcmFu
+          c2ZlciBSZWNpcGllbnQgMjAyNjEyMDMwHhcNMjYxMjAzMTEwMjE2WhcNMjYxMjA2
+          MTEwMjE2WjBDMUEwPwYDVQQDDDhNVVNJVFUgTUNOMDcyIENlcnRib3QgU2VjdXJl
+          IFRyYW5zZmVyIFJlY2lwaWVudCAyMDI2MTIwMzCCAiIwDQYJKoZIhvcNAQEBBQAD
+          ggIPADCCAgoCggIBAKO4qsI2H+PmgXy9lBwu9639CwXTfX5dpAtPv8WoOQXw7GL0
+          JRVNnKdXp3/BC8bAEVU+2mhM9HuINhQl/p5PiAMKuh+9JXv7UeX2TKPpGTsU9y8R
+          vYcL6AvKzym7VOz9aHmdQwoatVACaNk7CbbQVPeAUQvWk+Q2qfsjMe7II6U2cLkN
+          Ts+1J2nC8qVKCPTEbR3PZ5zlo9PvzQQ7HTxJJHBXsoGXzfrYZzxqwSFJ/ac+wGhh
+          lyWqMcDfy5dkgbZpJ4YRDZCpYa+O2/CJl5d4ckNG8Bz6+5G+2gwaTOhTMnsk3Xmw
+          3k8MPI/QuEZCa/qBJZOt1laYEBKyxyIpTu1xT0W3IiEPoiOfXzx9HH5sXH+lptS6
+          DVxmrag2V/IFk0vB9iYtT4l+OybhFzkyQ5ZWYo2CI0pzGEkvIbjTB5PTKL0pjj5u
+          3zkOGDRnhQHSrxafangaAk+vuH0FNsqmf+JA1QXt3PL9f0cPfRcCYXew6wIBWnEN
+          etWw3cxNTcGS5jPZKSMw5tY7p5pOabYHjCTcuuMoTycSAsPCKSXnzh3RFgySLZD+
+          9/AXpwHd865AExFjtzVRKz66Ly5kuv83CSXKn1oFtkutJc4tY+evO+jFpJtGfN7y
+          8dxScgz7Uh9ILucEderKW7rrU+O+8wENz1yGhYRvu9B//fyIIpHJmyVf8nChAgMB
+          AAGjUzBRMB0GA1UdDgQWBBSTX75TQcZ1lcQz38ObKlwhH6oeBjAfBgNVHSMEGDAW
+          gBSTX75TQcZ1lcQz38ObKlwhH6oeBjAPBgNVHRMBAf8EBTADAQH/MA0GCSqGSIb3
+          DQEBCwUAA4ICAQA4Cw+h8LruV5nm1/tJT50p+TRgIrtQRidkK4gYbGnbkeNhz29a
+          xzqUw0hnoDwLp1ciCCsmes5JRtFJALF3sOHbTE8+F00FEc/Z2qaEThkZJ0HZeGrA
+          uC+3p5f2EWspMdCUWVj5WJfpTa9nN4aFedjN2/pScGpiARhscYjgEfoandTB8Fot
+          0vlaQlqHH/81I57VV6qKMIHQGXbzzfqoALBGLMnybY9YW88hflmhZOUiS4yxW4Xd
+          aJKW+NK7z9KaI858Rq7s/+B7hGi3ZHNA2Jdn7R+caLloWh40n2bbidFU7N7B1Vap
+          4e88KrV1eUrO9P+F1FZOl51oWpwCZ6UOznSXDWV0xylnpUx4C5WWqy4PpLo4wuZf
+          ifR/FmOyknd62WdYaj+rll0a8Fzkd75c+rWn025mk691H7eQ0zLdo0JDrVzAUTx6
+          x7Kf1tWeRWROsscHLzXkLbbkWRn7tdZMYsunsNDut8ox4dHvbfcOYvMIbPrhyd/w
+          VUR4apE7NK7ozv0GIoGgiF/1aLTsDfOcnhIKe9oeiRkBk0cdVcm0GJt8OQP5m14h
+          YMSBDYNUUhsf+xT6ecOm1i5q5eaWeK0YAa0wrl3gQv2dWiRZIqewjSBzAW05TNvJ
+          O8XCgOIpbadtjUqGyqTJdMiSxS9VkEF9EBD738NXUaOHAFU2jfYLGaVeYw==
+          -----END CERTIFICATE-----
+          RECIPIENT_CERT_END
+          echo 'bd7f8065f2d12f995c8322a7160ac7598a49f02b6e2412aeaefa84cb39be2204  /tmp/mcn072-acme/recipient.cert.pem' | sha256sum -c -
+          certbot certonly --non-interactive --agree-tos --register-unsafely-without-email \
+            --dns-cloudflare --dns-cloudflare-credentials /tmp/mcn072-acme/credentials.ini \
+            --dns-cloudflare-propagation-seconds 75 \
+            --key-type ecdsa --elliptic-curve secp256r1 \
+            --cert-name mcn072-qualification-origin.mftintelligence.com \
+            -d mcn072-qualification-origin.mftintelligence.com \
+            --config-dir /tmp/mcn072-acme/certs --work-dir /tmp/mcn072-acme/work \
+            --logs-dir /tmp/mcn072-acme/logs --keep-until-expiring
+          mkdir -p /tmp/mcn072-acme/output
+          cp -L /tmp/mcn072-acme/certs/live/mcn072-qualification-origin.mftintelligence.com/fullchain.pem /tmp/mcn072-acme/output/fullchain.pem
+          cp -L /tmp/mcn072-acme/certs/live/mcn072-qualification-origin.mftintelligence.com/privkey.pem /tmp/mcn072-acme/output/privkey.pem
+          openssl x509 -in /tmp/mcn072-acme/output/fullchain.pem -noout -checkend 2592000
+          openssl x509 -in /tmp/mcn072-acme/output/fullchain.pem -noout -ext subjectAltName | grep -F 'DNS:mcn072-qualification-origin.mftintelligence.com'
+          (openssl x509 -in /tmp/mcn072-acme/output/fullchain.pem -pubkey -noout | openssl pkey -pubin -outform DER | sha256sum | cut -d' ' -f1) > /tmp/mcn072-acme/certpub.sha
+          (openssl pkey -in /tmp/mcn072-acme/output/privkey.pem -pubout -outform DER | sha256sum | cut -d' ' -f1) > /tmp/mcn072-acme/keypub.sha
+          cmp /tmp/mcn072-acme/certpub.sha /tmp/mcn072-acme/keypub.sha
+          tar -C /tmp/mcn072-acme/output -czf /tmp/mcn072-acme/server-keychain.tar.gz fullchain.pem privkey.pem
+          openssl cms -encrypt -binary -aes256 -in /tmp/mcn072-acme/server-keychain.tar.gz \
+            -outform DER -out mcn072-origin-server-keychain.encrypted.cms \
+            /tmp/mcn072-acme/recipient.cert.pem
+          python3 -B - <<'PY'
+          import pathlib,json,hashlib,subprocess,datetime
+          fullchain='/tmp/mcn072-acme/output/fullchain.pem'
+          def openssl(*args):
+            return subprocess.check_output(['openssl',*args],text=True).strip()
+          body={
+            'schema':'musitu.mcn072.acme_server_certificate_encrypted_handoff.v1',
+            'observed_at_utc':datetime.datetime.now(datetime.timezone.utc).isoformat(),
+            'hostname':'mcn072-qualification-origin.mftintelligence.com',
+            'public_server_certificate_sha256':openssl('x509','-in',fullchain,'-fingerprint','-sha256','-noout').split('=',1)[-1].replace(':','').lower(),
+            'issuer':openssl('x509','-in',fullchain,'-issuer','-noout'),
+            'not_after':openssl('x509','-in',fullchain,'-enddate','-noout').split('=',1)[-1],
+            'encrypted_keychain_sha256':hashlib.sha256(pathlib.Path('mcn072-origin-server-keychain.encrypted.cms').read_bytes()).hexdigest(),
+            'encrypted_to_recipient_cert_sha256':'bd7f8065f2d12f995c8322a7160ac7598a49f02b6e2412aeaefa84cb39be2204',
+            'private_key_exported_plaintext':False,
+            'railway_deployment_modified':False,'worker_or_queue_modified':False,
+            'mcn072':'NO_GO','commercial_ga':'NO_GO'
+          }
+          p=pathlib.Path('mcn072-server-acme-receipt.json')
+          dat=(json.dumps(body,indent=2,sort_keys=True)+'\n').encode()
+          p.write_bytes(dat)
+          pathlib.Path(str(p)+'.sha256').write_text(hashlib.sha256(dat).hexdigest()+'  '+p.name+'\n')
+          print('MCN072_PUBLICLY_TRUSTED_ORIGIN_CERT_READY_ENCRYPTED_NO_RELEASE',body['not_after'])
+          PY
+      - name: Upload encrypted keychain and non-secret validation receipts
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: mcn072-acme-encrypted-server-keychain-20261203
+          path: |
+            mcn072-origin-server-keychain.encrypted.cms
+            mcn072-server-acme-receipt.json
+            mcn072-server-acme-receipt.json.sha256
+          retention-days: 1
+          if-no-files-found: warn
