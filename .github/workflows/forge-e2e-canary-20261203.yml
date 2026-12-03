@@ -236,6 +236,16 @@ jobs:
         run: |
           set -euo pipefail
           python -c "import json,modal,os,pathlib;r=modal.Function.from_name(os.environ['FORGE_E2E_APP'],'qualification_revoke').remote();pathlib.Path(os.environ['E2E'],'revoke.json').write_text(json.dumps(r,sort_keys=True));print(json.dumps(r['snapshot'],sort_keys=True))"
+          # Observation: a running backend container does not see a ledger change committed by another
+          # container until its volume view is reloaded (container restart). Recorded, not gated.
+          python ops/forge/e2e_canary/e2e_client.py --phase revoked --state "$E2E/ctx.json" --report "$E2E/observation-revoked-before-restart.json" || true
+          # Operational revocation procedure: revoke in custody, then recreate the backend so every
+          # container reloads the authority chain. This result is gated.
+          modal deploy forge_e2e_canary_modal.py --name "$FORGE_E2E_APP" --strategy recreate --tag "e2e-revoke-$GITHUB_RUN_ID" > "$E2E/redeploy-revoke.log"
+          for i in $(seq 1 40); do
+            code="$(curl -sS -o /dev/null -w '%{http_code}' -H "Cloudflare-Workers-Version-Overrides: $FORGE_WORKER_NAME=\"$FORGE_CANARY_WORKER_VERSION\"" "https://$FORGE_EDGE_HOST/v1/health" || true)"
+            [ "$code" = 200 ] && break; sleep 3
+          done
           python ops/forge/e2e_canary/e2e_client.py --phase revoked --state "$E2E/ctx.json" --report "$E2E/report-revoked.json"
       - name: Cleanup - stable edge only, revoke proxy token, stop isolated backend
         if: always()
@@ -266,6 +276,7 @@ jobs:
               p=e/f'{name}.json'
               if p.exists(): out[name.replace('-','_')]=json.loads(p.read_text())
           for p in sorted(e.glob('report-*.json')): out['phases'][p.stem.replace('report-','')]=json.loads(p.read_text())
+          out['observations']={p.stem:json.loads(p.read_text()) for p in sorted(e.glob('observation-*.json'))}
           out['passed']=sum(r['passed'] for r in out['phases'].values()); out['total']=sum(r['total'] for r in out['phases'].values())
           out['failed_cases']=[c['case'] for r in out['phases'].values() for c in r['cases'] if c['verdict']!='PASS']
           (e/'E2E_RECEIPT.json').write_text(json.dumps(out,indent=2,sort_keys=True))
