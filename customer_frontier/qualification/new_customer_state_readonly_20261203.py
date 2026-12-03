@@ -53,7 +53,14 @@ class API:
   req=urllib.request.Request(BASE+path,method=method,data=data,headers={'Authorization':'Bearer '+self.token,'Content-Type':'application/json','Accept':'application/json'})
   try:
    with self.opener.open(req,timeout=25) as r:status=r.status;raw=r.read(160001)
-  except urllib.error.HTTPError as e:raise Hold('PROVIDER_HTTP_'+str(e.code)) from None
+  except urllib.error.HTTPError as e:
+   kind=next((k for k,(db,sql) in QUERIES.items() if path=='/d1/database/'+db+'/query' and body=={'sql':sql,'params':[]}), 'worker_metadata')
+   try:
+    error=json.loads(e.read(16001));codes=[x['code'] for x in error.get('errors',[]) if isinstance(x,dict) and type(x.get('code')) is int]
+    messages=' '.join(x.get('message','') for x in error.get('errors',[]) if isinstance(x,dict) and isinstance(x.get('message'),str)).lower()
+   except (ValueError,UnicodeError,AttributeError):codes=[];messages=''
+   classification=next((x for x in ['no such table','no such column','no such function','syntax error','not authorized','not allowed','not supported','time travel','invalid'] if x in messages),'unclassified')
+   raise Hold('PROVIDER_HTTP_'+str(e.code)+'_REQUEST_'+str(self.calls)+'_'+kind+'_CODES_'+','.join(map(str,codes))+'_CLASS_'+classification.replace(' ','_')) from None
   except (OSError,TimeoutError):raise Hold('PROVIDER_READBACK_UNAVAILABLE') from None
   need(status==200 and len(raw)<=160000,'PROVIDER_RESPONSE_INVALID')
   try:p=json.loads(raw)
@@ -78,7 +85,10 @@ def inspect(api):
   ident=deployed.active(api,name);need(ident==expected,'ACTIVE_VERSION_DRIFT')
   need(deployed.matches(deployed.version(api,name,ident),bindings),'ACTIVE_BINDING_DRIFT')
  out={}
- for kind,(db,sql) in QUERIES.items():out[kind]=validate(kind,api.call('POST','/d1/database/'+db+'/query',{'sql':sql,'params':[]}))
+ for kind,(db,sql) in QUERIES.items():
+  try:out[kind]=validate(kind,api.call('POST','/d1/database/'+db+'/query',{'sql':sql,'params':[]}))
+  except Hold:
+   print('NEW_SIGNUP_READONLY_PARTIAL='+json.dumps({'completed_queries':list(out),'observations':out,'sql_writes':0,'provider_mutations':0},sort_keys=True));raise
  return {'schema':'musitu.axiom.new-customer-state-readonly.v1','status':'NEW_SIGNUP_STATE_OBSERVED','observations':out,'requests':api.calls,'sql_writes':0,'provider_mutations':0,'credential_or_identity_values_returned':False,'customer_login_accepted':False,'release_status':'NOT_RELEASE'}
 def main():
  need(os.environ.get('GITHUB_REPOSITORY')=='evansmusitu/mft-axiom-build' and os.environ.get('GITHUB_REF')=='refs/heads/ops/axiom-customer-login-readback-20261129','CONTEXT_DENIED')
