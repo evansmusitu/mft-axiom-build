@@ -30,7 +30,6 @@ jobs:
       CLOUDFLARE_ACCOUNT_ID: 93f395f5121954671f92fffa453d6b61
       FORGE_WORKER_NAME: musitu-forge-edge
       FORGE_EDGE_HOST: forge.mftintelligence.com
-      FORGE_STABLE_WORKER_VERSION: 0dec2b5e-c406-4ea5-b6e1-78e45efdd5f3
       FORGE_E2E_APP: musitu-forge-e2e-canary
       FORGE_SOURCE_COMMIT: ada9ba523e3d0ae2778ce7f6be70aa903bfca73c
       FORGE_WORKER_SOURCE_SHA256: 94ec9a7980ffae28820c853f26fc38d21dd7910408291c5626a666d7d48e3f41
@@ -48,6 +47,17 @@ jobs:
           python -m pip install --disable-pip-version-check --quiet 'modal==1.5.5' 'cryptography==50.0.1'
           mkdir -p "$RUNNER_TEMP/e2e" && chmod 700 "$RUNNER_TEMP/e2e"
           echo "E2E=$RUNNER_TEMP/e2e" >> "$GITHUB_ENV"
+      - name: Read the serving edge version
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          python - <<'PY2'
+          import json,os,urllib.request
+          r=urllib.request.Request(f"https://api.cloudflare.com/client/v4/accounts/{os.environ['CLOUDFLARE_ACCOUNT_ID']}/workers/scripts/{os.environ['FORGE_WORKER_NAME']}/deployments",headers={'Authorization':'Bearer '+os.environ['CLOUDFLARE_API_TOKEN']})
+          d=json.load(urllib.request.urlopen(r,timeout=30))['result']['deployments'][0]['versions']
+          assert len(d)==1 and d[0]['percentage']==100, d
+          open(os.environ['GITHUB_ENV'],'a').write('FORGE_STABLE_WORKER_VERSION='+d[0]['version_id']+'\n'); print('serving',d[0]['version_id'])
+          PY2
       - name: Fetch the verified pilot runtime transport and the pinned Worker source
         run: |
           set -euo pipefail
@@ -166,19 +176,21 @@ jobs:
           set -euo pipefail
           umask 077
           modal workspace proxy-tokens create --json > "$E2E/proxy-token.json"
-          python - <<'PY'
+          python - <<'PY2'
           import json,os,pathlib
-          e=pathlib.Path(os.environ['E2E']); vals=[]
-          def walk(x):
-              if isinstance(x,dict): [walk(v) for v in x.values()]
-              elif isinstance(x,list): [walk(v) for v in x]
-              elif isinstance(x,str): vals.append(x)
-          walk(json.loads((e/'proxy-token.json').read_text()))
-          keys=[x for x in vals if x.startswith('wk-')]; secs=[x for x in vals if x.startswith('ws-')]
-          assert len(keys)==1 and len(secs)==1, 'proxy_token_shape_invalid'
-          print('::add-mask::'+keys[0]); print('::add-mask::'+secs[0])
-          (e/'proxy-key').write_text(keys[0]); (e/'proxy-secret').write_text(secs[0])
-          PY
+          e=pathlib.Path(os.environ['E2E']); d=json.loads((e/'proxy-token.json').read_text())
+          k,s=d.get('Modal-Key',''),d.get('Modal-Secret','')
+          assert k.startswith('wk-') and s.startswith('ws-'), 'proxy_token_shape_invalid'
+          print('::add-mask::'+k); print('::add-mask::'+s)
+          (e/'proxy-key').write_text(k); (e/'proxy-secret').write_text(s)
+          PY2
+          # The workspace has RBAC: a new proxy token authenticates nowhere until allowed in an environment.
+          modal workspace proxy-tokens allow "$(cat "$E2E/proxy-key")" main
+          for i in $(seq 1 12); do
+            code="$(curl -sS -o /dev/null -w '%{http_code}' -H "Modal-Key: $(cat "$E2E/proxy-key")" -H "Modal-Secret: $(cat "$E2E/proxy-secret")" "$(cat "$E2E/modal-url.txt")/v1/health" || true)"
+            [ "$code" = 200 ] && break; sleep 5
+          done
+          echo "canary backend accepts the scoped proxy token: HTTP $code"; test "$code" = 200
           rm -f "$E2E/proxy-token.json"
           python ops/forge/e2e_canary/worker_version.py stage | tee "$E2E/stage.out"
           echo "FORGE_CANARY_WORKER_VERSION=$(sed -n 's/^CANARY_VERSION=//p' "$E2E/stage.out")" >> "$GITHUB_ENV"
@@ -232,11 +244,12 @@ jobs:
           MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           FORGE_E2E_WORKER_STATE: ${{ runner.temp }}/e2e/worker-stage.json
+          FORGE_SOURCE_COMMIT: ada9ba523e3d0ae2778ce7f6be70aa903bfca73c
         run: |
           set +e
-          python ops/forge/e2e_canary/worker_version.py restore; echo "RESTORE_RC=$?" >> "$GITHUB_ENV"
+          REBASELINE_OUT="$E2E/rebaseline.json" python ops/forge/edge_canary/rebaseline.py; echo "RESTORE_RC=$?" >> "$GITHUB_ENV"
           if [ -s "$E2E/proxy-key" ]; then modal workspace proxy-tokens delete -y "$(cat "$E2E/proxy-key")" >/dev/null 2>&1; echo "PROXY_DELETE_RC=$?" >> "$GITHUB_ENV"; fi
-          yes | modal app stop "$FORGE_E2E_APP" >/dev/null 2>&1; echo "APP_STOP_RC=$?" >> "$GITHUB_ENV"
+          modal app stop -y "$FORGE_E2E_APP" > "$E2E/app-stop.log" 2>&1; echo "APP_STOP_RC=$?" >> "$GITHUB_ENV"
           rm -f "$E2E/proxy-key" "$E2E/proxy-secret" "$E2E/codes.json" "$E2E/ctx.json"
           true
       - name: Assemble receipt (no secrets)
@@ -249,7 +262,7 @@ jobs:
             'canary_worker_version':os.environ.get('FORGE_CANARY_WORKER_VERSION'),'anonymous_direct_modal_http':os.environ.get('ANON_MODAL_HTTP'),
             'cleanup':{'restore_rc':os.environ.get('RESTORE_RC'),'proxy_token_delete_rc':os.environ.get('PROXY_DELETE_RC'),'app_stop_rc':os.environ.get('APP_STOP_RC')},
             'synthetic_identities_only':True,'field_evidence':False,'production_authorized':False,'phases':{}}
-          for name in ('probe','enroll','worker-stage','revoke'):
+          for name in ('probe','enroll','worker-stage','revoke','rebaseline'):
               p=e/f'{name}.json'
               if p.exists(): out[name.replace('-','_')]=json.loads(p.read_text())
           for p in sorted(e.glob('report-*.json')): out['phases'][p.stem.replace('report-','')]=json.loads(p.read_text())
