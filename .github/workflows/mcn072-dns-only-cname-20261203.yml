@@ -50,7 +50,7 @@ jobs:
           def call(path,token,opener,method="GET",body=None):
             prefix=f"/client/v4/zones/"
             if method=="GET":
-              if path!="/client/v4/zones?per_page=100&page=1" and not (
+              if path!="/client/v4/zones?name=mftintelligence.com&status=active&per_page=100&page=1" and not (
                path.startswith(prefix) and path.endswith(
                  "/dns_records?name="+urllib.parse.quote(HOST,safe="")+"&per_page=100&page=1")):
                 raise base.ProbeFailure("UNAPPROVED_GET")
@@ -93,11 +93,13 @@ jobs:
             if not 12<=len(token)<=4096 or any(c.isspace() for c in token):
               raise base.ProbeFailure("TOKEN_UNAVAILABLE")
             opener=urllib.request.build_opener(base.NoRedirect())
-            z=call("/client/v4/zones?per_page=100&page=1",token,opener)
+            z=call("/client/v4/zones?name=mftintelligence.com&status=active&per_page=100&page=1",token,opener)
             zones=z.get("result")
             info=z.get("result_info")
             if (type(zones)!=list or len(zones)!=1 or type(info)!=dict or info.get("total_pages")!=1 or
-                zones[0].get("name")!=ZONE or zones[0].get("status")!="active"):
+                info.get("total_count")!=1 or type(zones[0])!=dict or
+                zones[0].get("name")!=ZONE or zones[0].get("status")!="active" or
+                type(zones[0].get("account"))!=dict or zones[0]["account"].get("id")!=base.ACCOUNT):
               raise base.ProbeFailure("ZONE_IDENTITY_INVALID")
             zid=zones[0].get("id")
             if type(zid)!=str or not base.ID_RE.fullmatch(zid):
