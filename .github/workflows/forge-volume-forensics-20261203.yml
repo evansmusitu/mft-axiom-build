@@ -1,0 +1,83 @@
+name: MUSITU FORGE custody volume forensics and concurrent-writer probe (FORGE-only)
+
+# Read-only forensics of the isolated e2e qualification volumes (synthetic identities
+# only) plus a scratch-volume probe of Modal Volume v1 commit semantics. Prints event
+# types, subjects, counts and chain linkage only. Never reads the pilot volume, never
+# prints key material, and deletes only its own musitu-forge-lww-probe-* scratch volume.
+
+on:
+  push:
+    branches: [forge/edge-canary-20261203]
+    paths:
+      - '.github/workflows/forge-volume-forensics-20261203.yml'
+      - 'ops/forge/e2e_canary/volume_lww_probe.py'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: forge-edge-canary
+  cancel-in-progress: false
+
+jobs:
+  forensics:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+      MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+      OUT: ${{ runner.temp }}/forensics
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12.13'
+      - run: python -m pip install --disable-pip-version-check --quiet 'modal==1.5.5'
+      - name: Inventory FORGE apps and volumes (names and states only)
+        run: |
+          set -euo pipefail
+          mkdir -p "$OUT"
+          modal app list --json | python -c "import json,sys;d=json.load(sys.stdin);rows=[{k:a.get(k) for k in a if k.lower() in ('description','name','state','created at','stopped at','tasks','app id')} for a in d if 'musitu-forge' in json.dumps(a)];print(json.dumps(rows,indent=1));json.dump(rows,open('$OUT/apps.json','w'),indent=1)"
+          modal volume list --json | python -c "import json,sys;d=json.load(sys.stdin);rows=[a for a in d if 'musitu-forge' in json.dumps(a)];print(json.dumps(rows,indent=1));json.dump(rows,open('$OUT/volumes.json','w'),indent=1)"
+      - name: Custody ledger of each e2e qualification volume after its run ended
+        run: |
+          set -euo pipefail
+          for run in 47048801638 47050465281 47051105433; do
+            vol="musitu-forge-e2e-canary-state-$run"
+            if modal volume get --force "$vol" custody/FIELD_PILOT_CUSTODY.jsonl "$OUT/ledger-$run.jsonl" >/dev/null 2>&1; then
+              modal volume ls --json "$vol" custody > "$OUT/ls-custody-$run.json" 2>/dev/null || true
+            else
+              echo "$vol: ledger not retrievable"
+            fi
+          done
+          python - <<'PY'
+          import json, os, pathlib
+          out = pathlib.Path(os.environ['OUT']); summary = {}
+          for p in sorted(out.glob('ledger-*.jsonl')):
+              run = p.stem.split('-', 1)[1]
+              rows = [json.loads(l) for l in p.read_text().splitlines() if l.strip()]
+              prev, linked = '0' * 64, True
+              for r in rows:
+                  linked = linked and r.get('previous_hash') == prev
+                  prev = r.get('record_hash')
+              ls = out / f'ls-custody-{run}.json'
+              summary[run] = {'event_count': len(rows), 'chain_linked': linked,
+                              'events': [[r.get('sequence'), r.get('event_type'), r.get('subject_id'), r.get('created_at')] for r in rows],
+                              'custody_dir_listing': json.loads(ls.read_text()) if ls.exists() and ls.stat().st_size else None}
+              p.unlink()
+          text = json.dumps(summary, indent=2, sort_keys=True); print(text); (out / 'ledger_summary.json').write_text(text)
+          PY
+      - name: Modal Volume v1 concurrent-writer probe (scratch volume)
+        run: |
+          set -euo pipefail
+          cd ops/forge/e2e_canary
+          FORGE_LWW_VOLUME="musitu-forge-lww-probe-$GITHUB_RUN_ID" FORGE_LWW_OUT="$OUT/lww_probe.json" python volume_lww_probe.py
+      - name: Delete the scratch probe volume
+        if: always()
+        run: modal volume delete -y "musitu-forge-lww-probe-$GITHUB_RUN_ID" >/dev/null 2>&1 && echo "scratch volume deleted" || echo "scratch volume not deleted"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: forge-volume-forensics
+          path: ${{ runner.temp }}/forensics
+          retention-days: 30
