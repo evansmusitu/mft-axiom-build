@@ -1,4 +1,4 @@
-name: MUSITU MCN072 dedicated DNS-only Railway TCP CNAME provisioning
+name: MUSITU MCN072 dedicated DNS-only Railway TCP CNAME provisioning (scoped DNS token)
 on:
   push:
     branches:
@@ -29,7 +29,7 @@ jobs:
       - name: Ensure one isolated DNS-only CNAME with exact noncollision guard
         shell: bash
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_MCN072_DNS_EDIT_TOKEN }}
         run: |
           set -euo pipefail
           umask 077
