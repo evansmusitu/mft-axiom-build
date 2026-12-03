@@ -19,9 +19,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git hash-object customer_frontier/qualification/existing_customer_ownership_prerequisites_readonly_20261203.py)" = '28d92bf0b237d9e6e59da6291b38f85466ff0598'
-          test "$(git hash-object customer_frontier/qualification/account_link_failure_readonly_20261203.py)" = '2ababa0f6ad260523f3864e5b8fb673b6b18e14e'
-          test "$(git hash-object customer_frontier/qualification/test_account_link_failure_readonly_20261203.py)" = '40a4d38855bdbade41d810a0c4a496d84ba96ddc'
+          test "$(git hash-object customer_frontier/qualification/existing_customer_ownership_prerequisites_readonly_20261203.py)" = '887b320ddc16fe63753ad50f1523fb7cc6221ed0'
+          test "$(git hash-object customer_frontier/qualification/account_link_failure_readonly_20261203.py)" = '5f3f722995049c06c8d1e676450d03958a37ec19'
+          test "$(git hash-object customer_frontier/qualification/test_account_link_failure_readonly_20261203.py)" = '7ddb26c0718149728905112293564bcc355d8651'
           python3 -m unittest discover -s customer_frontier/qualification -p test_account_link_failure_readonly_20261203.py -v
           python3 -m unittest discover -s customer_frontier/qualification -p test_existing_customer_ownership_prerequisites_readonly_20261203.py -v
       - name: Read scalar canonical state and account-ID shape only, without credential replay
@@ -32,3 +32,4 @@ jobs:
           set -e
           python3 customer_frontier/qualification/stage_canonical_aggregate_readonly.py
           python3 customer_frontier/qualification/account_link_failure_readonly_20261203.py
+# Also inspect the live staging engine clock expression used by the final atomic session guard; no row values.

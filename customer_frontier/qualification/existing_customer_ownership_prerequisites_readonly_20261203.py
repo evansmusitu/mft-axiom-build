@@ -46,6 +46,7 @@ UUID_COUNTS_SQL = """SELECT count(DISTINCT c.id) AS eligible_accounts,
  AND (k.expires_at IS NULL OR k.expires_at>strftime('%Y-%m-%dT%H:%M:%fZ','now'))
  AND substr(k.id,1,13)!='oauth_access_' AND coalesce(k.label,'')!='chatgpt-oauth-access'"""
 SQL_ALLOWED = {SCHEMA_SQL, COUNT_SQL, UUID_COUNTS_SQL, *TABLE_COLUMNS.values()}
+CLOCK_SQL = "SELECT CAST(unixepoch('subsec')*1000 AS INTEGER) AS d1_clock_ms, CAST(strftime('%s','now') AS INTEGER)*1000+CAST(substr(strftime('%f','now'),4,3) AS INTEGER) AS portable_clock_ms"
 COUNT_NAMES = {'customer_count', 'active_customer_count', 'eligible_legacy_key_count', 'customers_with_eligible_legacy_key'}
 
 class Hold(Exception): pass
@@ -56,6 +57,7 @@ def need(ok, code):
  if not ok: raise Hold(code)
 
 def allowed(method, path, body=None):
+ if method=='POST' and path=='/d1/database/'+STAGING_DB+'/query':return body=={'sql':CLOCK_SQL,'params':[]}
  if method == 'GET':
   return body is None and (path == '/workers/domains' or
    re.fullmatch(r'/workers/scripts/[A-Za-z0-9_-]{1,64}/settings', path) is not None or

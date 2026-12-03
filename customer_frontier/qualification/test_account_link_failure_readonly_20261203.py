@@ -21,4 +21,8 @@ class FailureReadOnlyTests(unittest.TestCase):
   self.assertFalse(p.allowed('POST','/d1/database/'+p.STAGING_DB+'/query',{'sql':p.UUID_COUNTS_SQL,'params':[]}))
   self.assertFalse(p.allowed('POST','/d1/database/'+p.EXPECTED_CUSTOMER_DB+'/query',{'sql':p.UUID_COUNTS_SQL,'params':['credential']}))
 
+ def test_staging_clock_probe_cannot_be_used_for_arbitrary_customer_or_session_queries(self):
+  self.assertTrue(p.allowed('POST','/d1/database/'+p.STAGING_DB+'/query',{'sql':p.CLOCK_SQL,'params':[]}))
+  self.assertFalse(p.allowed('POST','/d1/database/'+p.STAGING_DB+'/query',{'sql':'SELECT * FROM customer_idp_sessions_v1','params':[]}))
+
 if __name__=='__main__':unittest.main()
