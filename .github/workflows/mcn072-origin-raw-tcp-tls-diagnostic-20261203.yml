@@ -1,0 +1,78 @@
+name: MCN072 raw TCP TLS failure discrimination (no secrets/no Queue)
+on:
+  push:
+    branches:
+      - audit/mcn072-encrypted-consumer-identity-20261201
+    paths:
+      - .github/workflows/mcn072-origin-raw-tcp-tls-diagnostic-20261203.yml
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - name: Probe raw TCP reachability and TLS failure without any mTLS client identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -B - <<'PY'
+          import socket,subprocess,hashlib,json,datetime
+          from pathlib import Path
+          public_name="mcn072-qualification-origin.mftintelligence.com"
+          proxy_name="reseau.proxy.rlwy.net"
+          result={"schema":"musitu.mcn072.tcp_tls_failure_discrimination.v1",
+            "at_utc":datetime.datetime.now(datetime.timezone.utc).isoformat(),
+            "port":51426,"no_credentials":True,"no_queue_messages":True,
+            "mcn072":"NO_GO","commercial_ga":"NO_GO","tests":[]}
+          for host in (public_name,proxy_name):
+            one={"host":host}
+            try:
+              infos=socket.getaddrinfo(host,51426,type=socket.SOCK_STREAM)
+              one["resolved_addresses"]=sorted(set(x[4][0] for x in infos))[:8]
+            except Exception as e:
+              one["dns_error_type"]=type(e).__name__
+            try:
+              c=socket.create_connection((host,51426),timeout=8)
+              c.close()
+              one["tcp_connect"]=True
+            except Exception as e:
+              one["tcp_connect"]=False
+              one["tcp_error_type"]=type(e).__name__
+              one["tcp_error_number"]=getattr(e,"errno",None)
+            try:
+              p=subprocess.run(["openssl","s_client","-brief",
+                 "-connect",f"{host}:51426","-servername",public_name,
+                 "-tls1_3","-verify_hostname",public_name],input="",
+                 capture_output=True,text=True,timeout=14)
+              one["openssl_exit_code"]=p.returncode
+              one["openssl_stdout_tail"]=p.stdout[-900:]
+              one["openssl_stderr_tail"]=p.stderr[-900:]
+            except Exception as e:
+              one["openssl_error_type"]=type(e).__name__
+            try:
+              p=subprocess.run(["curl","-sSv","--max-time","12","--request","GET",
+                 f"https://{host}:51426/_private/mcn072/queue-intake"],
+                 capture_output=True,text=True,timeout=16)
+              one["curl_exit_code"]=p.returncode
+              one["curl_stderr_tail"]=p.stderr[-1050:]
+            except Exception as e:
+              one["curl_error_type"]=type(e).__name__
+            result["tests"].append(one)
+          b=(json.dumps(result,sort_keys=True,indent=2)+"\n").encode()
+          p=Path("mcn072-raw-tcp-tls-diagnostic.json")
+          p.write_bytes(b)
+          Path(str(p)+".sha256").write_text(hashlib.sha256(b).hexdigest()+"  "+p.name+"\n")
+          for o in result["tests"]:
+            print("MCN072_RAW_TCP_DIAG",o["host"],"TCP",o.get("tcp_connect"),
+              "OPENSSL",o.get("openssl_exit_code"),"CURL",o.get("curl_exit_code"),"NO_GO")
+          PY
+      - name: Save diagnostic
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: mcn072-raw-tcp-tls-discrimination-20261203
+          path: |
+            mcn072-raw-tcp-tls-diagnostic.json
+            mcn072-raw-tcp-tls-diagnostic.json.sha256
+          retention-days: 7
+          if-no-files-found: error
