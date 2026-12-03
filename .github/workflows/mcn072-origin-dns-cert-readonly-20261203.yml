@@ -1,0 +1,157 @@
+name: MUSITU MCN072 dedicated origin DNS and client-cert fingerprint GET-only
+on:
+  push:
+    branches:
+      - audit/mcn072-encrypted-consumer-identity-20261201
+    paths:
+      - .github/workflows/mcn072-origin-dns-cert-readonly-20261203.yml
+permissions:
+  contents: read
+concurrency:
+  group: mcn072-origin-dns-cert-readonly-20261203
+  cancel-in-progress: false
+jobs:
+  inspect:
+    if: github.repository == 'evansmusitu/mft-axiom-build' && github.ref == 'refs/heads/audit/mcn072-encrypted-consumer-identity-20261201'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    steps:
+      - name: Checkout pinned provider validator without credentials persisted
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify protected Cloudflare verifier before token injection
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git hash-object qualification/mcn072_cloudflare_consumer_field_diag.py)" = "2e907fb3460d3cc19c6709775bff35fe043d16c8"
+          PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest discover -s tests -p test_mcn072_cloudflare_consumer_field_diag.py -q
+      - name: Read-only DNS occupancy and MCN072 client certificate fingerprint
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 -B - <<'PY'
+          import hashlib,json,os,re,ssl,urllib.request,urllib.error,urllib.parse
+          from datetime import datetime,timezone
+          from pathlib import Path
+          from qualification import mcn072_cloudflare_consumer_field_diag as base
+          zone="mftintelligence.com"
+          origin="mcn072-qualification-origin.mftintelligence.com"
+          target="reseau.proxy.rlwy.net"
+          cert_name="musitu-mcn072-qualification-worker-20261130"
+          receipt={"schema":"musitu.mcn072.tls_origin_preflight_getonly.v1",
+                   "at_utc":datetime.now(timezone.utc).isoformat(),
+                   "desired_origin":origin,"railway_tcp_proxy_domain":target,
+                   "cloudflare_mutations":0,"queue_operations":0,
+                   "origin_dns_status":"NOT_READ","client_certificate_status":"NOT_READ",
+                   "server_certificate_verified":False,"provider_ack_verified":False,
+                   "mcn072":"NO_GO","commercial_ga":"NO_GO"}
+          def get(path,token,opener):
+            if not (path=="/client/v4/zones?per_page=100&page=1" or
+             path==f"/client/v4/accounts/{base.ACCOUNT}/mtls_certificates" or
+             (path.startswith("/client/v4/zones/") and path.endswith(
+                  "dns_records?type=CNAME&name="+urllib.parse.quote(origin,safe="")))):
+              raise base.ProbeFailure("GET_PATH_NOT_ALLOWED")
+            req=urllib.request.Request(base.BASE+path,method="GET",headers={"Accept":"application/json",
+              "Authorization":"Bearer "+token,"User-Agent":"MUSITU-MCN072-TLS-OriginPreflight-GETONLY/1.0"})
+            try:
+              with opener.open(req,timeout=17) as res:
+                status=res.status
+                mime=res.headers.get("Content-Type","").lower()
+                raw=res.read(1048577)
+            except urllib.error.HTTPError as e:
+              return {"status":e.code}
+            if status!=200 or len(raw)>1048576 or "json" not in mime:
+              raise base.ProbeFailure("HTTP_RESPONSE_INVALID")
+            data=json.loads(raw,object_pairs_hook=base.unique_object)
+            if type(data)!=dict or data.get("success") is not True:
+              raise base.ProbeFailure("PROVIDER_ENVELOPE_INVALID")
+            return data
+          try:
+            token=os.environ.get("CLOUDFLARE_API_TOKEN","")
+            if base.sha(base.ACCOUNT)!="68d517b5b40ac48a42707ecc6bdec18e28a12255efc450857f297b3c91e2b6f2":
+              raise base.ProbeFailure("ACCOUNT_IDENTITY_FAIL_CLOSED")
+            if not 12<=len(token)<=4096 or any(ch.isspace() for ch in token):
+              raise base.ProbeFailure("TOKEN_MISSING")
+            opener=urllib.request.build_opener(base.NoRedirect())
+            v=get("/client/v4/zones?per_page=100&page=1",token,opener)
+            zones=v.get("result")
+            if type(zones)!=list or len(zones)!=1 or zones[0].get("name")!=zone:
+              raise base.ProbeFailure("ZONE_AMBIGUOUS_OR_CHANGED")
+            zid=zones[0].get("id")
+            if type(zid)!=str or not base.ID_RE.fullmatch(zid):
+              raise base.ProbeFailure("ZONE_ID_INVALID")
+            path=f"/client/v4/zones/{zid}/dns_records?type=CNAME&name="+urllib.parse.quote(origin,safe="")
+            dns=get(path,token,opener)
+            if dns.get("status"):
+              receipt.update(origin_dns_status="HTTP_DENIED",dns_http_status=dns["status"])
+            else:
+              records=dns.get("result")
+              if type(records)!=list or len(records)>10:
+                raise base.ProbeFailure("DNS_RESULT_INVALID")
+              exact=[x for x in records if type(x)==dict and x.get("name")==origin]
+              if len(exact)>1:raise base.ProbeFailure("DNS_DUPLICATE_RECORDS")
+              if not exact:
+                receipt.update(origin_dns_status="AVAILABLE_NO_CNAME",exact_cname_count=0)
+              else:
+                x=exact[0]
+                receipt.update(origin_dns_status="EXISTING_CNAME",exact_cname_count=1,
+                 dns_only=x.get("proxied") is False,
+                 target_matches=x.get("content")==target,
+                 ttl=x.get("ttl") if type(x.get("ttl"))==int else None)
+            c=get(f"/client/v4/accounts/{base.ACCOUNT}/mtls_certificates",token,opener)
+            if c.get("status"):
+              receipt.update(client_certificate_status="HTTP_DENIED",certificate_http_status=c["status"])
+            else:
+              xs=c.get("result")
+              if type(xs)!=list:raise base.ProbeFailure("MTLS_LIST_INVALID")
+              matches=[x for x in xs if type(x)==dict and x.get("name")==cert_name]
+              if len(matches)!=1:raise base.ProbeFailure("TARGET_CLIENT_CERT_AMBIGUOUS")
+              item=matches[0]
+              receipt.update(client_certificate_status="METADATA_CONFIRMED",
+                  client_cert_name=cert_name,expires_on=item.get("expires_on"),
+                  existing_client_cert_id_sha256=base.sha(str(item.get("id",""))),
+                  certificate_metadata_fields=sorted(item.keys()))
+              pem_candidates=[]
+              for value in (item.get("certificates"),item.get("certificate"),item.get("cert")):
+                if type(value)==str:pem_candidates.append(value)
+                elif type(value)==list:
+                  for part in value:
+                    if type(part)==str:pem_candidates.append(part)
+                    elif type(part)==dict:
+                      for key in ("certificate","cert","pem"):
+                        if type(part.get(key))==str:pem_candidates.append(part[key])
+              certs=[]
+              for part in pem_candidates:
+                certs+=re.findall(r"-----BEGIN CERTIFICATE-----\s+[A-Za-z0-9+/=\s]+-----END CERTIFICATE-----",part)
+              if certs:
+                try:
+                  der=ssl.PEM_cert_to_DER_cert(certs[0])
+                  receipt.update(client_certificate_status="LEAF_FINGERPRINT_OBSERVED",
+                    client_certificate_sha256=hashlib.sha256(der).hexdigest(),
+                    public_leaf_cert_bytes=len(der))
+                except Exception:receipt["client_certificate_status"]="PUBLIC_CERT_DER_PARSE_FAILED"
+          except base.ProbeFailure as e:
+            receipt["blocked_reason_code"]=str(e)
+          except Exception:
+            receipt["blocked_reason_code"]="UNEXPECTED_FAIL_CLOSED"
+          path=Path("mcn072-tls-origin-preflight.json")
+          raw=(json.dumps(receipt,indent=2,sort_keys=True)+"\n").encode()
+          path.write_bytes(raw)
+          Path(str(path)+".sha256").write_text(hashlib.sha256(raw).hexdigest()+"  "+path.name+"\n")
+          print("MCN072_TLS_ORIGIN_PREFLIGHT",receipt["origin_dns_status"],
+                receipt["client_certificate_status"],"GET_ONLY_NO_SECRETS_NO_GO")
+          PY
+      - name: Upload sanitized read-only evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: mcn072-tls-origin-preflight-20261203
+          path: |
+            mcn072-tls-origin-preflight.json
+            mcn072-tls-origin-preflight.json.sha256
+          retention-days: 7
+          if-no-files-found: warn
