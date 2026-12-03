@@ -5,12 +5,10 @@ name: MUSITU FORGE edge re-baseline (latest uploaded == deployed)
 # origin, smoke-tests it at 0% through the production domain, then promotes it so the
 # latest uploaded version is the deployed one. Previous version keeps serving on failure.
 
+# Dispatch-only since 2026-12-03 so that editing rebaseline.py never starts an extra
+# re-baseline next to the e2e cleanup or the token-hygiene workflow.
 on:
-  push:
-    branches: [forge/edge-canary-20261203]
-    paths:
-      - 'ops/forge/edge_canary/rebaseline.py'
-      - '.github/workflows/forge-edge-rebaseline-20261203.yml'
+  workflow_dispatch:
 
 permissions:
   contents: read

@@ -14,7 +14,14 @@ fresh version of the pinned hardened source with:
     by the pilot before upload.
 It is staged at 0% next to the deployed version, smoke-tested through the production
 domain with a version override, then promoted. Any failure leaves the deployed version
-serving 100%. Token values are masked and never written to artifacts.
+serving 100%, including a failure to mint the fresh token (the stale canary is then
+removed from the split). Token values are masked and never written to artifacts.
+
+Token custody: each version uploaded here carries `tok:<first 32 hex of sha256(token
+ID)>` in its workers/message annotation. After a successful promotion, the proxy token
+of the version it replaced is deleted when it can be identified uniquely (by that tag,
+or for versions uploaded before tagging by FORGE_SUPERSEDED_TOKEN_WINDOW="start,end",
+its exact creation window), so re-baselines do not accumulate live pilot credentials.
 """
 from __future__ import annotations
 
@@ -22,6 +29,7 @@ import hashlib
 import http.client
 import json
 import os
+import re
 import secrets
 import ssl
 import subprocess
@@ -101,10 +109,18 @@ def modal(*args, capture=True):
     return subprocess.run(["modal", *args], capture_output=capture, text=True, timeout=180)
 
 
+def token_tag(token_id: str) -> str:
+    return hashlib.sha256(token_id.encode()).hexdigest()[:32]
+
+
+def _redacted(text: str) -> str:
+    return re.sub(r"\bw[ks]-[A-Za-z0-9]+", "<redacted>", text or "")[-300:]
+
+
 def fresh_proxy_token():
     created = modal("workspace", "proxy-tokens", "create", "--json")
     if created.returncode != 0:
-        raise SystemExit("proxy_token_create_failed")
+        raise SystemExit("proxy_token_create_failed:" + _redacted(created.stderr).strip().replace("\n", " "))
     data = json.loads(created.stdout)
     key, secret = data.get("Modal-Key", ""), data.get("Modal-Secret", "")
     if not key.startswith("wk-") or not secret.startswith("ws-"):
@@ -184,6 +200,51 @@ def upload(source, origin, key, secret, message):
     return result["result"]["id"]
 
 
+def version_message(version_id) -> str:
+    found = cf(f"/accounts/{ACCOUNT_ID}/workers/scripts/{WORKER}/versions/{version_id}")
+    result = found.get("result") or {}
+    annotations = result.get("annotations") or (result.get("metadata") or {}).get("annotations") or {}
+    return str(annotations.get("workers/message") or "")
+
+
+def retire_superseded_token(replaced_version, new_tag):
+    """Delete the proxy token of the version this re-baseline replaced, if uniquely identified."""
+    import modal as modal_sdk
+
+    tokens = modal_sdk.Workspace.from_context().proxy_tokens.list()
+    record = {"replaced_version": replaced_version, "tokens_before": len(tokens), "retired": False}
+    match = re.search(r"tok:([0-9a-f]{32})", version_message(replaced_version))
+    window = os.environ.get("FORGE_SUPERSEDED_TOKEN_WINDOW", "").strip()
+    if match:
+        record["method"] = "version_annotation"
+        candidates = [t for t in tokens if token_tag(t.token_id) == match.group(1)]
+    elif window:
+        start, end = (datetime.fromisoformat(x.strip()) for x in window.split(","))
+        record.update({"method": "creation_window", "window": [start.isoformat(), end.isoformat()]})
+        candidates = [t for t in tokens if start <= t.created_at <= end]
+    else:
+        record.update({"method": None, "reason": "superseded_token_unidentified"})
+        return record
+    candidates = [t for t in candidates if token_tag(t.token_id) != new_tag]
+    record["candidates"] = len(candidates)
+    if len(candidates) != 1:
+        record["reason"] = "superseded_token_not_uniquely_identified"
+        return record
+    deleted = modal("workspace", "proxy-tokens", "delete", "-y", candidates[0].token_id)
+    record["retired"] = deleted.returncode == 0
+    record["retired_token_tag_prefix"] = token_tag(candidates[0].token_id)[:12]
+    record["tokens_after"] = len(modal_sdk.Workspace.from_context().proxy_tokens.list())
+    return record
+
+
+def write_receipt(receipt) -> None:
+    receipt["finished_utc"] = now()
+    out = os.environ.get("REBASELINE_OUT", "forge-edge-rebaseline.json")
+    with open(out, "w") as handle:
+        json.dump(receipt, handle, indent=2, sort_keys=True)
+    print(json.dumps({k: receipt.get(k) for k in ("result", "failure", "before", "after", "new_version", "superseded_token")}, indent=2))
+
+
 def main() -> int:
     import modal as modal_sdk
 
@@ -203,12 +264,22 @@ def main() -> int:
     origin = modal_sdk.Function.from_name(PILOT_APP, "forge_custody").get_web_url()
     if hashlib.sha256(origin.encode()).hexdigest() != stable_fp["MODAL_ORIGIN"]["value_sha256"]:
         raise SystemExit("pilot_origin_does_not_match_serving_version")
-    key, secret = fresh_proxy_token()
+    try:
+        key, secret = fresh_proxy_token()
+    except SystemExit as exc:
+        receipt.update({"result": "FAIL", "failure": str(exc)})
+        if len(split) > 1:
+            receipt["restore"] = deploy([(stable, 100)], "FORGE edge re-baseline could not mint a token: stable only", force=True)
+        split, latest = deployed()
+        receipt["after"] = {"split": split, "latest_uploaded": latest}
+        write_receipt(receipt)
+        return 1
     try:
         receipt["fresh_token_accepted_by_pilot"] = pilot_accepts(origin, key, secret)
         if not receipt["fresh_token_accepted_by_pilot"]:
             raise SystemExit("fresh_token_not_accepted")
-        new = upload(source, origin, key, secret, "FORGE edge re-baseline: fresh pilot proxy token, latest == deployed")
+        new = upload(source, origin, key, secret,
+                     f"FORGE edge re-baseline {os.environ.get('GITHUB_RUN_ID', 'local')} tok:{token_tag(key)}")
         new_fp = fingerprint(new)
         receipt["new_version"] = new
         receipt["non_secret_bindings_identical"] = all(new_fp.get(n) == stable_fp.get(n) for n in INHERITED + ["MODAL_ORIGIN"])
@@ -229,18 +300,20 @@ def main() -> int:
         split, latest = deployed()
         receipt["after"] = {"split": split, "latest_uploaded": latest}
         ok = split == [{"version_id": new, "percentage": 100}] and latest == new and all(c["verdict"] == "PASS" for c in receipt["post_promote"])
-        receipt["result"] = "PASS" if ok else "FAIL"
+        if not ok:
+            raise SystemExit("rebaseline_post_promote_failed")
+        receipt["result"] = "PASS"
+        try:
+            receipt["superseded_token"] = retire_superseded_token(stable, token_tag(key))
+        except Exception as exc:  # never fail a promoted re-baseline on token hygiene
+            receipt["superseded_token"] = {"retired": False, "reason": "retirement_error:" + type(exc).__name__}
     except SystemExit as exc:
         receipt["result"] = "FAIL"
         receipt["failure"] = str(exc)
         receipt["restore"] = deploy([(stable, 100)], "FORGE edge re-baseline failed: previous version only", force=True)
         modal("workspace", "proxy-tokens", "delete", "-y", key)
         receipt["fresh_token_deleted_after_failure"] = True
-    receipt["finished_utc"] = now()
-    out = os.environ.get("REBASELINE_OUT", "forge-edge-rebaseline.json")
-    with open(out, "w") as handle:
-        json.dump(receipt, handle, indent=2, sort_keys=True)
-    print(json.dumps({k: receipt.get(k) for k in ("result", "failure", "before", "after", "new_version")}, indent=2))
+    write_receipt(receipt)
     return 0 if receipt["result"] == "PASS" else 1
 
 
