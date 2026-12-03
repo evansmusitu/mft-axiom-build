@@ -1,0 +1,150 @@
+name: MUSITU MCN072 existing Cloudflare secret auth scope GET-only
+on:
+  push:
+    branches:
+      - audit/mcn072-encrypted-consumer-identity-20261201
+    paths:
+      - .github/workflows/mcn072-global-vs-bearer-auth-scope-20261203.yml
+permissions:
+  contents: read
+concurrency:
+  group: mcn072-global-vs-bearer-auth-scope-20261203
+  cancel-in-progress: false
+jobs:
+  inspect:
+    if: github.repository == 'evansmusitu/mft-axiom-build' && github.ref == 'refs/heads/audit/mcn072-encrypted-consumer-identity-20261201'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    steps:
+      - name: Checkout pinned verifier without persisted credentials
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify pinned provider helper and regression tests before secret injection
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git hash-object qualification/mcn072_cloudflare_consumer_field_diag.py)" = "2e907fb3460d3cc19c6709775bff35fe043d16c8"
+          PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest discover -s tests -p test_mcn072_cloudflare_consumer_field_diag.py -q
+      - name: Compare three named existing secrets, GET only, never echo values
+        shell: bash
+        env:
+          CF_EMAIL: ${{ secrets.CLOUDFLARE_EMAIL }}
+          CF_GLOBAL_KEY: ${{ secrets.CLOUDFLARE_GLOBAL_API_KEY }}
+          CF_BEARER: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          umask 077
+          PYTHONDONTWRITEBYTECODE=1 python3 -B - <<'PY'
+          import hashlib,json,os,urllib.error,urllib.parse,urllib.request
+          from datetime import datetime,timezone
+          from pathlib import Path
+          from qualification import mcn072_cloudflare_consumer_field_diag as base
+
+          ZONE="mftintelligence.com"
+          PATH="/client/v4/zones?name="+urllib.parse.quote(ZONE,safe="")+"&status=active&per_page=100&page=1"
+          report={"schema":"musitu.mcn072.existing_cloudflare_auth_scope_getonly.v1",
+                  "timestamp":datetime.now(timezone.utc).isoformat(),
+                  "secrets_present":{},"global_key":{},"bearer":{},
+                  "cloudflare_mutations":0,"queue_operations":0,
+                  "secret_values_exported":False,"mcn072":"NO_GO","commercial_ga":"NO_GO"}
+          email=os.environ.get("CF_EMAIL","")
+          global_key=os.environ.get("CF_GLOBAL_KEY","")
+          bearer=os.environ.get("CF_BEARER","")
+          report["secrets_present"]={
+             "CLOUDFLARE_EMAIL":bool(email),
+             "CLOUDFLARE_GLOBAL_API_KEY":bool(global_key),
+             "CLOUDFLARE_API_TOKEN":bool(bearer)}
+          if base.sha(base.ACCOUNT)!="68d517b5b40ac48a42707ecc6bdec18e28a12255efc450857f297b3c91e2b6f2":
+            raise SystemExit("ACCOUNT_PIN_MISMATCH_BEFORE_ANY_REQUEST")
+          opener=urllib.request.build_opener(base.NoRedirect())
+          def perform(path,kind):
+            if path!="/client/v4/user" and path!=PATH and not (
+                path.startswith("/client/v4/zones/") and path.endswith(
+                "/dns_records?name="+urllib.parse.quote(
+                  "mcn072-qualification-origin.mftintelligence.com",safe="")+"&per_page=100&page=1")):
+              raise base.ProbeFailure("READ_PATH_NOT_ALLOWLISTED")
+            if kind=="global":
+              headers={"X-Auth-Email":email,"X-Auth-Key":global_key}
+            else:
+              headers={"Authorization":"Bearer "+bearer}
+            req=urllib.request.Request(base.BASE+path,method="GET",
+               headers={**headers,"Accept":"application/json",
+                 "User-Agent":"MUSITU-MCN072-CloudflareCredentialScope-GETOnly/1.0"})
+            try:
+              with opener.open(req,timeout=18) as h:
+                status=h.status
+                mime=h.headers.get("Content-Type","").lower()
+                raw=h.read(131073)
+            except urllib.error.HTTPError as e:
+              status=e.code
+              mime=e.headers.get("Content-Type","").lower()
+              raw=e.read(131073)
+            except Exception:
+              return {"status":"TRANSPORT_ERROR"}
+            out={"http_status":status}
+            if len(raw)>131072 or "json" not in mime:
+              out["valid_json"]=False
+              return out
+            try:
+              d=json.loads(raw,object_pairs_hook=base.unique_object)
+            except Exception:
+              out["valid_json"]=False
+              return out
+            out["provider_success"]=d.get("success") is True if type(d)==dict else False
+            if type(d)==dict and type(d.get("errors"))==list:
+              out["provider_error_codes"]=[x.get("code") for x in d["errors"][:4] if type(x)==dict and type(x.get("code"))==int]
+            if path==PATH and status==200 and out["provider_success"]:
+              v=d.get("result")
+              info=d.get("result_info")
+              if type(v)==list and len(v)==1 and type(v[0])==dict and v[0].get("name")==ZONE:
+                z=v[0]
+                out["zone_active"]=z.get("status")=="active"
+                out["zone_account_matches_queue"]=type(z.get("account"))==dict and z["account"].get("id")==base.ACCOUNT
+                out["zone_id_sha256"]=base.sha(str(z.get("id","")))
+                if type(z.get("id"))==str and base.ID_RE.fullmatch(z["id"]):
+                  out["_zone_id"]=z["id"]
+                out["zone_listing_complete"]=type(info)==dict and info.get("total_pages")==1 and info.get("total_count")==1
+            if "/dns_records?" in path and status==200 and out["provider_success"]:
+              v=d.get("result");info=d.get("result_info")
+              out["dns_record_count"]=len(v) if type(v)==list else None
+              out["dns_list_complete"]=type(info)==dict and info.get("total_pages")==1 and type(v)==list and info.get("total_count")==len(v)
+              if type(v)==list and len(v)==1 and type(v[0])==dict:
+                out["record_matches_approved_target"]=v[0].get("type")=="CNAME" and v[0].get("content")=="reseau.proxy.rlwy.net" and v[0].get("proxied") is False
+            return out
+          try:
+            if len(email)>=3 and 15<=len(global_key)<=4096 and not any(c.isspace() for c in global_key):
+              report["global_key"]["user_get"]=perform("/client/v4/user","global")
+              z=perform(PATH,"global")
+              zid=z.pop("_zone_id",None)
+              report["global_key"]["zones_get"]=z
+              if zid and z.get("zone_account_matches_queue") and z.get("zone_listing_complete"):
+                report["global_key"]["dns_get"]=perform(
+                   f"/client/v4/zones/{zid}/dns_records?name=mcn072-qualification-origin.mftintelligence.com&per_page=100&page=1","global")
+            if 12<=len(bearer)<=4096 and not any(c.isspace() for c in bearer):
+              z=perform(PATH,"bearer")
+              zid=z.pop("_zone_id",None)
+              report["bearer"]["zones_get"]=z
+              if zid and z.get("zone_account_matches_queue") and z.get("zone_listing_complete"):
+                report["bearer"]["dns_get"]=perform(
+                   f"/client/v4/zones/{zid}/dns_records?name=mcn072-qualification-origin.mftintelligence.com&per_page=100&page=1","bearer")
+          except Exception:
+            report["diagnostic_error"]="FAIL_CLOSED"
+          out=Path("mcn072-existing-secret-auth-scope.json")
+          blob=(json.dumps(report,sort_keys=True,indent=2)+"\n").encode()
+          out.write_bytes(blob)
+          Path(str(out)+".sha256").write_text(hashlib.sha256(blob).hexdigest()+"  "+out.name+"\n")
+          print("MCN072_GLOBAL_SCOPE_READ",report["global_key"].get("zones_get",{}).get("http_status","NA"),
+                "MCN072_BEARER_SCOPE_READ",report["bearer"].get("zones_get",{}).get("http_status","NA"),
+                "GET_ONLY_NO_GO_NO_SECRET_VALUES")
+          PY
+      - name: Upload only sanitized scope results
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: mcn072-cloudflare-existing-secret-auth-scope-20261203
+          path: |
+            mcn072-existing-secret-auth-scope.json
+            mcn072-existing-secret-auth-scope.json.sha256
+          if-no-files-found: warn
+          retention-days: 7
