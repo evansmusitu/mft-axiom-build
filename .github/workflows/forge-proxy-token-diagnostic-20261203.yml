@@ -55,6 +55,11 @@ jobs:
           PY
           rm -f "$RUNNER_TEMP/t.json"
           URL="$(python -c "import modal;print(modal.Function.from_name('musitu-forge-private-staging','forge_custody').get_web_url())")"
+          modal environment list --json > "$RUNNER_TEMP/envs.json"
+          ENV_NAME="$(python -c "import json,os;d=json.load(open(os.environ['RUNNER_TEMP']+'/envs.json'));rows=d if isinstance(d,list) else [];print('fields',sorted(rows[0].keys()) if rows else None, file=__import__('sys').stderr);dflt=[r for r in rows if str(r.get('default','')).lower() in ('true','yes','1') or r.get('is_default')];print((dflt or rows)[0].get('name'))")"
+          echo "environments listed: $(python -c "import json,os;d=json.load(open(os.environ['RUNNER_TEMP']+'/envs.json'));print(len(d))"); default/pilot environment: $ENV_NAME"
+          modal app list --json -e "$ENV_NAME" | python -c "import json,sys;d=json.load(sys.stdin);print('pilot app in env:',any('musitu-forge-private-staging' in json.dumps(a) for a in d))"
+          modal workspace proxy-tokens allow "$(cat "$RUNNER_TEMP/k")" "$ENV_NAME" && echo "fresh token allowed in pilot environment"
           for i in 1 2 3 4 5 6; do
             code="$(curl -sS -o /dev/null -w '%{http_code}' -H "Modal-Key: $(cat "$RUNNER_TEMP/k")" -H "Modal-Secret: $(cat "$RUNNER_TEMP/s")" "$URL/v1/health" || true)"
             echo "attempt $i: pilot health with fresh token -> HTTP $code"
