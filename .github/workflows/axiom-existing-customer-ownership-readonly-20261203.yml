@@ -28,8 +28,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git hash-object customer_frontier/qualification/existing_customer_ownership_prerequisites_readonly_20261203.py)" = '9f711646c98121e6ee258938ea6dc288a4219ba5'
-          test "$(git hash-object customer_frontier/qualification/test_existing_customer_ownership_prerequisites_readonly_20261203.py)" = '9de1ab0abfe20740adbe620b1fcda2b6549984f9'
+          test "$(git hash-object customer_frontier/qualification/existing_customer_ownership_prerequisites_readonly_20261203.py)" = '0059024c2107e66b09ada28d7617c00ad9b4f332'
+          test "$(git hash-object customer_frontier/qualification/test_existing_customer_ownership_prerequisites_readonly_20261203.py)" = '7c00571b442b48b8985a4b70b7a56d216ea5aa36'
           python3 -m unittest discover -s customer_frontier/qualification -p test_existing_customer_ownership_prerequisites_readonly_20261203.py -v
       - name: Read current production account authority, schema and aggregates only
         env:
@@ -44,3 +44,4 @@ jobs:
           if test -s axiom-existing-customer-ownership-prerequisites-20261203.json; then
             cat axiom-existing-customer-ownership-prerequisites-20261203.json
           fi
+# Diagnostic update: retain nonsecret actual D1 binding metadata on drift; no customer queries permitted after mismatch.

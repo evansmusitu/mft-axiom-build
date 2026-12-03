@@ -102,9 +102,15 @@ def inspect(api):
   settings = api.call('GET', '/workers/scripts/' + service + '/settings')
   bindings = settings.get('bindings') if isinstance(settings, dict) else None
   need(isinstance(bindings, list), 'OAUTH_BINDINGS_INVALID')
+  report['oauth_service'] = service
+  # Binding names and database UUIDs are infrastructure metadata, never keys or
+  # rows. Preserve the actual current binding on drift; do not query a guessed DB.
+  report['oauth_d1_bindings'] = [
+   {'name': x.get('name'), 'database_id': x.get('id')}
+   for x in bindings if isinstance(x, dict) and x.get('type') == 'd1'
+  ]
   dbs = [x for x in bindings if isinstance(x, dict) and x.get('name') == 'AXIOM_DB' and x.get('type') == 'd1']
   need(len(dbs) == 1 and dbs[0].get('id') == EXPECTED_CUSTOMER_DB and dbs[0].get('id') != STAGING_DB, 'PRODUCTION_CUSTOMER_DATABASE_DRIFT')
-  report['oauth_service'] = service
   meta = api.call('GET', '/d1/database/' + EXPECTED_CUSTOMER_DB)
   need(isinstance(meta, dict) and meta.get('uuid') == EXPECTED_CUSTOMER_DB, 'CUSTOMER_DATABASE_METADATA_DRIFT')
   report['database_name_sha256'] = hashlib.sha256(str(meta.get('name', '')).encode()).hexdigest()

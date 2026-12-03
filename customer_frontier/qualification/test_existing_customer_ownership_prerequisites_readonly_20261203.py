@@ -60,6 +60,8 @@ class ReadOnlyTests(unittest.TestCase):
   result = p.inspect(api)
   self.assertEqual(result['reason_code'], 'PRODUCTION_CUSTOMER_DATABASE_DRIFT')
   self.assertTrue(all(method == 'GET' for method, _, _ in api.requests))
+  self.assertEqual(result['oauth_service'], 'existing-auth-service')
+  self.assertEqual(result['oauth_d1_bindings'], [{'name': 'AXIOM_DB', 'database_id': p.STAGING_DB}])
 
  def test_duplicate_domain_does_not_guess_customer_authority(self):
   api = Fixture(); api.duplicate_domain = True
