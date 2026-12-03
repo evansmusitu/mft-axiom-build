@@ -1,10 +1,19 @@
-"""Isolated MUSITU FORGE end-to-end qualification backend on Modal.
+"""Isolated MUSITU FORGE end-to-end qualification backend on Modal (single-writer).
 
-Same verified runtime bytes and relay as the private pilot V4
-(ops/foundry_forge_modal_pilot_v4.py at ea7070ad), but with its own app, its own
+Same verified runtime bytes as the private pilot V4 (ops/foundry_forge_modal_pilot_v4.py
+at ea7070ad), optionally with the custody app layer overlaid from a pinned public
+musitu_forge commit (recorded in the runtime manifest), but with its own app, its own
 state volume and its own signing keys, so qualification never touches the pilot's
 custody chain. Enrollment here is SYNTHETIC qualification data only: it grants no
 field, rights or evaluation standing and is revoked at the end of the run.
+
+Single writer: the relay, the custody server process and every administrative custody
+operation run in ONE container (one class, max_containers=1). A Modal Volume only
+shows another container's commits after a reload, which only happens at container
+start, so an enrollment or revocation committed from a separate function container is
+invisible to a running backend (observed live on 2026-12-03, runs 47050465281,
+47051105433, 47052680547). Administrative methods here change the same filesystem
+view the custody server reads, so revocation takes effect on the next request.
 Owner-authorized FORGE-only operation; production_authorized stays false.
 """
 import base64
@@ -16,6 +25,9 @@ import pathlib
 import platform
 import subprocess
 import sys
+import threading
+import time
+import urllib.request
 import uuid
 from datetime import datetime, timedelta, timezone
 
@@ -26,6 +38,7 @@ VOLUME_NAME = '__FORGE_E2E_VOLUME_NAME__'
 SOURCE_COMMIT = 'f0e805ae298b4720f9263dc15d10f4864b385669'
 PROTOCOL_DIGEST = 'c9fe2c0dcbc51ed7329aeea8b8d9985c0ccfc70123ac181c755285f1a0fbf3de'
 STATE_ROOT = pathlib.Path('/var/lib/musitu-forge')
+RUNTIME_ROOT = pathlib.Path('/opt/forge/runtime')
 ASSIGNMENT_KEY_ID = 'forge-assignment-e2e-canary-v1'
 RECEIPT_KEY_ID = 'forge-receipt-e2e-canary-v1'
 SYNTHETIC_ORG = 'musitu-qualification-synthetic'
@@ -45,7 +58,7 @@ image = (
         'httpx==0.28.1',
         'uvicorn==0.38.0',
     )
-    .add_local_dir('runtime', '/opt/forge/runtime', copy=True)
+    .add_local_dir('runtime', str(RUNTIME_ROOT), copy=True)
 )
 state = modal.Volume.from_name(VOLUME_NAME, create_if_missing=True)
 app = modal.App(APP_NAME, include_source=True)
@@ -119,14 +132,14 @@ def _initialize_state() -> dict:
 def _backend_env() -> dict:
     env = dict(os.environ)
     env.update({
-        'PYTHONPATH': '/opt/forge/runtime',
-        'FORGE_QUALIFIED_CORE_ROOT': '/opt/forge/runtime',
+        'PYTHONPATH': str(RUNTIME_ROOT),
+        'FORGE_QUALIFIED_CORE_ROOT': str(RUNTIME_ROOT),
         'FORGE_QUALIFIED_CORE_FIELD_PILOT_SHA256': '70e87784d402ca8ecbb1d34dd82bd5ad8f041612f30fec7e697da8e6bcfa3ca0',
         'FORGE_QUALIFIED_CORE_REVIEW_FIELD_PILOT_SHA256': '128f6e0dc78ece85b8c001d726f14d48dc4c635afe4b4ede6575fb201fe6f695',
         'FORGE_QUALIFIED_CORE_REVIEW_FIELD_DATASET_SHA256': '28d4e15f483080576b31474a10746fb025e94ddfa99fa77c1ed04283341c311d',
         'FORGE_QUALIFIED_CORE_FIELD_DATASET_SHA256': '28d4e15f483080576b31474a10746fb025e94ddfa99fa77c1ed04283341c311d',
         'FORGE_QUALIFIED_CORE_FAULT_FIELD_PILOT_SHA256': '128f6e0dc78ece85b8c001d726f14d48dc4c635afe4b4ede6575fb201fe6f695',
-        'FORGE_RELEASE_ROOT': '/opt/forge/runtime',
+        'FORGE_RELEASE_ROOT': str(RUNTIME_ROOT),
         'FORGE_PROTOCOL_DIGEST': PROTOCOL_DIGEST,
         'FORGE_FIELD_CUSTODY_ROOT': str(STATE_ROOT / 'custody'),
         'FORGE_ACTIVATION_REGISTRY': str(STATE_ROOT / 'activation_registry.json'),
@@ -143,148 +156,150 @@ def _backend_env() -> dict:
 
 
 def _custody_store():
-    if '/opt/forge/runtime' not in sys.path:
-        sys.path.insert(0, '/opt/forge/runtime')
+    if str(RUNTIME_ROOT) not in sys.path:
+        sys.path.insert(0, str(RUNTIME_ROOT))
     from core.forge1 import field_pilot_custody as custody
     return custody, custody.FieldPilotCustodyStore(STATE_ROOT / 'custody')
 
 
-@app.function(image=image, name='runtime_probe', min_containers=0, max_containers=1, scaledown_window=10,
-              timeout=120, volumes={'/var/lib/musitu-forge': state})
-def runtime_probe():
-    state.reload()
-    keys = _initialize_state()
-    state.commit()
-    root = pathlib.Path('/opt/forge/runtime')
-    manifest = json.loads((root / 'FORGE_PRIVATE_RUNTIME_MANIFEST.json').read_text())
-    bad = [item['path'] for item in manifest['files']
-           if not (root / item['path']).is_file()
-           or len((root / item['path']).read_bytes()) != item['size']
-           or hashlib.sha256((root / item['path']).read_bytes()).hexdigest() != item['sha256']]
-    return {'schema': 'musitu.forge.e2e_canary_probe.v1', 'source_commit': SOURCE_COMMIT, 'source_manifest_ok': not bad,
-            'bad_files': bad, 'protocol_digest': PROTOCOL_DIGEST, 'python': platform.python_version(),
-            'machine': platform.machine(), 'libc': platform.libc_ver(),
-            'packages': {n: importlib.metadata.version(n) for n in ('cryptography', 'cffi', 'pycparser', 'fastapi', 'httpx', 'uvicorn')},
-            'persistent_state': keys['identity'], 'assignment_authority': keys['assignment'],
-            'receipt_authority': keys['receipt'], 'production_authorized': False}
-
-
-@app.function(image=image, name='qualification_enroll', min_containers=0, max_containers=1, scaledown_window=10,
-              timeout=120, volumes={'/var/lib/musitu-forge': state})
-def qualification_enroll(rows: list) -> dict:
-    """Record synthetic qualification identities and activation-code digests only."""
-    state.reload()
-    _initialize_state()
-    custody, store = _custody_store()
-    now = datetime.now(timezone.utc)
-    statement_sha = _sha(SYNTHETIC_STATEMENT)
-    store.enroll_partner(custody.PartnerEnrollmentEvidence(
-        organization_id=SYNTHETIC_ORG,
-        legal_name='MUSITU INTERNAL QUALIFICATION - SYNTHETIC, NOT A FIELD PARTNER',
-        agreement_reference='SYNTHETIC-E2E-QUALIFICATION-NO-RIGHTS',
-        agreement_sha256=statement_sha,
-        rights_template_version='synthetic-e2e-qualification-v1',
-        agreement_effective_at=now.isoformat(),
-        authorized_signatory_reference='none:synthetic-qualification',
-        evaluation_permission=True,  # required by the V9 validator; no dataset admission is configured here
-        training_permission=False,
-        redistribution_permission=False,
-        retention_terms='Isolated qualification volume; never admitted to any dataset.',
-        revocation_terms='Revoked at the end of the qualification run.',
-    ))
-    registry_path = STATE_ROOT / 'activation_registry.json'
-    registry = json.loads(registry_path.read_text(encoding='utf-8'))
-    enrolled = []
-    for row in rows:
-        tech = row['technician_id']
-        store.enroll_technician(custody.TechnicianEnrollmentEvidence(
-            technician_id=tech, organization_id=SYNTHETIC_ORG,
-            qualification_reference='synthetic-e2e-qualification', qualification_sha256=statement_sha,
-            qualification_scope=('synthetic_e2e_only',),
-            safety_acknowledgement_reference='synthetic-e2e-qualification', safety_acknowledgement_sha256=statement_sha,
-            capture_training_completed_at=now.isoformat(), device_id=tech + '-device'))
-        store.assign_capture(custody.CaptureAssignmentEvidence(
-            assignment_id=row['assignment_id'], organization_id=SYNTHETIC_ORG, technician_id=tech,
-            site_id='qual-site-synthetic', equipment_instance_id='qual-equipment-synthetic',
-            manufacturer='SYNTHETIC', model='E2E-QUALIFICATION', protocol_digest=PROTOCOL_DIGEST,
-            assigned_at=now.isoformat()), required_protocol_digest=PROTOCOL_DIGEST)
-        registry['activations'].append({'activation_code_sha256': row['activation_code_sha256'], 'technician_id': tech,
-                                        'not_after': (now + timedelta(hours=2)).isoformat()})
-        enrolled.append(tech)
-    _write_private_json(registry_path, registry)
-    state.commit()
-    return {'enrolled_technicians': enrolled, 'snapshot': store.snapshot(), 'verify_problems': list(store.verify())}
-
-
-@app.function(image=image, name='qualification_revoke', min_containers=0, max_containers=1, scaledown_window=10,
-              timeout=120, volumes={'/var/lib/musitu-forge': state})
-def qualification_revoke() -> dict:
-    state.reload()
-    _, store = _custody_store()
-    if store.partner_is_active(SYNTHETIC_ORG):
-        store.revoke_partner(SYNTHETIC_ORG, revocation_reference='end-of-e2e-qualification',
-                             reason='synthetic qualification identity retired')
-    state.commit()
-    return {'snapshot': store.snapshot(), 'verify_problems': list(store.verify())}
-
-
-@app.function(image=image, name='forge_custody', min_containers=0, max_containers=1, scaledown_window=30,
-              timeout=900, volumes={'/var/lib/musitu-forge': state})
-@modal.asgi_app(requires_proxy_auth=True)
-def forge_custody():
-    import asyncio
-    import contextlib
-    from contextlib import asynccontextmanager
-
-    import httpx
-    from fastapi import FastAPI, Request, Response
-
-    proc = None
-
-    @asynccontextmanager
-    async def lifespan(_app):
-        nonlocal proc
+@app.cls(image=image, min_containers=0, max_containers=1, scaledown_window=120, timeout=900,
+         volumes={str(STATE_ROOT): state})
+@modal.concurrent(max_inputs=32)
+class ForgeCustody:
+    @modal.enter()
+    def start(self) -> None:
         state.reload()
-        _initialize_state()
+        self.keys = _initialize_state()
         state.commit()
-        proc = subprocess.Popen([sys.executable, '-m', 'apps.musitu_forge_custody_server'], env=_backend_env())
-        async with httpx.AsyncClient(timeout=2) as client:
-            for _ in range(120):
-                if proc.poll() is not None:
-                    raise RuntimeError(f'custody_server_exited_{proc.returncode}')
-                try:
-                    response = await client.get('http://127.0.0.1:8787/v1/health')
-                    if response.status_code == 200 and response.json().get('production_authorized') is False:
-                        break
-                except Exception:
-                    pass
-                await asyncio.sleep(0.25)
-            else:
-                proc.terminate()
-                raise RuntimeError('custody_server_not_ready')
-        try:
-            yield
-        finally:
-            if proc and proc.poll() is None:
-                proc.terminate()
-                with contextlib.suppress(Exception):
-                    proc.wait(timeout=10)
+        self.lock = threading.Lock()  # serializes administrative custody writes in this container
+        self.started_at = datetime.now(timezone.utc).isoformat()
+        self.proc = subprocess.Popen([sys.executable, '-m', 'apps.musitu_forge_custody_server'], env=_backend_env())
+        for _ in range(240):
+            if self.proc.poll() is not None:
+                raise RuntimeError(f'custody_server_exited_{self.proc.returncode}')
+            try:
+                with urllib.request.urlopen('http://127.0.0.1:8787/v1/health', timeout=2) as response:
+                    if response.status == 200 and json.loads(response.read()).get('production_authorized') is False:
+                        return
+            except Exception:
+                pass
+            time.sleep(0.25)
+        self.proc.terminate()
+        raise RuntimeError('custody_server_not_ready')
+
+    @modal.exit()
+    def stop(self) -> None:
+        proc = getattr(self, 'proc', None)
+        if proc is not None and proc.poll() is None:
+            proc.terminate()
+            try:
+                proc.wait(timeout=10)
+            except Exception:
+                proc.kill()
+        state.commit()
+
+    @modal.asgi_app(requires_proxy_auth=True)
+    def web(self):
+        import httpx
+        from fastapi import FastAPI, Request, Response
+
+        api = FastAPI()
+
+        @api.api_route('/{path:path}', methods=['GET', 'POST', 'PUT', 'OPTIONS', 'HEAD', 'DELETE', 'PATCH'])
+        async def relay(path: str, request: Request):
+            body = await request.body()
+            headers = {k: v for k, v in request.headers.items()
+                       if k.lower() not in {'host', 'modal-key', 'modal-secret', 'content-length'}}
+            async with httpx.AsyncClient(timeout=120, follow_redirects=False) as client:
+                upstream = await client.request(request.method, 'http://127.0.0.1:8787/' + path,
+                                                params=request.query_params, headers=headers, content=body)
+            if request.method in {'POST', 'PUT', 'PATCH', 'DELETE'}:
+                state.commit()
+            out = {k: v for k, v in upstream.headers.items()
+                   if k.lower() not in {'connection', 'transfer-encoding', 'content-length', 'server'}}
+            return Response(content=upstream.content, status_code=upstream.status_code, headers=out, media_type=None)
+
+        return api
+
+    @modal.method()
+    def container_identity(self) -> dict:
+        return {'task_id': os.environ.get('MODAL_TASK_ID', ''), 'server_pid': self.proc.pid,
+                'server_running': self.proc.poll() is None, 'container_started_at': self.started_at}
+
+    @modal.method()
+    def admin_probe(self) -> dict:
+        manifest = json.loads((RUNTIME_ROOT / 'FORGE_PRIVATE_RUNTIME_MANIFEST.json').read_text())
+        bad = [item['path'] for item in manifest['files']
+               if not (RUNTIME_ROOT / item['path']).is_file()
+               or len((RUNTIME_ROOT / item['path']).read_bytes()) != item['size']
+               or hashlib.sha256((RUNTIME_ROOT / item['path']).read_bytes()).hexdigest() != item['sha256']]
+        return {'schema': 'musitu.forge.e2e_canary_probe.v2', 'source_commit': SOURCE_COMMIT,
+                'app_layer_overlay': manifest.get('app_layer_overlay'), 'source_manifest_ok': not bad,
+                'bad_files': bad, 'protocol_digest': PROTOCOL_DIGEST, 'python': platform.python_version(),
+                'machine': platform.machine(), 'libc': platform.libc_ver(),
+                'packages': {n: importlib.metadata.version(n) for n in ('cryptography', 'cffi', 'pycparser', 'fastapi', 'httpx', 'uvicorn')},
+                'persistent_state': self.keys['identity'], 'assignment_authority': self.keys['assignment'],
+                'receipt_authority': self.keys['receipt'], 'production_authorized': False}
+
+    @modal.method()
+    def admin_enroll(self, rows: list) -> dict:
+        """Record synthetic qualification identities and activation-code digests only."""
+        with self.lock:
+            custody, store = _custody_store()
+            now = datetime.now(timezone.utc)
+            statement_sha = _sha(SYNTHETIC_STATEMENT)
+            if SYNTHETIC_ORG not in store.active_partner_ids:
+                store.enroll_partner(custody.PartnerEnrollmentEvidence(
+                    organization_id=SYNTHETIC_ORG,
+                    legal_name='MUSITU INTERNAL QUALIFICATION - SYNTHETIC, NOT A FIELD PARTNER',
+                    agreement_reference='SYNTHETIC-E2E-QUALIFICATION-NO-RIGHTS',
+                    agreement_sha256=statement_sha,
+                    rights_template_version='synthetic-e2e-qualification-v1',
+                    agreement_effective_at=now.isoformat(),
+                    authorized_signatory_reference='none:synthetic-qualification',
+                    evaluation_permission=True,  # required by the V9 validator; no dataset admission is configured here
+                    training_permission=False,
+                    redistribution_permission=False,
+                    retention_terms='Isolated qualification volume; never admitted to any dataset.',
+                    revocation_terms='Revoked at the end of the qualification run.',
+                ))
+            registry_path = STATE_ROOT / 'activation_registry.json'
+            registry = json.loads(registry_path.read_text(encoding='utf-8'))
+            enrolled = []
+            for row in rows:
+                tech = row['technician_id']
+                store.enroll_technician(custody.TechnicianEnrollmentEvidence(
+                    technician_id=tech, organization_id=SYNTHETIC_ORG,
+                    qualification_reference='synthetic-e2e-qualification', qualification_sha256=statement_sha,
+                    qualification_scope=('synthetic_e2e_only',),
+                    safety_acknowledgement_reference='synthetic-e2e-qualification', safety_acknowledgement_sha256=statement_sha,
+                    capture_training_completed_at=now.isoformat(), device_id=tech + '-device'))
+                store.assign_capture(custody.CaptureAssignmentEvidence(
+                    assignment_id=row['assignment_id'], organization_id=SYNTHETIC_ORG, technician_id=tech,
+                    site_id='qual-site-synthetic', equipment_instance_id='qual-equipment-synthetic',
+                    manufacturer='SYNTHETIC', model='E2E-QUALIFICATION', protocol_digest=PROTOCOL_DIGEST,
+                    assigned_at=now.isoformat()), required_protocol_digest=PROTOCOL_DIGEST)
+                registry['activations'].append({'activation_code_sha256': row['activation_code_sha256'], 'technician_id': tech,
+                                                'not_after': (now + timedelta(hours=2)).isoformat()})
+                enrolled.append(tech)
+            _write_private_json(registry_path, registry)
             state.commit()
+            return {'enrolled_technicians': enrolled, 'snapshot': store.snapshot(), 'verify_problems': list(store.verify()),
+                    'task_id': os.environ.get('MODAL_TASK_ID', '')}
 
-    api = FastAPI(lifespan=lifespan)
-
-    @api.api_route('/{path:path}', methods=['GET', 'POST', 'PUT', 'OPTIONS', 'HEAD', 'DELETE', 'PATCH'])
-    async def relay(path: str, request: Request):
-        body = await request.body()
-        headers = {k: v for k, v in request.headers.items()
-                   if k.lower() not in {'host', 'modal-key', 'modal-secret', 'content-length'}}
-        async with httpx.AsyncClient(timeout=120, follow_redirects=False) as client:
-            upstream = await client.request(request.method, 'http://127.0.0.1:8787/' + path,
-                                            params=request.query_params, headers=headers, content=body)
-        if request.method in {'POST', 'PUT', 'PATCH', 'DELETE'}:
+    @modal.method()
+    def admin_revoke_partner(self) -> dict:
+        with self.lock:
+            _, store = _custody_store()
+            if store.partner_is_active(SYNTHETIC_ORG):
+                store.revoke_partner(SYNTHETIC_ORG, revocation_reference='end-of-e2e-qualification',
+                                     reason='synthetic qualification identity retired')
             state.commit()
-        out = {k: v for k, v in upstream.headers.items()
-               if k.lower() not in {'connection', 'transfer-encoding', 'content-length', 'server'}}
-        return Response(content=upstream.content, status_code=upstream.status_code, headers=out, media_type=None)
+            return {'snapshot': store.snapshot(), 'verify_problems': list(store.verify()),
+                    'task_id': os.environ.get('MODAL_TASK_ID', '')}
 
-    return api
+    @modal.method()
+    def admin_snapshot(self) -> dict:
+        _, store = _custody_store()
+        return {'snapshot': store.snapshot(), 'verify_problems': list(store.verify()),
+                'task_id': os.environ.get('MODAL_TASK_ID', '')}

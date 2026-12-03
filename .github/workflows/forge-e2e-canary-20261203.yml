@@ -1,7 +1,9 @@
 name: MUSITU FORGE authenticated end-to-end qualification (isolated canary)
 
 # Owner-authorized FORGE-only operation (2026-11-30). Deploys an isolated Modal
-# backend (same verified pilot runtime, its own volume and keys), stages a
+# backend (same verified pilot runtime core, the custody app layer overlaid from a
+# pinned public musitu_forge commit, its own volume and keys, one single-writer
+# container for relay, custody server and administration), stages a
 # 0%-traffic canary edge Worker version that routes to it, and drives the full
 # authenticated protocol through https://forge.mftintelligence.com with a version
 # override. Identities are synthetic qualification identities, revoked at the end.
@@ -35,6 +37,7 @@ jobs:
       FORGE_WORKER_SOURCE_SHA256: 94ec9a7980ffae28820c853f26fc38d21dd7910408291c5626a666d7d48e3f41
       PAYLOAD_COMMIT: ea7070ad6fb3a7ea5e05e700016562d17cdc7581
       PAYLOAD_DIR: deploy_payload/foundry_forge_v3
+      FORGE_APP_LAYER_COMMIT: 43a710d8479c37e56693311d0e5d5c3599002403
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -122,6 +125,15 @@ jobs:
           print('runtime_transport=PASS files=%d' % len(m['files']))
           PY
           rm -f "$E2E/private.pem" "$E2E/private.pem.enc" "$E2E/master.secret" "$E2E/master.hex" "$E2E/master.wrapped" "$E2E/payload.enc" "$E2E/runtime.tar.gz" "$E2E/bundle.json"
+      - name: Overlay the custody app layer from the pinned public musitu_forge commit
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/app-src" && cd "$RUNNER_TEMP/app-src" && git init -q
+          git fetch -q --depth 1 https://github.com/evansmusitu/musitu_forge.git "$FORGE_APP_LAYER_COMMIT"
+          test "$(git rev-parse FETCH_HEAD)" = "$FORGE_APP_LAYER_COMMIT"
+          git checkout -q FETCH_HEAD -- apps/musitu_forge_custody_server
+          cd "$GITHUB_WORKSPACE"
+          python ops/forge/e2e_canary/overlay_app_layer.py runtime "$RUNNER_TEMP/app-src" "$FORGE_APP_LAYER_COMMIT" "$E2E/overlay.json"
       - name: Deploy the isolated e2e backend
         env:
           MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
@@ -135,10 +147,12 @@ jobs:
           python - <<'PY'
           import json,modal,os,pathlib
           e=pathlib.Path(os.environ['E2E']); app=os.environ['FORGE_E2E_APP']
-          url=modal.Function.from_name(app,'forge_custody').get_web_url(); assert url.startswith('https://') and url.endswith('.modal.run')
+          custody=modal.Cls.from_name(app,'ForgeCustody')()
+          url=custody.web.get_web_url(); assert url.startswith('https://') and url.endswith('.modal.run'), 'class_web_url_invalid'
           (e/'modal-url.txt').write_text(url)
-          probe=modal.Function.from_name(app,'runtime_probe').remote()
+          probe=custody.admin_probe.remote()
           assert probe['source_manifest_ok'] and not probe['bad_files'] and probe['protocol_digest']=='c9fe2c0dcbc51ed7329aeea8b8d9985c0ccfc70123ac181c755285f1a0fbf3de'
+          assert (probe.get('app_layer_overlay') or {}).get('source_commit')==os.environ['FORGE_APP_LAYER_COMMIT'], 'app_layer_overlay_not_served'
           (e/'probe.json').write_text(json.dumps(probe,indent=2,sort_keys=True))
           print(json.dumps({k:probe[k] for k in ('python','libc','packages','persistent_state')},sort_keys=True))
           PY
@@ -159,7 +173,7 @@ jobs:
           for v in codes.values(): print('::add-mask::'+v)
           (e/'codes.json').write_text(json.dumps(codes))
           rows=[{'technician_id':f'qual-tech-{l}','assignment_id':f'qual-assign-{l}','activation_code_sha256':hashlib.sha256(codes[l].encode()).hexdigest()} for l in ('a','b')]
-          r=modal.Function.from_name(os.environ['FORGE_E2E_APP'],'qualification_enroll').remote(rows)
+          r=modal.Cls.from_name(os.environ['FORGE_E2E_APP'],'ForgeCustody')().admin_enroll.remote(rows)
           assert r['enrolled_technicians']==['qual-tech-a','qual-tech-b'] and not r['verify_problems']
           (e/'enroll.json').write_text(json.dumps(r,indent=2,sort_keys=True)); print(json.dumps(r['snapshot'],sort_keys=True))
           PY
@@ -205,19 +219,13 @@ jobs:
           export FORGE_E2E_CODE_A="$(python -c "import json,os;print(json.load(open(os.environ['E2E']+'/codes.json'))['a'])")"
           export FORGE_E2E_CODE_B="$(python -c "import json,os;print(json.load(open(os.environ['E2E']+'/codes.json'))['b'])")"
           python ops/forge/e2e_canary/e2e_client.py --phase pre --state "$E2E/ctx.json" --report "$E2E/report-pre.json"
-      - name: Restart the isolated backend (recreate deployment, same volume)
+      - name: Restart the isolated backend (stop its container, prove a new one serves)
         if: always() && env.FORGE_CANARY_WORKER_VERSION != ''
+        continue-on-error: true
         env:
           MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
           MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
-        run: |
-          set -euo pipefail
-          modal deploy forge_e2e_canary_modal.py --name "$FORGE_E2E_APP" --strategy recreate --tag "e2e-restart-$GITHUB_RUN_ID" > "$E2E/redeploy.log"
-          for i in $(seq 1 40); do
-            code="$(curl -sS -o /dev/null -w '%{http_code}' -H "Cloudflare-Workers-Version-Overrides: $FORGE_WORKER_NAME=\"$FORGE_CANARY_WORKER_VERSION\"" "https://$FORGE_EDGE_HOST/v1/health" || true)"
-            [ "$code" = 200 ] && break; sleep 3
-          done
-          echo "post-restart health via edge: HTTP $code"
+        run: python ops/forge/e2e_canary/restart_backend.py "$E2E/restart.json"
       - name: Phase 2 - persistence across restart and device revocation
         id: post
         if: always() && env.FORGE_CANARY_WORKER_VERSION != ''
@@ -235,18 +243,22 @@ jobs:
           FORGE_E2E_PROBE_JSON: ${{ runner.temp }}/e2e/probe.json
         run: |
           set -euo pipefail
-          python -c "import json,modal,os,pathlib;r=modal.Function.from_name(os.environ['FORGE_E2E_APP'],'qualification_revoke').remote();pathlib.Path(os.environ['E2E'],'revoke.json').write_text(json.dumps(r,sort_keys=True));print(json.dumps(r['snapshot'],sort_keys=True))"
-          # Observation: a running backend container does not see a ledger change committed by another
-          # container until its volume view is reloaded (container restart). Recorded, not gated.
-          python ops/forge/e2e_canary/e2e_client.py --phase revoked --state "$E2E/ctx.json" --report "$E2E/observation-revoked-before-restart.json" || true
-          # Operational revocation procedure: revoke in custody, then recreate the backend so every
-          # container reloads the authority chain. This result is gated.
-          modal deploy forge_e2e_canary_modal.py --name "$FORGE_E2E_APP" --strategy recreate --tag "e2e-revoke-$GITHUB_RUN_ID" > "$E2E/redeploy-revoke.log"
-          for i in $(seq 1 40); do
-            code="$(curl -sS -o /dev/null -w '%{http_code}' -H "Cloudflare-Workers-Version-Overrides: $FORGE_WORKER_NAME=\"$FORGE_CANARY_WORKER_VERSION\"" "https://$FORGE_EDGE_HOST/v1/health" || true)"
-            [ "$code" = 200 ] && break; sleep 3
-          done
-          python ops/forge/e2e_canary/e2e_client.py --phase revoked --state "$E2E/ctx.json" --report "$E2E/report-revoked.json"
+          # Revocation is written by the same single-writer container that serves requests, so it
+          # must take effect on the very next request, without any restart.
+          python - <<'PY'
+          import json,modal,os,pathlib
+          c=modal.Cls.from_name(os.environ['FORGE_E2E_APP'],'ForgeCustody')()
+          r=c.admin_revoke_partner.remote(); r['serving_task_after_revoke']=c.container_identity.remote().get('task_id')
+          r['revoked_in_serving_container']=bool(r.get('task_id')) and r['task_id']==r['serving_task_after_revoke']
+          pathlib.Path(os.environ['E2E'],'revoke.json').write_text(json.dumps(r,sort_keys=True))
+          print(json.dumps({k:r[k] for k in ('snapshot','revoked_in_serving_container')},sort_keys=True))
+          PY
+          set +e
+          python ops/forge/e2e_canary/e2e_client.py --phase revoked --state "$E2E/ctx.json" --report "$E2E/report-revoked.json"; a=$?
+          # The revocation must also survive a real restart (reload from the committed volume).
+          python ops/forge/e2e_canary/restart_backend.py "$E2E/restart-2.json"; b=$?
+          python ops/forge/e2e_canary/e2e_client.py --phase revoked --state "$E2E/ctx.json" --report "$E2E/report-revoked-after-restart.json"; c=$?
+          test "$a$b$c" = 000
       - name: Cleanup - stable edge only, revoke proxy token, stop isolated backend
         if: always()
         env:
@@ -272,15 +284,18 @@ jobs:
             'canary_worker_version':os.environ.get('FORGE_CANARY_WORKER_VERSION'),'anonymous_direct_modal_http':os.environ.get('ANON_MODAL_HTTP'),
             'cleanup':{'restore_rc':os.environ.get('RESTORE_RC'),'proxy_token_delete_rc':os.environ.get('PROXY_DELETE_RC'),'app_stop_rc':os.environ.get('APP_STOP_RC')},
             'synthetic_identities_only':True,'field_evidence':False,'production_authorized':False,'phases':{}}
-          for name in ('probe','enroll','worker-stage','revoke','rebaseline'):
+          for name in ('probe','overlay','enroll','worker-stage','restart','revoke','restart-2','rebaseline'):
               p=e/f'{name}.json'
               if p.exists(): out[name.replace('-','_')]=json.loads(p.read_text())
+          out['restarts_proven']=[bool((out.get(k) or {}).get('restart_proven')) for k in ('restart','restart_2')]
+          out['revoked_in_serving_container']=bool((out.get('revoke') or {}).get('revoked_in_serving_container'))
           for p in sorted(e.glob('report-*.json')): out['phases'][p.stem.replace('report-','')]=json.loads(p.read_text())
           out['observations']={p.stem:json.loads(p.read_text()) for p in sorted(e.glob('observation-*.json'))}
           out['passed']=sum(r['passed'] for r in out['phases'].values()); out['total']=sum(r['total'] for r in out['phases'].values())
           out['failed_cases']=[c['case'] for r in out['phases'].values() for c in r['cases'] if c['verdict']!='PASS']
           (e/'E2E_RECEIPT.json').write_text(json.dumps(out,indent=2,sort_keys=True))
-          print(json.dumps({'passed':out['passed'],'total':out['total'],'failed_cases':out['failed_cases'],'cleanup':out['cleanup']},indent=2))
+          print(json.dumps({'passed':out['passed'],'total':out['total'],'failed_cases':out['failed_cases'],'cleanup':out['cleanup'],
+                            'restarts_proven':out['restarts_proven'],'revoked_in_serving_container':out['revoked_in_serving_container']},indent=2))
           PY
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
@@ -292,4 +307,4 @@ jobs:
       - name: Gate
         if: always()
         run: |
-          python -c "import json,os,sys;r=json.load(open(os.environ['E2E']+'/E2E_RECEIPT.json'));sys.exit(0 if r['total']>0 and r['passed']==r['total'] and r['cleanup']['restore_rc']=='0' else 1)"
+          python -c "import json,os,sys;r=json.load(open(os.environ['E2E']+'/E2E_RECEIPT.json'));sys.exit(0 if r['total']>0 and r['passed']==r['total'] and r['cleanup']['restore_rc']=='0' and r['restarts_proven']==[True,True] and r['revoked_in_serving_container'] else 1)"
