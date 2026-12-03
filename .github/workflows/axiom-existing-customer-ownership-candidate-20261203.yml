@@ -1,0 +1,47 @@
+name: AXIOM existing-customer ownership verifier candidate 20261203 (NO ACTIVATION)
+on:
+  push:
+    branches: [ops/axiom-customer-login-readback-20261129]
+    paths: [.github/workflows/axiom-existing-customer-ownership-candidate-20261203.yml]
+permissions:
+  contents: read
+concurrency:
+  group: axiom-existing-customer-ownership-candidate-20261203
+  cancel-in-progress: false
+jobs:
+  qualify-private-readonly-verifier:
+    if: >-
+      github.repository == 'evansmusitu/mft-axiom-build' &&
+      github.actor == 'evansmusitu' &&
+      github.ref == 'refs/heads/ops/axiom-customer-login-readback-20261129'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Pin source and verify no hosted authority
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -z "${CLOUDFLARE_API_TOKEN:-}"
+          test -z "${CLOUDFLARE_GLOBAL_API_KEY:-}"
+          test "$(git hash-object customer_frontier/customer_control_plane/existing_customer_ownership_verifier_candidate.mjs)" = '0c5c6b1ffe069e81a06fa03325de75ae62b6ab7d'
+          test "$(git hash-object customer_frontier/qualification/existing_customer_ownership_worker_candidate.mjs)" = '50737269b0f5fa4f0801994157d36c1f71cb6e40'
+          test "$(git hash-object customer_frontier/qualification/existing_customer_ownership_verifier.test.mjs)" = '2f1057430908af2c49d4dd8dcbe5527e147a95b5'
+          test "$(git hash-object customer_frontier/runtime_acceptance/existing_customer_ownership_runtime.test.mjs)" = '4b7188099996021ba757b9d8f4078dce34d89b23'
+          node --check customer_frontier/qualification/existing_customer_ownership_worker_candidate.mjs
+          node --test customer_frontier/qualification/existing_customer_ownership_verifier.test.mjs
+          python3 -m unittest discover -s customer_frontier/qualification -p test_existing_customer_ownership_prerequisites_readonly_20261203.py -v
+      - name: Install existing locked local runtime
+        working-directory: customer_frontier/runtime_acceptance
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Actual local workerd and D1 proof boundary
+        working-directory: customer_frontier/runtime_acceptance
+        run: node --test existing_customer_ownership_runtime.test.mjs
