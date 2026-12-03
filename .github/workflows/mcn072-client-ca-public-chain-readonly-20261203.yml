@@ -1,0 +1,100 @@
+name: MCN072 public client certificate CA chain read-only for native mTLS ingress
+on:
+  push:
+    branches:
+      - audit/mcn072-encrypted-consumer-identity-20261201
+    paths:
+      - .github/workflows/mcn072-client-ca-public-chain-readonly-20261203.yml
+permissions:
+  contents: read
+jobs:
+  inspect:
+    if: github.repository == 'evansmusitu/mft-axiom-build' && github.ref == 'refs/heads/audit/mcn072-encrypted-consumer-identity-20261201'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - name: Checkout pinned Cloudflare helper
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify exact original provider verifier source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git hash-object qualification/mcn072_cloudflare_consumer_field_diag.py)" = "2e907fb3460d3cc19c6709775bff35fe043d16c8"
+      - name: Extract only validated PUBLIC certificates from Cloudflare account
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 -B - <<'PY'
+          import os,re,ssl,json,hashlib,datetime,subprocess
+          from pathlib import Path
+          from qualification import mcn072_cloudflare_consumer_field_diag as base
+          WANT_NAME="musitu-mcn072-qualification-worker-20261130"
+          WANT_SHA="af5ab5106c86b24e260b392b152e489384a8d12ef1a708a31e37492bb44ba45d"
+          result={"schema":"musitu.mcn072.client_ca_public_chain_getonly.v1",
+             "at_utc":datetime.datetime.now(datetime.timezone.utc).isoformat(),
+             "name":WANT_NAME,"cloudflare_mutations":0,"secret_exported":False,
+             "mcn072":"NO_GO","commercial_ga":"NO_GO","status":"NOT_CHECKED"}
+          try:
+            token=os.environ.get("CLOUDFLARE_API_TOKEN","")
+            if not 12<=len(token)<=4096 or any(ch.isspace() for ch in token):
+              raise base.ProbeFailure("TOKEN_UNAVAILABLE")
+            if base.sha(base.ACCOUNT)!="68d517b5b40ac48a42707ecc6bdec18e28a12255efc450857f297b3c91e2b6f2":
+              raise base.ProbeFailure("ACCOUNT_CONFLICT")
+            opener=base.urllib.request.build_opener(base.NoRedirect())
+            data,_=base.fetch("/client/v4/accounts/"+base.ACCOUNT+"/mtls_certificates",token,opener)
+            a=data.get("result")
+            if type(a)!=list:raise base.ProbeFailure("CERTIFICATE_LIST_INVALID")
+            xs=[x for x in a if type(x)==dict and x.get("name")==WANT_NAME]
+            if len(xs)!=1:raise base.ProbeFailure("CERTIFICATE_NAME_NOT_EXACT")
+            obj=xs[0]
+            types={k:type(obj.get(k)).__name__ for k in ("ca","certificates","issuer","signature","type")}
+            result["provider_types"]=types
+            def scan(v):
+              if type(v)==str:return re.findall(r"-----BEGIN CERTIFICATE-----[\sA-Za-z0-9+/=]+-----END CERTIFICATE-----",v)
+              if type(v)==list:return sum((scan(x) for x in v),[])
+              if type(v)==dict:return sum((scan(v[k]) for k in ("certificate","cert","pem") if k in v),[])
+              return []
+            leaves=scan(obj.get("certificates"))
+            ca=scan(obj.get("ca"))
+            if not leaves:raise base.ProbeFailure("NO_PUBLIC_LEAF_CERT")
+            digest=hashlib.sha256(ssl.PEM_cert_to_DER_cert(leaves[0])).hexdigest()
+            if digest!=WANT_SHA:raise base.ProbeFailure("CLIENT_LEAF_SHA_MISMATCH")
+            # All output files contain only BEGIN CERTIFICATE public X509 PEM blocks.
+            Path("mcn072-public-client-leaf.pem").write_text(leaves[0]+"\n")
+            if ca:
+              Path("mcn072-public-trusted-client-ca.pem").write_text("\n".join(ca)+"\n")
+            elif len(leaves)>1:
+              Path("mcn072-public-trusted-client-ca.pem").write_text("\n".join(leaves[1:])+"\n")
+            chain_path=Path("mcn072-public-trusted-client-ca.pem")
+            result.update(status="PUBLIC_CLIENT_CERT_VERIFIED",leaf_sha256=digest,
+              public_certificates=len(leaves),public_ca_count=len(ca),
+              trusted_ca_file_present=chain_path.is_file(),trusted_ca_file_sha256=hashlib.sha256(chain_path.read_bytes()).hexdigest() if chain_path.is_file() else None)
+            if chain_path.is_file():
+              p=subprocess.run(["openssl","verify","-CAfile",str(chain_path),"mcn072-public-client-leaf.pem"],capture_output=True,text=True)
+              result["public_client_chain_verified"]=p.returncode==0
+            else:result["public_client_chain_verified"]=False
+          except base.ProbeFailure as e:result.update(status="BLOCKED",code=str(e))
+          except Exception:result.update(status="BLOCKED",code="FAIL_CLOSED")
+          p=Path("mcn072-public-client-chain-receipt.json")
+          b=(json.dumps(result,indent=2,sort_keys=True)+"\n").encode()
+          p.write_bytes(b)
+          Path(str(p)+".sha256").write_text(hashlib.sha256(b).hexdigest()+"  "+p.name+"\n")
+          print("MCN072_PUBLIC_CLIENT_CERTIFICATE",result["status"],result.get("code","NONE"),"NO_SECRET_VALUES")
+          PY
+      - name: Upload public chain and public receipt only
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: mcn072-verified-public-client-chain-20261203
+          path: |
+            mcn072-public-client-leaf.pem
+            mcn072-public-trusted-client-ca.pem
+            mcn072-public-client-chain-receipt.json
+            mcn072-public-client-chain-receipt.json.sha256
+          retention-days: 7
+          if-no-files-found: warn
