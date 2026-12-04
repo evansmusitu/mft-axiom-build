@@ -1,0 +1,43 @@
+name: Studio Gemini credential metadata-only verification
+on:
+  push:
+    branches: [experiments/studio-g56-budgeted-render-20261122]
+    paths: ['.github/workflows/studio-g56-gemini-key-readonly-20261204.yml']
+permissions: {}
+concurrency:
+  group: studio-g56-gemini-key-readonly-20261204
+  cancel-in-progress: false
+jobs:
+  metadata-only:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Verify Gemini API authentication without generation or provider writes
+        env:
+          STUDIO_GEMINI_API_KEY: ${{ secrets.STUDIO_GEMINI_API_KEY }}
+        shell: bash
+        run: |
+          python3 -I - <<'PY'
+          import json, os, urllib.request, urllib.error
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, *args, **kwargs): return None
+          key = os.environ.get('STUDIO_GEMINI_API_KEY', '')
+          report = {'secret_present': bool(key), 'http_status': None, 'authenticated_model_list': False, 'returned_model_count': 0, 'generation_calls': 0, 'provider_writes': False, 'billing_verified': False}
+          if key:
+              try:
+                  opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+                  req = urllib.request.Request('https://generativelanguage.googleapis.com/v1beta/models?pageSize=100', headers={'x-goog-api-key': key, 'Accept': 'application/json'}, method='GET')
+                  with opener.open(req, timeout=15) as resp:
+                      report['http_status'] = resp.status
+                      body = json.loads(resp.read(2097152))
+                      models = body.get('models') if isinstance(body, dict) else None
+                      if isinstance(models, list) and models and all(isinstance(m, dict) and isinstance(m.get('name'), str) and m['name'].startswith('models/') for m in models):
+                          report['authenticated_model_list'] = True
+                          report['returned_model_count'] = len(models)
+              except urllib.error.HTTPError as e:
+                  report['http_status'] = e.code
+              except Exception:
+                  pass
+          print('SANITIZED_STUDIO_GEMINI_AUTH='+json.dumps(report, sort_keys=True))
+          raise SystemExit(0 if report['authenticated_model_list'] else 1)
+          PY
