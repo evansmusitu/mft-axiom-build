@@ -27,7 +27,7 @@ jobs:
           test -z "${CLOUDFLARE_API_TOKEN:-}"
           test "$(git hash-object customer_frontier/qualification/deploy_website_chatgpt_continuity_20261204.py)" = 'd3cf96108b10ba78a82e5ce27081b1e2bee71aa9'
           test "$(git hash-object customer_frontier/qualification/test_deploy_website_chatgpt_continuity_20261204.py)" = 'ee02825ed1f30136895b7d70436cfa2f12dd2cc7'
-          test "$(git hash-object customer_frontier/docs/WEBSITE_CHATGPT_REVIEWED_ROLLOUT_20261204.md)" = 'be070c4052fba5375cc1b80b1d6a453aebc4aabd'
+          test "$(git hash-object customer_frontier/docs/WEBSITE_CHATGPT_REVIEWED_ROLLOUT_20261204.md)" = 'c0bd1bf1bd404040d574624bd283274e0d624fcd'
           test "$(git hash-object customer_frontier/qualification/website_chatgpt_source_manifest_20261204.json)" = '71454599a8d69b98e15bc8e1a5d5325f997467dd'
           test "$(git hash-object customer_frontier/qualification/deploy_owner_login_stage_20261129.py)" = '6f1ef0717a882c33119bbe147f184296b2de27c4'
           test "$(git hash-object customer_frontier/qualification/website_chatgpt_continuity_readonly_20261204.py)" = 'b87893b311478ee38360213e3525329db8e83786'
@@ -69,7 +69,9 @@ jobs:
           s=s.replace(old,old.replace('2026-07-01','2026-09-05'));
           const importOld="import {Miniflare} from 'miniflare';";
           if(s.split(importOld).length!==2)throw Error('RUNTIME_IMPORT_CHANGED');
-          s=s.replace(importOld,'import {Miniflare} from '+JSON.stringify(resolved)+';');
+          s=s.replace(importOld,'import {Miniflare,convertV4MiniflareOptions} from '+JSON.stringify(resolved)+';');
+          if(s.split('new Miniflare(options)').length!==2)throw Error('RUNTIME_CONSTRUCTOR_CHANGED');
+          s=s.replace('new Miniflare(options)','new Miniflare(convertV4MiniflareOptions(options))');
           fs.writeFileSync('customer_frontier/runtime_acceptance/website_chatgpt_issuer_current_runtime.test.mjs',s);
           console.log('CURRENT_DATE_TEST_SIMULATOR_PIN=miniflare@5.20261129.0-beta');
           JS

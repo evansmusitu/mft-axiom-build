@@ -69,3 +69,11 @@ with Cloudflare's separately pinned miniflare@5.20261129.0-beta test simulator.
 The existing simulator/lockfile, production dependencies, reviewed application
 and hosted compatibility settings remain unchanged. This is qualification-only
 infrastructure; a simulator failure still blocks credential access/deployment.
+
+
+Run 47330662083 at cebab76d7c697df45be3d9a69d3776130750c372 stopped before
+credential access: the original eight runtime checks passed, then the v5-only
+copy rejected v4-shaped constructor options with ERR_VALIDATION. The fixture
+now uses Cloudflare's documented convertV4MiniflareOptions adapter for that
+copy, including its persistence conversion. This does not alter any reviewed
+application file or relax a failed application assertion.
