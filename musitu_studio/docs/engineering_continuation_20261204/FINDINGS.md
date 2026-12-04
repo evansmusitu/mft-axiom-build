@@ -31,9 +31,9 @@ following; each is handled additively in `studio/msl_native/` and documented in 
 
 ## B. Found by red-team testing of this continuation's own code, and fixed
 
-Parallel red-team subagents wrote adversarial tests only (495 tests in six files). Every test
+Parallel red-team subagents wrote adversarial tests only (565 tests in seven files). Every test
 that exposed a defect was kept unchanged and now passes as a regression test (classes
-`FixedDefects`). In total 36 real defects in new code were found this way and fixed.
+`FixedDefects`). In total 45 real defects in new code were found this way and fixed.
 
 | # | Where | Defect | Fix |
 | --- | --- | --- | --- |
@@ -98,6 +98,26 @@ it and the world tiles were executed again natively and their evidence replaced;
 changed. Usability finding of the same pass (not a defect, not fixed): the published capability
 schema of a generator is a plain parameter box, while `check()` also applies cross-field rules
 (the planet generator refuses up to about 76 % of its box), so a planner cannot see those rules.
+
+A seventh pass covered the modules that had had no second look: materials, discovery and the
+OpenUSD projection with its evidence checks (70 tests). Nine defects, fixed, tests kept
+unchanged (`FixedDefects` in `asset_intelligence/tests/test_adversarial_semantics.py`):
+
+| # | Where | Defect | Fix |
+| --- | --- | --- | --- |
+| 37-38 | `materials.py` | A huge integer raised `OverflowError` in `linear_to_srgb8` and in `materialx_document` | Numbers are range-checked without float conversion; only the module's rejection can escape |
+| 39-40 | `usd_export.check_oracle`, `materialx_check.check_oracle` | Malformed oracle reports raised `KeyError`, `TypeError`, `AttributeError` and others | Only the documented rejection can escape |
+| 41 | `discovery.explain` | An incomplete result raised `KeyError` | Same |
+| 42 | `discovery.resolve_dependencies` | The depth bound depended on visiting order (a node first reached on a short path hid a longer one) | The bound is checked on the longest path |
+| 43 | `usd_export.check_oracle` | Only three shader inputs were compared, so a tampered emissive colour verified | Every shader input is compared |
+| 44 | `usd_export.check_oracle` | Authored time samples were not compared with the plan (only their evaluation) | Authored sample times and values must equal the plan's |
+| 45 | `usd_export.check_oracle` | Extra prims outside the node scope (a smuggled light or camera) were accepted | The whole prim set must be exactly what the projection authors |
+
+The committed genuine OpenUSD and MaterialX reports still verify under the stricter checks.
+Observations of the same pass (not defects): the OpenUSD version and the MaterialX library file
+count in the reports are informational and unchecked; MSL identifiers containing a hyphen are
+valid MSL but are refused by the projection (`USD_IDENTIFIER`), because USD identifiers cannot
+contain one.
 
 Two further red-team findings were **assessed as intended behaviour, not defects**, and their
 assertions were changed openly (class `AssessedByDesign` in `mix/test_adversarial_free_only.py`):
