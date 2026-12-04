@@ -7,6 +7,21 @@ function exact(o,keys){return object(o)&&Object.keys(o).length===keys.length&&ke
 function digest(x){return typeof x==='string'&&DIGEST.test(x);}
 function id(x){return typeof x==='string'&&ID.test(x);}
 function artifact(v){return exact(v,['artifactSha256','artifactBytes'])&&digest(v.artifactSha256)&&Number.isSafeInteger(v.artifactBytes)&&v.artifactBytes>0&&v.artifactBytes<=MAX_BYTES;}
+
+const PRIVATE_FIELDS=Object.freeze(['sourceCommit','deliveryRunId','deliveryWorkflowId','receiptArtifactId','receiptArchiveSha256','readbackRunId','readbackWorkflowId','readbackAttempt','readbackCommit','releaseId','assetId','artifactSha256','artifactBytes']);
+const PRIVATE_IDS=['deliveryRunId','deliveryWorkflowId','receiptArtifactId','readbackRunId','readbackWorkflowId','readbackAttempt','releaseId','assetId'];
+function privateArtifact(v){
+ return exact(v,PRIVATE_FIELDS)&&typeof v.sourceCommit==='string'&&SHA.test(v.sourceCommit)&&typeof v.readbackCommit==='string'&&SHA.test(v.readbackCommit)&&digest(v.receiptArchiveSha256)&&digest(v.artifactSha256)&&
+ PRIVATE_IDS.every(k=>Number.isSafeInteger(v[k])&&v[k]>0)&&Number.isSafeInteger(v.artifactBytes)&&v.artifactBytes>0&&v.artifactBytes<=MAX_BYTES;
+}
+function privateRecord(r,i,expected){
+ if(!exact(r,['id','productId','verifierCommit','status',...PRIVATE_FIELDS])||!id(r.id)||r.productId!==PRODUCT||r.verifierCommit!==i.sourceCommit||r.status!==STATUS)return null;
+ const p=Object.fromEntries(PRIVATE_FIELDS.map(k=>[k,r[k]]));
+ if(!privateArtifact(p))return null;
+ if(typeof expected==='string'&&r.id!==expected)return null;
+ if(object(expected)&&PRIVATE_FIELDS.some(k=>p[k]!==expected[k]))return null;
+ return r;
+}
 function session(i){return object(i)&&i.productId===PRODUCT&&typeof i.sourceCommit==='string'&&SHA.test(i.sourceCommit)&&digest(i.replayDigest)&&digest(i.sessionDigest)&&Number.isSafeInteger(i.expiresAt);}
 function record(r,i,expected){
  if(!exact(r,['id','productId','sourceCommit','artifactSha256','artifactBytes','status'])||!id(r.id)||r.productId!==PRODUCT||r.sourceCommit!==i.sourceCommit||r.status!==STATUS||
@@ -15,15 +30,17 @@ function record(r,i,expected){
  if(object(expected)&&(r.artifactSha256!==expected.artifactSha256||r.artifactBytes!==expected.artifactBytes))return null;
  return r;
 }
-export function createPostgresForgeAdmissions({query}={}){
- if(typeof query!=='function')throw Error('invalid_forge_database');
+export function createPostgresForgeAdmissions({query,privateDeliveryOnly=false}={}){
+ if(typeof query!=='function'||typeof privateDeliveryOnly!=='boolean')throw Error('invalid_forge_database');
  const tuple=i=>[i.replayDigest,i.sessionDigest,i.sourceCommit,i.expiresAt];
+ const valid=privateDeliveryOnly?privateArtifact:artifact;
+ const checkRecord=privateDeliveryOnly?privateRecord:record;
  async function run(sql,values,i,expected){
-  try{const r=await query(sql,values);return Array.isArray(r?.rows)&&r.rows.length===1?record(r.rows[0]?.record,i,expected):null;}catch{return null;}
+  try{const r=await query(sql,values);return Array.isArray(r?.rows)&&r.rows.length===1?checkRecord(r.rows[0]?.record,i,expected):null;}catch{return null;}
  }
  return Object.freeze({
-  submit:async(i,v)=>session(i)&&artifact(v)?run('SELECT store_forge_private.submit_admission($1,$2,$3,$4,$5,$6) AS record',[...tuple(i),v.artifactSha256,v.artifactBytes],i,v):null,
-  read:async(i,v)=>session(i)&&id(v)?run('SELECT store_forge_private.read_admission($1,$2,$3,$4,$5) AS record',[...tuple(i),v],i,v):null
+  submit:async(i,v)=>session(i)&&valid(v)?(privateDeliveryOnly?run('SELECT store_forge_private.submit_private_delivery($1,$2,$3,$4,$5::jsonb) AS record',[...tuple(i),JSON.stringify(v)],i,v):run('SELECT store_forge_private.submit_admission($1,$2,$3,$4,$5,$6) AS record',[...tuple(i),v.artifactSha256,v.artifactBytes],i,v)):null,
+  read:async(i,v)=>session(i)&&id(v)?run(privateDeliveryOnly?'SELECT store_forge_private.read_private_delivery($1,$2,$3,$4,$5) AS record':'SELECT store_forge_private.read_admission($1,$2,$3,$4,$5) AS record',[...tuple(i),v],i,v):null
  });
 }
 function reply(status,value){
@@ -45,8 +62,10 @@ export async function readForgeJsonBody(req,max){
  }catch(e){if(e instanceof BodyError)throw e;throw new BodyError(400);}
  finally{reader.releaseLock();}
 }
-export function createForgeAdmissionHttp({authority,admissions}={}){
- if(typeof authority?.exchange!=='function'||typeof authority?.authorize!=='function'||typeof admissions?.submit!=='function'||typeof admissions?.read!=='function')throw Error('invalid_forge_http_configuration');
+export function createForgeAdmissionHttp({authority,admissions,privateDeliveryOnly=false}={}){
+ const valid=privateDeliveryOnly?privateArtifact:artifact;
+ const checkRecord=privateDeliveryOnly?privateRecord:record;
+ if(typeof privateDeliveryOnly!=='boolean'||typeof authority?.exchange!=='function'||typeof authority?.authorize!=='function'||typeof admissions?.submit!=='function'||typeof admissions?.read!=='function')throw Error('invalid_forge_http_configuration');
  return async function handle(req){
   try{
    const url=new URL(req.url);if(url.search||url.hash)return err(404);
@@ -66,12 +85,12 @@ export function createForgeAdmissionHttp({authority,admissions}={}){
    let identity;try{identity=await authority.authorize(match[1],submit?'admissions:submit':'admissions:read');}catch{return err(401);}
    if(!session(identity))return err(401);
    if(submit){
-    const v=await readForgeJsonBody(req,1024);if(!artifact(v))return err(400);
-    const result=record(await admissions.submit(identity,v),identity,v);
+    const v=await readForgeJsonBody(req,2048);if(!valid(v))return err(400);
+    const result=checkRecord(await admissions.submit(identity,v),identity,v);
     return result?reply(200,result):err(403);
    }
    const idValue=path.slice('/v1/forge/admissions/'.length);
-   const result=record(await admissions.read(identity,idValue),identity,idValue);
+   const result=checkRecord(await admissions.read(identity,idValue),identity,idValue);
    return result?reply(200,result):err(404);
   }catch(e){return err(e instanceof BodyError?e.status:503);}
  };
