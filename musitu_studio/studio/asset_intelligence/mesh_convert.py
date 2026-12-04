@@ -36,6 +36,9 @@ from ..msl_v2.parse import parse_scene
 PROFILE = 'musitu.studio.glb-mesh-profile.v2'
 SCHEMA = 'musitu.studio.canonical-mesh.v1'
 CONVERTER = 'glb-mesh-convert/1'
+# Closed set of bounded source parsers that may feed the canonical mesh contract. The mesh identity
+# (mesh_sha256) is independent of the source format; the record states which parser produced it.
+SOURCE_PROFILES = (PROFILE, 'musitu.studio.obj-mesh-profile.v1', 'musitu.studio.stl-mesh-profile.v1')
 AXIS_CONVERSION = 'gltf(x,y,z)->msl(x,-z,y)'
 
 MAX_BYTES = 2 * 1024 * 1024
@@ -403,7 +406,7 @@ def _measure(positions, normals, uvs, indices):
     return report
 
 
-def _record(positions, normals, uvs, indices, *, source_sha256, unit, welding, declared):
+def _record(positions, normals, uvs, indices, *, source_sha256, unit, welding, declared, profile=PROFILE):
     report = _measure(positions, normals, uvs, indices)
     buffer = _typed_buffer(positions, normals, uvs, indices)
     attributes = {'position': {'component': 'f32', 'width': 3}}
@@ -413,7 +416,7 @@ def _record(positions, normals, uvs, indices, *, source_sha256, unit, welding, d
         attributes['uv0'] = {'component': 'f32', 'width': 2}
     num, den = UNIT_SCALES[unit]
     record = {
-        'schema': SCHEMA, 'converter': CONVERTER, 'source_profile': PROFILE, 'source_sha256': source_sha256,
+        'schema': SCHEMA, 'converter': CONVERTER, 'source_profile': profile, 'source_sha256': source_sha256,
         'space': {'handedness': 'right', 'up': '+Z', 'forward': '+Y', 'unit': 'm',
                   'axis_conversion': AXIS_CONVERSION, 'source_unit': unit, 'metres_per_source_unit': [num, den]},
         'vertex_count': len(positions), 'triangle_count': len(indices) // 3,
@@ -432,13 +435,14 @@ def _record(positions, normals, uvs, indices, *, source_sha256, unit, welding, d
 
 
 def canonical_mesh(positions, indices, normals=None, uvs=None, *, source_sha256, unit='m', declared=None,
-                   index_label='u32'):
+                   index_label='u32', profile=PROFILE):
     """Canonical record from decoded glTF-space arrays (rows of finite numbers).
 
     Shared by GLB ingestion and by native artifact verification, so an asset
     and an exported delivery mesh with the same geometry get the same identity.
     """
     require(type(unit) is str and unit in UNIT_SCALES, 'MESH_UNIT_UNSUPPORTED')
+    require(type(profile) is str and profile in SOURCE_PROFILES, 'MESH_PROFILE_UNSUPPORTED')
     require(index_label in ('u16', 'u32'), 'GLB_INDEX_TYPE')
     count = len(positions)
     require(3 <= count <= MAX_VERTICES and len(indices) % 3 == 0 and 3 <= len(indices) <= 3 * MAX_TRIANGLES,
@@ -464,7 +468,7 @@ def canonical_mesh(positions, indices, normals=None, uvs=None, *, source_sha256,
                'unreferenced_vertices_removed': unreferenced, 'canonical_vertices': len(placed),
                'source_index_component': index_label}
     return _record(placed, placed_normals, placed_uvs, canonical_indices, source_sha256=source_sha256, unit=unit,
-                   welding=welding, declared=declared or {'generator': None, 'copyright': None})
+                   welding=welding, declared=declared or {'generator': None, 'copyright': None}, profile=profile)
 
 
 def convert_glb(raw, *, unit='m'):
@@ -516,8 +520,8 @@ def _same(a, b):
 
 def verify_mesh(record):
     """Independently re-derive a canonical record from its arrays; trusts no stored digest."""
-    require(type(record) is dict and record.get('schema') == SCHEMA and record.get('converter') == CONVERTER,
-            'MESH_RECORD_SCHEMA')
+    require(type(record) is dict and record.get('schema') == SCHEMA and record.get('converter') == CONVERTER
+            and type(record.get('source_profile')) is str and record['source_profile'] in SOURCE_PROFILES, 'MESH_RECORD_SCHEMA')
     count = record.get('vertex_count')
     triangles = record.get('triangle_count')
     require(type(count) is int and 3 <= count <= MAX_VERTICES and type(triangles) is int
@@ -535,7 +539,7 @@ def verify_mesh(record):
     require(again == list(range(count)) and canonical_indices == indices and welded == 0 and unreferenced == 0,
             'MESH_RECORD_NOT_CANONICAL')
     expected = _record(positions, normals, uvs, indices, source_sha256=source, unit=unit,
-                       welding=welding, declared=declared)
+                       welding=welding, declared=declared, profile=record['source_profile'])
     require(_same(expected, record), 'MESH_RECORD_MISMATCH')
     return expected
 
