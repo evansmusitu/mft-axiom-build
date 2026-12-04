@@ -1,0 +1,58 @@
+name: FORGE read-only storage and disabled deployment qualification
+on:
+  push:
+    branches: [integration/musitu-store-forge-identity-20261201]
+    paths: ['.github/workflows/musitu-store-forge-r2-capacity-20261204.yml']
+permissions: {}
+jobs:
+  inventory:
+    if: github.repository == 'evansmusitu/mft-axiom-build' && github.actor == 'evansmusitu' && github.actor_id == '285482095' && github.triggering_actor == 'evansmusitu' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    environment: forge-private-credential-transfer
+    steps:
+      - name: Confirm existing private bucket and actual account storage metrics
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import json,os,urllib.request,urllib.error
+          aid='93f395f5121954671f92fffa453d6b61'
+          root='https://api.cloudflare.com/client/v4/accounts/'+aid
+          token=os.environ.get('CF_TOKEN')
+          if not token:raise SystemExit('TOKEN_MISSING')
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*args,**kwargs):return None
+          op=urllib.request.build_opener(NoRedirect)
+          def get(path):
+              try:
+                  with op.open(urllib.request.Request(root+path,headers={'Authorization':'Bearer '+token,'Accept':'application/json'}),timeout=15) as r:
+                      b=r.read(4194305)
+                      if len(b)>4194304:raise ValueError()
+                      j=json.loads(b)
+                      return r.status,j.get('success') is True,j.get('result')
+              except urllib.error.HTTPError as e:return e.code,False,None
+              except Exception:return 0,False,None
+          bucket='musitu-store-phase1-releases'
+          br='/r2/buckets/'+bucket
+          s,ok,b=get(br)
+          print(json.dumps({'bucket_status':s,'bucket_identity_verified':ok and isinstance(b,dict) and b.get('name')==bucket,'storage_class':b.get('storage_class') if ok and isinstance(b,dict) else None}))
+          m,mo,md=get(br+'/domains/managed');c,co,cd=get(br+'/domains/custom')
+          private=mo and isinstance(md,dict) and md.get('enabled') is False and co and isinstance(cd,dict) and cd.get('domains')==[]
+          print(json.dumps({'managed_domain_status':m,'custom_domain_status':c,'no_public_domains':private}))
+          s,ok,r=get('/r2/metrics')
+          def metrics(v):
+              if not isinstance(v,dict):return None
+              return {k:{x:n for x,n in m.items() if x in ('metadataSize','objects','payloadSize') and type(n) in (int,float)} for k,m in v.items() if k in ('published','uploaded') and isinstance(m,dict)}
+          print(json.dumps({'account_metrics_http':s,'standard':metrics(r.get('standard')) if ok and isinstance(r,dict) else None,'infrequent_access':metrics(r.get('infrequentAccess')) if ok and isinstance(r,dict) else None}))
+          s,ok,r=get(br+'/lock')
+          print(json.dumps({'bucket_lock_http':s,'lock_rule_count':len(r.get('rules',[])) if ok and isinstance(r,dict) and isinstance(r.get('rules'),list) else None}))
+          s,ok,r=get('/workers/scripts/musitu-forge-private-admission-candidate/deployments')
+          d=r.get('deployments') if isinstance(r,dict) else r
+          assert ok and isinstance(d,list) and d[0]['id']=='97d49818-b36d-4776-b39c-7b8b445ef895' and d[0]['versions']==[{'version_id':'b2256063-dd69-438c-9dca-546ca6928226','percentage':100}]
+          s,ok,r=get('/workers/scripts/musitu-forge-private-admission-candidate/versions/b2256063-dd69-438c-9dca-546ca6928226')
+          bindings={b['name']:b for b in r['resources']['bindings']} if ok else {}
+          assert all(bindings.get(k,{}).get('text')=='false' for k in ['FORGE_STAGE_ENABLED','FORGE_STAGE_ARTIFACT_ENABLED','FORGE_STAGE_REVIEW_ENABLED'])
+          print('FORGE_DISABLED_WORKER_CURRENT_READBACK=PASS')
+          print('FORGE_R2_INVENTORY_READ_ONLY=COMPLETE')
+          PY
