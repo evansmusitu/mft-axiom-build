@@ -26,9 +26,9 @@ jobs:
           set -euo pipefail
           test -z "${CLOUDFLARE_API_TOKEN:-}"
           test -z "${AXIOM_LOCALE_REVIEW:-}"
-          test "$(git hash-object customer_frontier/qualification/deploy_chatgpt_locale_correction_20261204.py)" = '77559b6c4a3a86b47781ed656fce1f1382ae8943'
-          test "$(git hash-object customer_frontier/qualification/test_deploy_chatgpt_locale_correction_20261204.py)" = '963c31eff23276b5213f38ca224f7059afe414d1'
-          test "$(git hash-object customer_frontier/docs/CHATGPT_LOCALE_OPERATIONAL_ROLLOUT_20261204.md)" = '9e7f57c4c7ea05a6ad24dcb19316aadaa4c6a234'
+          test "$(git hash-object customer_frontier/qualification/deploy_chatgpt_locale_correction_20261204.py)" = '494f1328207377181a5e38b9a26cb5633b2ff259'
+          test "$(git hash-object customer_frontier/qualification/test_deploy_chatgpt_locale_correction_20261204.py)" = '377d72ec02bce283db42fa0ed5a06c850387311e'
+          test "$(git hash-object customer_frontier/docs/CHATGPT_LOCALE_OPERATIONAL_ROLLOUT_20261204.md)" = 'eb79aaf3680b8b38d0a78c6fc9d0d21d97937689'
           test "$(git hash-object customer_frontier/qualification/website_chatgpt_source_manifest_20261204.json)" = 'd4b848bfa12cf3ab5449440770cf17e8d172ac26'
           python3 - <<'PYCODE'
           import hashlib,json,subprocess
@@ -61,11 +61,11 @@ jobs:
           assert len(b)==86800 and hashlib.sha256(b).hexdigest()=='70eb08ea652a8b4d94fa10d94378eeb9fe795c7d77d0ce63439d9a8f82c5548a'
           print('PR264_QUALIFIED_BUNDLE_REPRODUCED')
           PYCODE
-      - name: Apply owner-confirmed PR264 after fresh live drift and recovery checks
+      - name: Reconcile and promote the existing reviewed upload without another upload
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           AXIOM_LOCALE_REVIEW: 8e08c7ca7cc182db268e04e8057de3f027a409d5
-        run: python3 customer_frontier/qualification/deploy_chatgpt_locale_correction_20261204.py --apply
+        run: python3 customer_frontier/qualification/deploy_chatgpt_locale_correction_20261204.py --reuse-upload
       - name: Preserve bounded rollout evidence
         if: always()
         run: |

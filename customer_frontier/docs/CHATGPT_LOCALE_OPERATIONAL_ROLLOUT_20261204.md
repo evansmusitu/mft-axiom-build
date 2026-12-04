@@ -56,3 +56,37 @@ uses the owner's subsequent exact-source confirmation for guarded application.
 Real ChatGPT connection/reconnection acceptance remains pending. Whole product
 NOT_RELEASE; source-qualified behavior is not represented as a successful
 published-app callback or release of provider execution/payment capabilities.
+
+## First apply outcome and fixed-upload reconciliation
+
+Owner-confirmed apply run 47419747364 at
+c9364d9de7b76354c10734f14ae85d5421bca394 passed the unchanged-source/bundle
+pins and 12 guards. It uploaded version 0975df29-1303-4701-a0ff-09802f61e186,
+promoted it, and stopped at CHATGPT_LOCALE_CANARY_FAILED. The guard restored
+3511cb1c-ecbb-4380-81a4-f6327db3809c and verified that exact active version and
+bindings. Three provider mutations were attempted: upload, promotion, rollback.
+No SQL write, secret operation or other service promotion occurred. The owner
+confirmed approval again while this result was being recovered; the exact
+PR264 source approval remains in force.
+
+The first canary lacked a status/body classification, so its exact cause is
+not established. Cloudflare documents that deployment changes can take a few
+seconds to reach all locations; a control-plane deployment read alone is not
+an edge-behavior proof. The continuation adds eight bounded anonymous locale
+GET checks, separated by three seconds, with only HTTP status, body byte count,
+SHA-256 and known non-sensitive response markers recorded. An actual expected
+handoff page is required to pass. Continued refusal still triggers rollback.
+No cookie, state, flow URL, client identifier or raw response body is logged.
+
+The continuation's reuse-only API forbids another version upload. Before a
+promotion it must reconcile this exact known uploaded version, its bindings
+and September runtime, immediate successor ordering, all previous active pins,
+unchanged source/bundle digest, current scalar/schema snapshots and both fresh
+recovery bookmarks. It then promotes the existing upload once; mutations are
+never retried. Six added guards cover read-only reconciliation, no repeated
+upload, review/latest-version drift, transient old-edge responses, persistent
+refusal with rollback and API-level denial of another upload (18 total).
+The application and its independently approved head remain unchanged.
+
+Primary propagation contract:
+https://developers.cloudflare.com/workers/versions-and-deployments/version-skew/

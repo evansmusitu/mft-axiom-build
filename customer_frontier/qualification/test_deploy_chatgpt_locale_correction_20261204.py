@@ -14,7 +14,7 @@ MODULE=b'export default {}; // synthetic qualification module'
 class Provider:
  def __init__(self):
   self.readonly=True;self.mutations=0;self.admitted_version=None;self.live=d.PINS.copy();self.latest={'id':d.PINS[d.AUTH],'number':21};self.history=[];self.probes=[]
-  self.no_recovery=False;self.fail_canary=False;self.foreign=False;self.upload_error=False;self.promotion_error=False;self.binding_drift=False;self.lag=0
+  self.no_recovery=False;self.fail_canary=False;self.foreign=False;self.upload_error=False;self.promotion_error=False;self.binding_drift=False;self.lag=0;self.locale_stale=0
  def call(self,method,path,body=None,content_type='application/json'):
   read=d.read_operation(method,path,body);assert read or not self.readonly
   self.mutations+=int(not read);self.history.append((method,path,body))
@@ -56,7 +56,9 @@ class Provider:
   if url.endswith('/v1/customer/orders'):return 503,{},b'{"release_qualified":false}'
   if url.startswith(d.ISSUER+'/oauth/authorize?'):
    q=d.urllib.parse.parse_qs(d.urllib.parse.urlsplit(url).query);assert q['ui_locales']==['en-US'] and 'nonce' not in q
-   if q.get('account_mode')==['website']:return 200,{},('Sign in and connect <a href="'+d.HOST+'/auth/oauth/authorize?handoff='+'H'*43+'">Continue</a>').encode()
+   if q.get('account_mode')==['website']:
+    if self.locale_stale>0:self.locale_stale-=1;return 400,{},b'Invalid OAuth authorization request.'
+    return 200,{},('Sign in and connect <a href="'+d.HOST+'/auth/oauth/authorize?handoff='+'H'*43+'">Continue</a>').encode()
    return 200,{},b'Sign in with your AXIOM website account <input name="musitu_account_key">'
   if url==d.HOST+'/auth/oauth/authorize?handoff='+'H'*43:return 303,{'location':d.HOST+'/auth/start?intent=login&oauth_handoff='+'H'*43},b''
   if url==d.HOST+'/auth/start?intent=login&oauth_handoff='+'H'*43:return 303,{'location':d.IDP+'/oauth/v2/authorize?'+d.urllib.parse.urlencode({'client_id':d.IDP_CLIENT,'redirect_uri':d.HOST+'/auth/callback','prompt':'login','max_age':'300'})},b''
@@ -102,5 +104,26 @@ class LocaleRollout(unittest.TestCase):
   for method,path,body in [('POST',d.PREFIX+d.AUTH+'/versions',b'code'),('POST',d.PREFIX+d.AUTH+'/deployments',{'strategy':'percentage','versions':[{'version_id':d.PINS[d.AUTH],'percentage':100}]})]:
    with self.assertRaisesRegex(d.Stop,'LOCALE_READONLY_MUTATION_DENIED'):p.call(method,path,body)
   with self.assertRaisesRegex(d.Stop,'LOCALE_READONLY_FLOW_DENIED'):p.probe(d.ISSUER+'/oauth/authorize')
+  self.assertEqual(p.mutations,0)
+ def reused_provider(self):
+  p=Provider();p.reuse_only=True;p.latest={'id':NEW,'number':22};return p
+ def run_reuse(self,p,apply=True,reviewed=True):
+  with patch.object(d,'SHA256',hashlib.sha256(MODULE).hexdigest()),patch.object(d,'SIZE',len(MODULE)),patch.object(d,'RECONCILED_UPLOAD',NEW):return d.run(p,MODULE,apply=apply,reviewed=reviewed,reuse=True,pause=lambda _:None)
+ def test_fixed_uploaded_version_can_be_reconciled_readonly_without_a_flow_or_mutation(self):
+  p=self.reused_provider();r=self.run_reuse(p,apply=False,reviewed=False);self.assertEqual(r['status'],'LOCALE_UPLOAD_RECONCILED',r);self.assertEqual(p.mutations,0);self.assertEqual(p.probes,[]);self.assertFalse(r['upload_attempted'])
+ def test_reused_version_is_promoted_only_after_exact_reconciliation_without_another_upload(self):
+  p=self.reused_provider();r=self.run_reuse(p);self.assertEqual(r['status'],'LOCALE_CORRECTION_DEPLOYED_REAL_CHATGPT_PENDING',r);self.assertEqual(p.mutations,1);self.assertFalse(r['upload_attempted']);self.assertTrue(r['reused_existing_upload']);self.assertFalse(any(m=='POST' and path.endswith('/versions') for m,path,_ in p.history))
+ def test_reuse_refuses_review_or_latest_version_drift_before_mutation(self):
+  for kind in ['review','version']:
+   p=self.reused_provider()
+   if kind=='version':p.latest={'id':FOREIGN,'number':23}
+   r=self.run_reuse(p,reviewed=kind!='review');self.assertEqual(r['status'],'LOCALE_CORRECTION_HOLD');self.assertEqual(p.mutations,0)
+ def test_bounded_canary_tolerates_old_edge_response_then_requires_actual_success(self):
+  p=self.reused_provider();p.locale_stale=2;r=self.run_reuse(p);self.assertEqual(r['status'],'LOCALE_CORRECTION_DEPLOYED_REAL_CHATGPT_PENDING',r);self.assertEqual(p.mutations,1);seen=r['locale_canary_observations'];self.assertEqual([x['http_status'] for x in seen],[400,400,200]);self.assertTrue(seen[-1]['expected_handoff_page'])
+ def test_persistent_locale_refusal_stops_after_eight_reads_and_rolls_back(self):
+  p=self.reused_provider();p.locale_stale=100;r=self.run_reuse(p);self.assertEqual(r['reason_code'],'CHATGPT_LOCALE_CANARY_FAILED');self.assertTrue(r['rollback_verified']);self.assertEqual(p.live,d.PINS);self.assertEqual(p.mutations,2);self.assertEqual(len(r['locale_canary_observations']),8);self.assertNotIn('synthetic-public-client',json.dumps(r))
+ def test_reuse_only_api_rejects_another_upload_even_after_mutations_admitted(self):
+  p=d.API('synthetic-provider-token',readonly=False,reuse_only=True)
+  with self.assertRaisesRegex(d.Stop,'LOCALE_PROVIDER_OPERATION_DENIED'):p.call('POST',d.PREFIX+d.AUTH+'/versions',b'code')
   self.assertEqual(p.mutations,0)
 if __name__=='__main__':unittest.main()
