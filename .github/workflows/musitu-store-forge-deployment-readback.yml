@@ -1,0 +1,70 @@
+name: FORGE disabled hosting read-only evidence
+on:
+  push:
+    branches: [integration/musitu-store-forge-identity-20261201]
+    paths: ['.github/workflows/musitu-store-forge-deployment-readback.yml']
+permissions: {}
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Confirm exact disabled hosting and secret binding metadata only
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          python - <<'PY'
+          import json,os,urllib.request,urllib.error,urllib.parse,time
+          aid='93f395f5121954671f92fffa453d6b61'
+          wid='b8936a397e964b7ab97ca3a7222a9333'
+          name='musitu-forge-private-admission-candidate'
+          vid='7c1c6d80-a7a0-4afb-b0fc-6a6d7090b45c'
+          host='forge-admission.mftintelligence.com'
+          token=os.environ.get('CF_TOKEN','')
+          if not token:raise SystemExit('TOKEN_MISSING')
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*args,**kwargs):return None
+          opener=urllib.request.build_opener(NoRedirect)
+          base='https://api.cloudflare.com/client/v4/accounts/'+aid
+          def get(path):
+              q=urllib.request.Request(base+path,method='GET',headers={'Authorization':'Bearer '+token,'Accept':'application/json'})
+              try:
+                  with opener.open(q,timeout=20) as r:
+                      raw=r.read(4194305)
+                      if len(raw)>4194304:raise ValueError()
+                      d=json.loads(raw)
+                      if d.get('success') is not True:raise ValueError()
+                      return d['result']
+              except Exception:raise SystemExit('READBACK_DENIED') from None
+          worker=get('/workers/workers/'+wid);sub=worker.get('subdomain') or {}
+          assert worker.get('id')==wid and worker.get('name')==name and sub.get('enabled') is False and sub.get('previews_enabled') is False
+          d=get('/workers/scripts/'+name+'/deployments')
+          ds=d.get('deployments') if isinstance(d,dict) else d
+          assert ds[0]['versions']==[{'version_id':vid,'percentage':100}]
+          version=get('/workers/scripts/'+name+'/versions/'+vid)
+          b={x.get('name'):x for x in (version.get('resources') or {}).get('bindings',[])}
+          secrets={'FORGE_STAGE_DATABASE_URL','FORGE_STAGE_ACCESS_PRIVATE_KEY','FORGE_STAGE_ACCESS_PUBLIC_KEYS','FORGE_STAGE_ACCESS_KEY_ID'}
+          print(json.dumps({'binding_types':{k:v.get('type') for k,v in b.items()},'disabled_flags':{k:b.get(k,{}).get('text')=='false' for k in ('FORGE_STAGE_ENABLED','FORGE_STAGE_ARTIFACT_ENABLED','FORGE_STAGE_REVIEW_ENABLED')},'limiter_config_matches':b.get('FORGE_RATE_LIMITER',{}).get('simple')=={'limit':30,'period':60}}))
+          assert all(b.get(k,{}).get('type')=='secret_text' for k in secrets)
+          assert all(b.get(k,{}).get('text')=='false' for k in ('FORGE_STAGE_ENABLED','FORGE_STAGE_ARTIFACT_ENABLED','FORGE_STAGE_REVIEW_ENABLED'))
+          lim=b.get('FORGE_RATE_LIMITER',{})
+          assert lim.get('type')=='ratelimit' and lim.get('namespace_id')=='1938126501' and lim.get('simple')=={'limit':30,'period':60}
+          assert not any(k.startswith('FORGE_QUALIFICATION_') for k in b)
+          domains=get('/workers/domains?'+urllib.parse.urlencode({'hostname':host}))
+          assert len([x for x in domains if x.get('hostname')==host and x.get('service')==name])==1
+          print('FORGE_DISABLED_PROVIDER_STATE=PASS')
+          for path,method,body in [('/','GET',None),('/__forge-owner-qualification','GET',None),('/v1/forge/token','POST',b'{"assertion":"invalid"}'),('/v1/forge/admissions','POST',b'{}')]:
+              q=urllib.request.Request('https://'+host+path,method=method,data=body,headers={'Content-Type':'application/json','Accept':'application/json','User-Agent':'MUSITU-FORGE-Qualification/1.0'})
+              for _ in range(5):
+                  try:
+                      with opener.open(q,timeout=10) as r:s,raw=r.status,r.read(4096)
+                  except urllib.error.HTTPError as e:s,raw=e.code,e.read(4096)
+                  except Exception:s,raw=0,b''
+                  exact=s==503 and raw==b'{"error":"ingress_denied"}'
+                  if exact:break
+                  time.sleep(3)
+              print(json.dumps({'path':path,'status':s,'exact_disabled_response':exact}))
+              if not exact:raise SystemExit('DISABLED_INGRESS_READBACK_DENIED')
+          print(json.dumps({'active_version':vid,'deployment_id':ds[0]['id'],'secret_binding_count':4,'rate_limit_configuration':30,'https_denial_verified':True,'test_binding_absent':True,'admission_enabled':False}))
+          print('FORGE_FINAL_DISABLED_HOSTING_READBACK=PASS')
+          PY

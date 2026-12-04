@@ -1,0 +1,39 @@
+name: FORGE live HTTPS readback
+on:
+  push:
+    branches: [integration/musitu-store-forge-identity-20261201]
+    paths: ['.github/workflows/musitu-store-forge-live-readback.yml']
+permissions: {}
+jobs:
+  readback:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Verify exact TLS host and fail closed
+        run: |
+          python - <<'PY'
+          import socket,ssl,urllib.request,urllib.error,json
+          host='forge-admission.mftintelligence.com'
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*args,**kwargs):return None
+          opener=urllib.request.build_opener(NoRedirect)
+          try:
+              print('DNS_RESOLVED='+str(bool(socket.getaddrinfo(host,443))))
+              with socket.create_connection((host,443),timeout=10) as s:
+                  with ssl.create_default_context().wrap_socket(s,server_hostname=host) as t:
+                      print('TLS_VALID='+str(bool(t.getpeercert()))+' PROTOCOL='+t.version())
+          except Exception as e:
+              print('TLS_ERROR_TYPE='+type(e).__name__)
+          good=True
+          for path,method,body in [('/','GET',None),('/v1/forge/token','POST',b'{"assertion":"invalid"}'),('/v1/forge/admissions','POST',b'{}'),('/v1/forge/admissions/00000000-0000-4000-8000-000000000000','GET',None)]:
+              q=urllib.request.Request('https://'+host+path,method=method,data=body,headers={'Content-Type':'application/json','Accept':'application/json','User-Agent':'MUSITU-FORGE-Qualification/1.0'})
+              try:
+                  with opener.open(q,timeout=10) as r: status,raw=r.status,r.read(4096)
+              except urllib.error.HTTPError as e:status,raw=e.code,e.read(4096)
+              except Exception as e:status,raw=0,b'';print('ERROR_TYPE='+type(e).__name__)
+              deny=status==503 and raw==b'{"error":"ingress_denied"}'
+              print(json.dumps({'path':path,'status':status,'exact_disabled_response':deny}))
+              good=good and deny
+          if not good:raise SystemExit('FORGE_TLS_DISABLED_INGRESS_NOT_QUALIFIED')
+          print('FORGE_TLS_DISABLED_INGRESS_DENIAL=PASS')
+          PY

@@ -1,0 +1,126 @@
+{
+  "schema": "musitu.store.phase2.manual_accessibility_certification_packet.v2",
+  "created_date_utc": "2026-09-11",
+  "status": "PENDING_REAL_ASSISTIVE_TECHNOLOGY_EVIDENCE",
+  "scope": "phase2-wcag-2.2-aa-manual-smoke",
+  "production_mutation": false,
+  "phase2Complete": false,
+  "automated_predeploy": {
+    "certification_path": "evidence/musitu-store/MUSITU_STORE_PHASE2_REPAIRED_LIVE_HARDENED_CANDIDATE_CERTIFICATION_20260911.json",
+    "workflow_run_id": "34582501210",
+    "artifact_id": "10192199123",
+    "artifact_digest": "sha256:3b1c157fd2a061c26c9b150c5e018aefc109ddd6cea3d8fab3e1e2908717f497",
+    "candidate_worker_sha256": "c98e6e36fa153f16a05c627b10b9a562e5f2ffde1f02ec0a7676a8d5121b7cce",
+    "baseline_live_worker_sha256": "e17e0c7bde55d9f8d41b476e917159b6bf39b46c3895b7ec6d2a7b4f705beb81",
+    "result": "PASS_AUTOMATED"
+  },
+  "body_equivalence": {
+    "record_path": "evidence/musitu-store/MUSITU_STORE_PHASE2_REPAIRED_LIVE_RESPONSE_BODY_EQUIVALENCE_20260911.json",
+    "workflow_run_id": "34582501210",
+    "artifact_id": "10192199123",
+    "artifact_digest": "sha256:3b1c157fd2a061c26c9b150c5e018aefc109ddd6cea3d8fab3e1e2908717f497",
+    "result": "PASS",
+    "baseline_live_worker_sha256": "e17e0c7bde55d9f8d41b476e917159b6bf39b46c3895b7ec6d2a7b4f705beb81",
+    "candidate_worker_sha256": "c98e6e36fa153f16a05c627b10b9a562e5f2ffde1f02ec0a7676a8d5121b7cce",
+    "manual_evidence_target": "current repaired live Store 1.0.2 body",
+    "applicability_condition": "The candidate is derived from the exact repaired live Worker. Across the certified accessibility-relevant route matrix its response bodies are byte-identical to the repaired live Store, and only the bounded Phase-2 security-header delta is introduced. The already-live browser-presentation repair is preserved."
+  },
+  "protocol": {
+    "path": "docs/MUSITU_STORE_PHASE2_REAL_ACCESSIBILITY_TEST_PROTOCOL_20260911.md",
+    "validator": "store/phase2/validate_manual_accessibility_packet.py"
+  },
+  "rules": {
+    "real_screen_reader_required": true,
+    "automated_accessibility_tree_is_not_a_substitute": true,
+    "manual_keyboard_test_required": true,
+    "real_zoom_reflow_test_required": true,
+    "screen_reader_live_transcription_visible_required": true,
+    "continuous_recording_preferred": true,
+    "single_recording_may_cover_multiple_evidence_fields_with_timestamp_fragments": true,
+    "evidence_sha256_and_byte_length_required": true,
+    "original_evidence_review_required": true,
+    "failures_must_be_recorded_without_reinterpretation": true,
+    "secrets_and_private_account_credentials_forbidden": true,
+    "minimum_required_result": "all required checks PASS with complete integrity metadata and reviewed original evidence"
+  },
+  "test_environment": {
+    "platform": null,
+    "os_version": null,
+    "device_model_class": null,
+    "browser_name": null,
+    "browser_version": null,
+    "screen_reader_name": null,
+    "screen_reader_version": null,
+    "production_url": "https://payments.mftintelligence.com/store",
+    "store_version_under_test": "1.0.2",
+    "test_started_at_utc": null,
+    "test_completed_at_utc": null
+  },
+  "manual_keyboard_checks": {
+    "first_tab_reaches_skip_link": null,
+    "skip_link_moves_focus_to_main": null,
+    "all_interactive_controls_reachable": null,
+    "logical_focus_order": null,
+    "visible_focus_indicator": null,
+    "no_keyboard_trap": null,
+    "install_route_operable_without_pointer": null,
+    "app_details_route_operable_without_pointer": null,
+    "status_and_developer_routes_operable_without_pointer": null,
+    "low_bandwidth_route_operable_without_pointer": null
+  },
+  "screen_reader_checks": {
+    "narrator_speech_recap_live_transcription_visible": null,
+    "page_title_announced_meaningfully": null,
+    "language_announced_or_interpreted_correctly": null,
+    "main_landmark_discoverable": null,
+    "navigation_landmarks_discoverable": null,
+    "heading_structure_navigable": null,
+    "link_and_button_names_meaningful": null,
+    "install_call_to_action_name_clear": null,
+    "chemistry_product_name_and_version_understandable": null,
+    "verified_publisher_information_understandable": null,
+    "distribution_vs_entitlement_boundary_understandable": null,
+    "status_information_not_color_only": null,
+    "offline_and_recovery_information_understandable": null,
+    "low_bandwidth_mode_understandable": null,
+    "no_blocking_unlabeled_control": null,
+    "no_unrecoverable_focus_loss": null
+  },
+  "zoom_reflow_checks": {
+    "browser_zoom_200_percent_usable": null,
+    "browser_zoom_400_percent_or_equivalent_reflow_usable": null,
+    "no_blocking_horizontal_two_dimensional_scroll_for_primary_flow": null,
+    "content_and_controls_not_clipped": null
+  },
+  "required_evidence": {
+    "continuous_recording_reference": null,
+    "keyboard_navigation_recording_or_screenshot_reference": null,
+    "screen_reader_heading_landmark_reference": null,
+    "screen_reader_install_route_reference": null,
+    "screen_reader_low_bandwidth_reference": null,
+    "zoom_reflow_reference": null,
+    "tester_notes_reference": null
+  },
+  "evidence_manifest": [],
+  "tester_notes": null,
+  "review": {
+    "reviewer": null,
+    "reviewed_at_utc": null,
+    "original_evidence_reviewed": false,
+    "failures_omitted_or_reinterpreted": null,
+    "statement": null
+  },
+  "result": null,
+  "failure_details": null,
+  "acceptance_rule": {
+    "all_required_checks_must_pass": true,
+    "missing_environment_metadata_blocks_acceptance": true,
+    "missing_required_evidence_blocks_acceptance": true,
+    "missing_evidence_integrity_metadata_blocks_acceptance": true,
+    "missing_original_evidence_review_blocks_acceptance": true,
+    "automated_predeploy_pass_does_not_override_manual_failure": true,
+    "body_equivalence_pass_does_not_substitute_for_real_screen_reader_test": true,
+    "phase2_deployment_must_not_be_certified_complete_from_this_packet_until_reviewed": true
+  },
+  "claim_boundary": "This packet is a collection and review contract only. The repaired-live candidate and response-body-equivalence gates pass, but this file is not real manual assistive-technology evidence and does not establish complete WCAG 2.2 AA conformance or Phase-2 completion until it is populated from original evidence, validated, reviewed, and marked PASS."
+}

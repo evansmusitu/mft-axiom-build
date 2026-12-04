@@ -1,0 +1,66 @@
+name: Store FORGE durable workload replay isolated TDD
+on:
+  push:
+    branches: [integration/musitu-store-forge-identity-20261201]
+    paths:
+      - 'store/phase1/forge-stage/README.md'
+      - 'store/phase1/developer_portal/forge-workload-postgres*'
+      - 'store/phase1/developer_portal/forge-workload-gate*'
+      - '.github/workflows/musitu-store-forge-replay-ci.yml'
+permissions:
+  contents: read
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: storepilot
+          POSTGRES_PASSWORD: private-disposable-test-only
+          POSTGRES_DB: storepilot
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U storepilot -d storepilot"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Execute isolated PostgreSQL workload schema and regressions
+        run: |
+          set -euo pipefail
+          id="$(docker ps -q --filter ancestor=postgres:16 | head -1)"
+          test -n "$id"
+          docker exec -i "$id" psql -U storepilot -d storepilot -v ON_ERROR_STOP=1 < store/phase1/developer_portal/forge-workload-postgres.candidate.sql
+          docker exec -i "$id" psql -U storepilot -d storepilot -v ON_ERROR_STOP=1 < store/phase1/developer_portal/forge-workload-postgres.regression.sql
+          test "$(docker exec "$id" psql -U storepilot -d storepilot -Atc 'SELECT count(*) FROM store_forge_private.workload_claim')" = 0
+          test "$(docker exec "$id" psql -U storepilot -d storepilot -Atc 'SELECT count(*) FROM store_forge_private.workload_enrollment')" = 0
+          test "$(docker exec "$id" psql -U storepilot -d storepilot -Atc 'SELECT count(*) FROM store_forge_private.access_session')" = 0
+          test "$(docker exec "$id" psql -U storepilot -d storepilot -Atc 'SELECT count(*) FROM store_forge_private.admission')" = 0
+          test "$(docker exec "$id" psql -U storepilot -d storepilot -Atc 'SELECT count(*) FROM store_forge_private.artifact_receipt')" = 0
+          test "$(docker exec "$id" psql -U storepilot -d storepilot -Atc 'SELECT count(*) FROM store_forge_private.review_request')" = 0
+          echo STORE_FORGE_DURABLE_REPLAY_REGRESSION=PASS
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install disposable test-only PostgreSQL client
+        run: npm install --prefix "$RUNNER_TEMP/forge-db" --ignore-scripts --no-audit --no-fund --save-exact pg@8.16.3
+      - name: Test actual loopback HTTP and restricted PostgreSQL service together
+        env:
+          FORGE_TEST_DB_ADMIN_URL: postgresql://storepilot:private-disposable-test-only@127.0.0.1:5432/storepilot
+          FORGE_TEST_DB_RUNTIME_URL: postgresql://forge_e2e:disposable-e2e-only@127.0.0.1:5432/storepilot
+          FORGE_TEST_DB_METADATA_URL: postgresql://store_forge_metadata_e2e:disposable-metadata-only@127.0.0.1:5432/storepilot
+        run: |
+          set -euo pipefail
+          id="$(docker ps -q --filter ancestor=postgres:16 | head -1)"
+          docker exec "$id" psql -U storepilot -d storepilot -v ON_ERROR_STOP=1 -c "CREATE ROLE forge_e2e LOGIN PASSWORD 'disposable-e2e-only'; GRANT store_forge_gate_runtime TO forge_e2e; CREATE ROLE store_forge_metadata_e2e LOGIN PASSWORD 'disposable-metadata-only'; GRANT store_forge_metadata_runtime TO store_forge_metadata_e2e;"
+          export FORGE_TEST_PG_MODULE="$RUNNER_TEMP/forge-db/node_modules/pg"
+          node --test store/phase1/developer_portal/forge-workload-postgres.e2e.mjs
+          for table in review_request artifact_receipt admission access_session workload_claim workload_enrollment; do
+            test "$(docker exec "$id" psql -U storepilot -d storepilot -Atc "SELECT count(*) FROM store_forge_private.$table")" = 0
+          done
+          echo STORE_FORGE_HTTP_POSTGRES_E2E=PASS
