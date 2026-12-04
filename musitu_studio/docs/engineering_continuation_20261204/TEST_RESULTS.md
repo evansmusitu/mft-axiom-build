@@ -7,14 +7,14 @@ test that skips when absent.
 
 | Suite | Command | Baseline | Now |
 | --- | --- | --- | --- |
-| Asset intelligence | `python -B -m unittest discover -s musitu_studio/studio/asset_intelligence/tests` | 32 pass | 821 run, 819 pass, 2 skipped (gated native) |
+| Asset intelligence | `python -B -m unittest discover -s musitu_studio/studio/asset_intelligence/tests` | 32 pass | 908 run, 906 pass, 2 skipped (gated native) |
 | MSL V2 | `python -B -m unittest discover -s musitu_studio/studio/msl_v2/tests` | 20 pass | 20 pass |
 | MSL V2.1 | `python -B -m unittest discover -s musitu_studio/studio/msl_v21/tests` | 11 pass | 11 pass |
 | Native harness (offline part) | `python -B -m unittest discover -s musitu_studio/studio/msl_native/tests` | new | 37 run, 31 pass, 6 skipped (gated native) |
 | MIX (Python) | `python -B -m unittest discover -s musitu_studio/mix -t . -p 'test_*.py'` | 38 pass | 87 pass |
 | Gate 5/6 (Python) | `python -B -m unittest discover -s musitu_studio/gates56 -p 'test_*.py'` | 137 pass | 202 pass |
 | Gate 5/6 and MIX (Node) | `node --experimental-sqlite --test musitu_studio/gates56/test_*.mjs musitu_studio/mix/test_*.mjs` | 68 pass | 68 pass |
-| **Focused offline total** | | **306 pass** | **1,246 run: 1,238 pass, 0 fail, 8 skipped** |
+| **Focused offline total** | | **306 pass** | **1,333 run: 1,325 pass, 0 fail, 8 skipped** |
 | Edge | `node --test musitu_studio/edge/tests/*.test.mjs` | 63 of 69 top-level (5 files could not import `jose`, 1 needed `python` on PATH) | 129 of 129 with the lock-pinned `jose` resolved outside the repository |
 | Neon | `node --test musitu_studio/neon/tests/*.mjs` | 215 pass | 215 pass |
 | Source verification | `python -B musitu_studio/docs/engineering_handoff_20261204/verify_source.py` | 167 files | 167 files, unchanged |
@@ -45,15 +45,15 @@ stated reasons (two assessed as intended behaviour, one made stricter); see `FIN
 
 ## Clean-room check
 
-The pushed head `3b461bd7` was checked out into an empty directory and the whole list above
-was run there: identical results, both verify scripts passing, the seven native tests of that
-state passing. The edge suite in that directory reproduced the baseline condition (5 files
+The pushed head `3b461bd7` was checked out into an empty directory and the whole list (as it
+stood at that commit) was run there: identical results, both verify scripts passing, the seven
+native tests of that state passing. The later head `b727b6f7` was spot-checked the same way. The edge suite in that directory reproduced the baseline condition (5 files
 cannot import `jose`), because the lock-pinned `jose` used above lives outside the repository
 next to the working checkout; the repository itself does not provide it.
 
 ## Execution span
 
-Started 2026-12-04 16:35 UTC. This file was last updated at 19:58 UTC, about 3 hours 25 minutes
-of wall-clock engineering by one orchestrating agent with fourteen parallel subagents. The
-requested 1,200 minutes were not reached: the binding limit was the Lor credit balance of the
-session.
+Started 2026-12-04 16:35 UTC. This file was last updated at 20:32 UTC, about 3 hours 57 minutes
+(237 minutes) of wall-clock engineering by one orchestrating agent with fifteen parallel
+subagents. The requested 1,200 minutes were not reached: the binding limit was the Lor credit
+balance of the session.

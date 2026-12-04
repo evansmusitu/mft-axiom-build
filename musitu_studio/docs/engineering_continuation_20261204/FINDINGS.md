@@ -31,8 +31,9 @@ following; each is handled additively in `studio/msl_native/` and documented in 
 
 ## B. Found by red-team testing of this continuation's own code, and fixed
 
-Three parallel red-team subagents wrote adversarial tests only. Every test that exposed a
-defect was kept unchanged and now passes as a regression test (classes `FixedDefects`).
+Parallel red-team subagents wrote adversarial tests only (301 tests in four files). Every test
+that exposed a defect was kept unchanged and now passes as a regression test (classes
+`FixedDefects`). In total 28 real defects in new code were found this way and fixed.
 
 | # | Where | Defect | Fix |
 | --- | --- | --- | --- |
@@ -49,6 +50,24 @@ defect was kept unchanged and now passes as a regression test (classes `FixedDef
 | 11 | `asset_intelligence/pipeline.py` | A rewritten manifest could hide a revoked asset from admission | Manifest bound to the trace; admission re-qualifies exactly the selected assets |
 | 12 | `asset_intelligence/pipeline.py` | A manifest disagreeing with the trace was admitted | Same fix; missing stages are a closed failure |
 | 13 | `asset_intelligence/library.py` | Revocation did not hold for the transferred `Registry` on the same database (the docstring claimed it did) | Revoked records move to a tombstone; a trigger refuses re-insertion; docstring corrected |
+
+A fourth red-team pass covered the executable mesh bindings added last (87 tests) and exposed
+fifteen more defects in that new code, all fixed, tests kept unchanged (`FixedDefects` in
+`asset_intelligence/tests/test_adversarial_mesh_binding.py`):
+
+| # | Where | Defect | Fix |
+| --- | --- | --- | --- |
+| 14 | `mesh_binding.py` | Two shells pinched at one vertex were accepted as one closed solid | Every vertex must have a single fan of triangles |
+| 15 | `mesh_binding.py` | A closed shell containing a zero-area sliver was accepted | Degenerate triangles are refused, as in the canonical mesh contract |
+| 16-18 | `mesh_binding.py`, `worker.py`, `verify.py` | An integer beyond float range raised an unexpected exception type in the binding check, the worker and the verifier | Coordinates are validated by type and range first; only the stable refusal types can escape |
+| 19-20 | `mesh_binding.load` | `1e999` loaded as infinity; an oversized integer literal raised a plain error | Strict float and integer parsing |
+| 21 | `mesh_binding.py` | Stored facts were compared by value (`False` for 0, `40.0` for 40) | Exact types required; facts have fixed types |
+| 22 | `mesh_binding.py` | `mesh_sha256` was checked for length only | Lower-case hex digest required |
+| 23 | `mesh_binding.bind_assets` | A non-string asset id raised an unexpected exception type | Refused with the stable code |
+| 24 | `mesh_convert.verify_mesh` | A non-finite number in a derived field raised a plain error | Only the mesh rejection type can escape |
+| 25 | `msl_native/verify.py` | Native geometry was compared by counts, bounds, volume and topology only: a vertex moved inside its face plane still verified | The decoded GLB triangles must equal the bound arrays exactly (order-independent, single precision) |
+| 26-27 | `pipeline.py` | A hand-made binding declared consistently in draft, manifest and trace reached the connector; a plain draft could carry an injected binding | Admission re-derives the binding from the qualified assets and requires equality; the trace names the source assets |
+| 28 | `pipeline.py` | The mesh-binding trace stage could misstate nodes and estimate | Stage facts must equal the binding |
 
 Two further red-team findings were **assessed as intended behaviour, not defects**, and their
 assertions were changed openly (class `AssessedByDesign` in `mix/test_adversarial_free_only.py`):
