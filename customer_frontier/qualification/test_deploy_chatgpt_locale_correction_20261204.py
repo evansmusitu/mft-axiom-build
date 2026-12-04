@@ -14,7 +14,7 @@ MODULE=b'export default {}; // synthetic qualification module'
 class Provider:
  def __init__(self):
   self.readonly=True;self.mutations=0;self.admitted_version=None;self.live=d.PINS.copy();self.latest={'id':d.PINS[d.AUTH],'number':21};self.history=[];self.probes=[]
-  self.no_recovery=False;self.fail_canary=False;self.foreign=False;self.upload_error=False;self.promotion_error=False;self.binding_drift=False;self.lag=0;self.locale_stale=0
+  self.no_recovery=False;self.fail_canary=False;self.foreign=False;self.upload_error=False;self.promotion_error=False;self.binding_drift=False;self.lag=0;self.locale_stale=0;self.connected=False;self.acceptance_fault=None
  def call(self,method,path,body=None,content_type='application/json'):
   read=d.read_operation(method,path,body);assert read or not self.readonly
   self.mutations+=int(not read);self.history.append((method,path,body))
@@ -26,8 +26,12 @@ class Provider:
    elif sql==d.ACCOUNT_COUNTS:rows=[{'customers':13,'active_customers':11,'clients':48,'claims':2,'signing_keys':1,'expected_keys':1,'api_keys':10,'codes':2,'access_tokens':3,'refresh_tokens':3,'identity_links':0,'code_links':0,'token_links':0}]
    elif sql==d.STAGE_COUNTS:rows=[{'reservations':1,'active_reservations':1,'canonical_links':3,'identities':3,'tenants':3,'memberships':3,'signup_sessions':5}]
    elif sql==d.CLIENT:rows=[{'client_id':'synthetic-public-client','redirect_uris_json':'["https://chatgpt.com/connector/oauth/synthetic-callback"]'}]
-   elif sql==d.LATEST_HANDOFF:rows=[{'handoff_status':'consent','handoff_expired':1,'session_expired':1,'grant_recorded':0,'canonical_metadata_matches':1}]
-   elif sql==d.LATEST_FLOW:rows=[{'flow_used':0,'flow_expired':0}]
+   elif sql==d.LATEST_HANDOFF:rows=[{'handoff_status':'redeemed' if self.connected else 'consent','handoff_expired':1,'session_expired':1,'grant_recorded':int(self.connected),'canonical_metadata_matches':1}]
+   elif sql==d.LATEST_FLOW:rows=[{'flow_used':int(self.connected),'flow_expired':0}]
+   elif sql==d.CANONICAL_BRIDGE:rows=[{'customer_id':'synthetic-website-customer','tenant_id':'synthetic-workspace','canonical_customer_id':'synthetic-website-customer','canonical_tenant_id':'synthetic-workspace'}]
+   elif sql==d.OAUTH_BRIDGE:rows=[{'customer_id':'synthetic-website-customer','tenant_id':'other-workspace' if self.acceptance_fault=='tenant' else 'synthetic-workspace'}] if self.connected else []
+   elif sql==d.LINKED_CREDENTIALS:rows=[{'linked_credentials':int(self.connected),'customers':int(self.connected),'tenants':int(self.connected),'consistent_credentials':int(self.connected),'active_verified_credentials':int(self.connected and self.acceptance_fault!='inactive')}]
+   elif sql==d.LINKED_CODES:rows=[{'linked_codes':int(self.connected),'consumed_codes':int(self.connected and self.acceptance_fault!='unused'),'consistent_codes':int(self.connected)}]
    else:raise AssertionError(sql)
    return [{'success':True,'meta':{'changed_db':False,'changes':0,'rows_written':0},'results':rows}]
   name=path.split('/')[3]
@@ -138,4 +142,14 @@ class LocaleRollout(unittest.TestCase):
   p=Provider();p.live[d.AUTH]=FOREIGN
   with patch.object(d,'RECONCILED_UPLOAD',NEW):r=d.inspect_consent(p)
   self.assertEqual(r['status'],'CONSENT_READONLY_HOLD');self.assertEqual(p.mutations,0)
+ def test_connection_acceptance_requires_matching_website_oauth_workspace_and_consumed_grant(self):
+  p=Provider();p.live[d.AUTH]=NEW;p.connected=True
+  with patch.object(d,'RECONCILED_UPLOAD',NEW):r=d.inspect_consent(p)
+  self.assertEqual(r['status'],'WEBSITE_CHATGPT_CONNECTION_ACCEPTED_READONLY',r);self.assertTrue(r['connection_acceptance']['accepted']);self.assertEqual(p.mutations,0);self.assertEqual(p.probes,[])
+  self.assertNotIn('synthetic-website-customer',json.dumps(r));self.assertNotIn('synthetic-workspace',json.dumps(r))
+ def test_connection_acceptance_denies_cross_tenant_inactive_or_unconsumed_records(self):
+  for fault in ['tenant','inactive','unused']:
+   p=Provider();p.live[d.AUTH]=NEW;p.connected=True;p.acceptance_fault=fault
+   with patch.object(d,'RECONCILED_UPLOAD',NEW):r=d.inspect_consent(p)
+   self.assertEqual(r['status'],'CONSENT_READONLY_OBSERVED',r);self.assertFalse(r['connection_acceptance']['accepted']);self.assertEqual(p.mutations,0)
 if __name__=='__main__':unittest.main()

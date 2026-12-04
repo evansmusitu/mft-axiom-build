@@ -116,3 +116,33 @@ and denial on mutation capability or active-version drift (20 total).
 The cause is not assumed to be expiry; no browser authentication retry or
 customer-data repair will occur before this readback. The owner-approved
 application source and deployed version stay unchanged.
+
+## Actual callback observed; canonical acceptance readback
+
+Read-only diagnostic run 47427056003 at
+6f9ae32b8f9f2fe71d12ba4047398a0508b0b88b passed 20 guards and observed an
+expired old consent handoff/session, an active reserved owner mapping, one
+canonical OAuth identity link, a third email claim, and no linked code/token.
+That proves a partial immutable account mapping was recorded, not a completed
+grant; expiry at readback alone does not establish the earlier POST's cause.
+
+A fresh secure login/password/MFA subsequently reopened the same website
+customer. The same registered ChatGPT app, account and three requested scopes
+were retried under the owner's existing consent confirmation. The fresh consent
+returned Your account consent is recorded, then Complete ChatGPT connection
+reached the ChatGPT callback. A newly opened app-settings page positively showed
+the new website-account email beside the preserved Primary support connection.
+No customer repair, source change or further deployment was needed.
+
+The next read-only run compares bounded reservation/canonical and OAuth
+identifier pairs solely in runner memory, emitting only match booleans. Fixed
+aggregate SELECTs verify customer/workspace/client/resource/scope consistency,
+active verified linked credentials, used code linkage and redeemed handoff.
+Expired browser sessions do not invalidate a grant already correctly redeemed.
+No identifier pair, email, code/token/hash credential, cookie or signing material
+is logged. All fixed SELECTs compile against the exact source schemas. Two
+additional guards require complete matching acceptance and deny cross-tenant,
+inactive or unconsumed records (22 operational guards). The 1062 application
+checks and frozen reviewed source remain unchanged. Real disconnect/reconnect,
+global logout, devices, execution/payment and destructive recovery remain
+outside this readback's acceptance claim. Whole product NOT_RELEASE.

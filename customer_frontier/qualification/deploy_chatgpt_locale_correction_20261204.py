@@ -56,7 +56,27 @@ LATEST_HANDOFF="""SELECT h.status AS handoff_status,h.created_at_ms AS handoff_c
 LATEST_FLOW="""SELECT f.created_at AS flow_created_at,f.expires_at AS flow_expires_at,f.used_at IS NOT NULL AS flow_used,
  f.expires_at<=strftime('%Y-%m-%dT%H:%M:%fZ','now') AS flow_expired
  FROM oauth_authorization_flows f JOIN oauth_signup_flow_routes_v1 r ON r.flow_id=f.id ORDER BY f.created_at DESC LIMIT 1"""
-READS={ACCOUNTS:{SCHEMA,ACCOUNT_COUNTS,CLIENT,LATEST_FLOW},STAGE:{SCHEMA,STAGE_COUNTS,LATEST_HANDOFF}}
+CANONICAL_BRIDGE="""SELECT r.customer_id,r.tenant_id,l.customer_id AS canonical_customer_id,l.tenant_id AS canonical_tenant_id
+ FROM customer_signup_reservations_v1 r JOIN canonical_customer_links l ON l.customer_id=r.customer_id AND l.tenant_id=r.tenant_id AND l.identity_id=r.identity_id
+ JOIN memberships m ON m.identity_id=r.identity_id AND m.tenant_id=r.tenant_id JOIN tenants t ON t.id=r.tenant_id
+ WHERE r.status='active' AND l.status='active' AND m.status='active' AND m.role='owner' AND t.status='active' ORDER BY r.created_at_ms DESC LIMIT 2"""
+OAUTH_BRIDGE="SELECT customer_id,tenant_id FROM oauth_identity_links WHERE state='active' ORDER BY customer_id LIMIT 2"
+LINKED_CREDENTIALS="""SELECT count(*) AS linked_credentials,count(DISTINCT t.customer_id) AS customers,count(DISTINCT t.tenant_id) AS tenants,
+ coalesce(sum(CASE WHEN t.customer_id=l.customer_id AND t.tenant_id=l.tenant_id AND t.issuer=l.issuer AND t.subject_sha256=l.subject_sha256
+ AND k.customer_id=t.customer_id AND a.customer_id=t.customer_id AND r.customer_id=t.customer_id AND a.client_id=r.client_id
+ AND a.resource=r.resource AND a.resource='https://mcp.mftintelligence.com' AND a.issuer='https://auth.mftintelligence.com' AND a.scope=r.scope
+ AND instr(' '||a.scope||' ',' openid ')>0 AND instr(' '||a.scope||' ',' email ')>0 AND instr(' '||a.scope||' ',' axiom.execute ')>0 THEN 1 ELSE 0 END),0) AS consistent_credentials,
+ coalesce(sum(CASE WHEN l.state='active' AND c.status='active' AND k.status='active' AND k.revoked_at IS NULL AND a.revoked_at IS NULL AND r.revoked_at IS NULL
+ AND (k.expires_at IS NULL OR k.expires_at>strftime('%Y-%m-%dT%H:%M:%fZ','now')) AND a.expires_at>strftime('%Y-%m-%dT%H:%M:%fZ','now') AND r.expires_at>strftime('%Y-%m-%dT%H:%M:%fZ','now')
+ AND i.email_verified_at IS NOT NULL THEN 1 ELSE 0 END),0) AS active_verified_credentials
+ FROM oauth_identity_token_links t JOIN oauth_identity_links l ON l.issuer=t.issuer AND l.subject_sha256=t.subject_sha256
+ JOIN customers c ON c.id=t.customer_id JOIN api_keys k ON k.id=t.api_key_id JOIN oauth_access_tokens a ON a.api_key_id=t.api_key_id
+ JOIN oauth_refresh_tokens r ON r.api_key_id=t.api_key_id LEFT JOIN oauth_identity_claims i ON i.customer_id=t.customer_id"""
+LINKED_CODES="""SELECT count(*) AS linked_codes,coalesce(sum(c.used_at IS NOT NULL),0) AS consumed_codes,
+ coalesce(sum(CASE WHEN c.customer_id=x.customer_id AND l.customer_id=x.customer_id AND l.tenant_id=x.tenant_id THEN 1 ELSE 0 END),0) AS consistent_codes
+ FROM oauth_identity_code_links x JOIN oauth_authorization_codes c ON c.code_hash=x.code_hash
+ JOIN oauth_identity_links l ON l.issuer=x.issuer AND l.subject_sha256=x.subject_sha256"""
+READS={ACCOUNTS:{SCHEMA,ACCOUNT_COUNTS,CLIENT,LATEST_FLOW,OAUTH_BRIDGE,LINKED_CREDENTIALS,LINKED_CODES},STAGE:{SCHEMA,STAGE_COUNTS,LATEST_HANDOFF,CANONICAL_BRIDGE}}
 
 class Stop(Exception):pass
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -240,7 +260,16 @@ def inspect_consent(api):
    expected=RECONCILED_UPLOAD if name==AUTH else pin;need(active(api,name)==expected,'DIAGNOSTIC_ACTIVE_VERSION_DRIFT');version(api,name,expected)
   report['aggregate_snapshot']=snapshot(api);report['latest_handoff']=query(api,STAGE,LATEST_HANDOFF);report['latest_website_flow']=query(api,ACCOUNTS,LATEST_FLOW)
   need(len(report['latest_handoff'])<=1 and len(report['latest_website_flow'])<=1,'DIAGNOSTIC_BOUNDS_FAILED')
-  report['status']='CONSENT_READONLY_OBSERVED'
+  website=query(api,STAGE,CANONICAL_BRIDGE);oauth=query(api,ACCOUNTS,OAUTH_BRIDGE)
+  same_website=len(website)==1 and website[0]['customer_id']==website[0]['canonical_customer_id'] and website[0]['tenant_id']==website[0]['canonical_tenant_id']
+  same_oauth=same_website and len(oauth)==1 and oauth[0]['customer_id']==website[0]['customer_id'] and oauth[0]['tenant_id']==website[0]['tenant_id']
+  # Identifier pairs exist only in runner memory; never attach them to report.
+  credentials=query(api,ACCOUNTS,LINKED_CREDENTIALS);codes=query(api,ACCOUNTS,LINKED_CODES)
+  need(len(credentials)==1 and len(codes)==1,'ACCEPTANCE_AGGREGATES_INVALID')
+  k=credentials[0];c=codes[0];h=report['latest_handoff'];f=report['latest_website_flow']
+  accepted=bool(same_oauth and k['customers']==1 and k['tenants']==1 and k['active_verified_credentials']>=1 and k['consistent_credentials']==k['linked_credentials'] and c['linked_codes']>=1 and c['consumed_codes']==c['linked_codes'] and c['consistent_codes']==c['linked_codes'] and len(h)==1 and h[0]['handoff_status']=='redeemed' and h[0]['grant_recorded']==1 and len(f)==1 and f[0]['flow_used']==1)
+  report['connection_acceptance']={'website_reservation_matches_owner_canonical_link':same_website,'oauth_customer_and_workspace_match_website':same_oauth,'credentials':credentials,'codes':codes,'accepted':accepted,'identifiers_exported':False}
+  report['status']='WEBSITE_CHATGPT_CONNECTION_ACCEPTED_READONLY' if accepted else 'CONSENT_READONLY_OBSERVED'
  except Stop as e:report['reason_code']=str(e)
  report['provider_mutations_attempted']=api.mutations;report['sql_writes']=0;return report
 def main():
@@ -248,7 +277,7 @@ def main():
  if sys.argv[1:]==['--inspect-consent']:
   report=inspect_consent(API(os.environ.get('CLOUDFLARE_API_TOKEN','')));report['operational_commit']=os.environ.get('GITHUB_SHA')
   Path('axiom-chatgpt-locale-correction-20261204.json').write_text(json.dumps(report,sort_keys=True,indent=2)+'\n');print(json.dumps(report,sort_keys=True))
-  return 0 if report['status']=='CONSENT_READONLY_OBSERVED' else 2
+  return 0 if report['status'] in ['CONSENT_READONLY_OBSERVED','WEBSITE_CHATGPT_CONNECTION_ACCEPTED_READONLY'] else 2
  need(sys.argv[1:] in [['--read-only'],['--apply'],['--reconcile-upload'],['--reuse-upload']],'EXECUTION_MODE_DENIED')
  apply=sys.argv[1:] in [['--apply'],['--reuse-upload']];reuse=sys.argv[1:] in [['--reconcile-upload'],['--reuse-upload']];reviewed=os.environ.get('AXIOM_LOCALE_REVIEW')==REVIEWED
  module=Path('oauth-locale-hotfix-build/oauth.mjs').read_bytes();report=run(API(os.environ.get('CLOUDFLARE_API_TOKEN',''),reuse_only=reuse),module,reviewed=reviewed,apply=apply,reuse=reuse);report['operational_commit']=os.environ.get('GITHUB_SHA')

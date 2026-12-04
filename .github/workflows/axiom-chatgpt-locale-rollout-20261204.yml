@@ -26,9 +26,9 @@ jobs:
           set -euo pipefail
           test -z "${CLOUDFLARE_API_TOKEN:-}"
           test -z "${AXIOM_LOCALE_REVIEW:-}"
-          test "$(git hash-object customer_frontier/qualification/deploy_chatgpt_locale_correction_20261204.py)" = 'fff5b4ddc4b491bdceb91c5c3e820067f6cf927e'
-          test "$(git hash-object customer_frontier/qualification/test_deploy_chatgpt_locale_correction_20261204.py)" = '3434a8f9cc78d0177dab1673776cfb4a2e0d7154'
-          test "$(git hash-object customer_frontier/docs/CHATGPT_LOCALE_OPERATIONAL_ROLLOUT_20261204.md)" = '0449a194d4d12997427f3577618c3cbe40cf342e'
+          test "$(git hash-object customer_frontier/qualification/deploy_chatgpt_locale_correction_20261204.py)" = 'a89cb9710b1b9506f1697d6ca1eeec4bed0d7a2b'
+          test "$(git hash-object customer_frontier/qualification/test_deploy_chatgpt_locale_correction_20261204.py)" = 'd180825821fa6cd0eab0866adfdbce787769a04c'
+          test "$(git hash-object customer_frontier/docs/CHATGPT_LOCALE_OPERATIONAL_ROLLOUT_20261204.md)" = '9c968e377fb3bf4b616a53d8e150be9350096fd5'
           test "$(git hash-object customer_frontier/qualification/website_chatgpt_source_manifest_20261204.json)" = 'd4b848bfa12cf3ab5449440770cf17e8d172ac26'
           python3 - <<'PYCODE'
           import hashlib,json,subprocess
@@ -61,7 +61,7 @@ jobs:
           assert len(b)==86800 and hashlib.sha256(b).hexdigest()=='70eb08ea652a8b4d94fa10d94378eeb9fe795c7d77d0ce63439d9a8f82c5548a'
           print('PR264_QUALIFIED_BUNDLE_REPRODUCED')
           PYCODE
-      - name: Read consent state, expiry and authority flags without mutation
+      - name: Verify completed canonical website and ChatGPT linkage without mutation
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           AXIOM_LOCALE_REVIEW: 8e08c7ca7cc182db268e04e8057de3f027a409d5
