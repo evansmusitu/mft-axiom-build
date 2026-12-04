@@ -1,0 +1,143 @@
+{
+  "blender": {
+    "autoexec": false,
+    "background": true,
+    "build_date": "2026-11-24",
+    "build_hash": "2f5ec98689b8",
+    "factory_startup": true,
+    "python": "3.11.15",
+    "version": [
+      4,
+      5,
+      17
+    ],
+    "version_string": "4.5.17 LTS"
+  },
+  "environment_keys": [
+    "HOME",
+    "LANG",
+    "MATERIALX_SEARCH_PATH",
+    "PATH",
+    "PXR_MTLX_STDLIB_SEARCH_PATHS",
+    "SSL_CERT_FILE",
+    "TMPDIR"
+  ],
+  "estimate": {
+    "instances": 26,
+    "keys": 10,
+    "output_bytes_limit": 67108864,
+    "pixel_samples": 512000,
+    "render_frames": 1,
+    "source_nodes": 12,
+    "timeline_frames": 12,
+    "triangles": 3462,
+    "unique_meshes": 7
+  },
+  "execution_authorized_by_this_file": false,
+  "files": {
+    "preview.png": {
+      "bytes": 61513,
+      "sha256": "3b8668f38e1462ec5e313b81ceb618d03b4d500a05cc3cc0f78a026b7191d72f"
+    },
+    "scene.blend": {
+      "bytes": 668128,
+      "sha256": "edb00ca3f4425cf514ac823db095699d14e327bc2e5624a7a8682af22d1836a2"
+    },
+    "scene.glb": {
+      "bytes": 149840,
+      "sha256": "e94eb3f829485456821b53bf8fdca2f37eaed26bfa708235f6d1ed69234c4028"
+    }
+  },
+  "input_sha256": "56291c3f2a5d37996bbc9243eec7b75868d739bae9b520428579e0b26123e756",
+  "measured": {
+    "actions": 3,
+    "evaluated_triangles": 3350,
+    "fps": [
+      25,
+      1.0
+    ],
+    "frame_range": [
+      1,
+      12
+    ],
+    "materials": 5,
+    "mesh_objects": 26,
+    "objects_by_type": {
+      "CAMERA": 2,
+      "EMPTY": 5,
+      "LIGHT": 2,
+      "MESH": 26
+    },
+    "text_datablocks": 0,
+    "triangles_by_id": {
+      "I_07e0327c5c677abdcdd422a6bdb4880c4d6faaac": 124,
+      "I_1366cbaba42ca6094989430173783d9b702844f8": 124,
+      "I_13dc7018ab919256a1fea9b4286196b9742d29aa": 12,
+      "I_30700c1fa60ad71c2405b00be5a01f6d6c3c8976": 12,
+      "I_33bd8dc766d57b660bd46035f7c05ba4726b7684": 124,
+      "I_3414ab732150ebad9fe6c51003d6d17aec4785ef": 12,
+      "I_3cd9895558ddcac6d2d54f177d46df0f418023df": 12,
+      "I_40fefb1597a121e973963fdf0dfef6c0486e9be1": 124,
+      "I_73cfcbcf572575344445270ce84985c33db6cb1c": 12,
+      "I_77ebbdffc407357f2f9c1fd1f1b4929095171799": 124,
+      "I_8236c496290fe16ce60f1deee92f8ceea202776e": 124,
+      "I_a1536b58a42032317ef6cf8354b8801a080ac144": 12,
+      "I_b02aa3ae313a7cc903bb08051b6b6e3cc9bb4964": 124,
+      "I_b8ba1764f1f2eabacb67379f9325a8b55daed248": 124,
+      "I_bcedc1899b5c3a9b54946bc79b820f60393ff908": 12,
+      "I_bd33bf6e22a42e28b355a2dfc9c01dc56257dede": 12,
+      "I_d58470fdde129dc02ca15484fcfbb18428a6cece": 124,
+      "I_ea219a0d29a63b2ae559b04166a454ca984ed2b6": 124,
+      "I_fd178458aa0d8cd2917021def013889897655bd9": 12,
+      "crate": 12,
+      "drum": 124,
+      "ground": 2,
+      "halo": 768,
+      "orb": 960,
+      "post": 124,
+      "tile": 12
+    },
+    "unique_mesh_datablocks": 7
+  },
+  "network_interfaces": [
+    "lo"
+  ],
+  "plan_sha256": "3ea39792888209fab715697b10ecfb9359478ea744da9ba57c8c828c1c314152",
+  "render": {
+    "adaptive_threshold": 0.009999999776482582,
+    "color_depth": "8",
+    "color_mode": "RGB",
+    "denoiser": "OPENIMAGEDENOISE",
+    "device": "CPU",
+    "display_device": "sRGB",
+    "engine": "CYCLES",
+    "exposure": 0.0,
+    "file_format": "PNG",
+    "film_transparent": false,
+    "gamma": 1.0,
+    "look": "None",
+    "resolution": [
+      320,
+      200,
+      100
+    ],
+    "samples": 8,
+    "seed": 4517,
+    "threads": 2,
+    "threads_mode": "FIXED",
+    "use_adaptive_sampling": true,
+    "use_denoising": true,
+    "view_transform": "AgX"
+  },
+  "result": "PASS",
+  "scene_id": "conformance_all_ops",
+  "scene_sha256": "8e732824a326774002975a90cb0d16c948976857248435386094b006018e9b31",
+  "schema": "musitu.blender.scene-evidence.v2",
+  "seconds": {
+    "apply": 0.1165,
+    "export_glb": 0.149,
+    "render": 1.9501,
+    "save_blend": 0.0029,
+    "total": 2.2268
+  }
+}

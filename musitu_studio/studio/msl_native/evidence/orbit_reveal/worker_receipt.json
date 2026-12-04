@@ -1,0 +1,214 @@
+{
+  "artifacts": {
+    "preview.png": {
+      "bytes": 54095,
+      "sha256": "66a855f39240b20cc67326227ceccc79d5bb13373e71ea911bbb614f06631931"
+    },
+    "scene.blend": {
+      "bytes": 498966,
+      "sha256": "a5f63b79ee2be0a37c7218694f1c39462b54cb712eb21858e2e76bbf95d83ff5"
+    },
+    "scene.glb": {
+      "bytes": 58400,
+      "sha256": "6b92f8fd6f6677157d0a53af898c1106c7995413f97506e8b6d165f57f93b7fc"
+    }
+  },
+  "authorization": {
+    "reference_sha256": "e46e16d5926947f843269590aaf1fd4ec27fb0a2db82d0f718eb8575e1f618ac",
+    "scope": "OWNER_AUTHORIZED_LOCAL_SANDBOX_CPU"
+  },
+  "blender": {
+    "archive_sha256": "b7d09d1aa7c346fed1e56390e815dbf1589d47324734fbad9e2007fe75ca0b8d",
+    "build_hash": "2f5ec98689b8",
+    "executable_sha256": "ea081285213e5e608131885fb35d2c5dbf986e7b1ed51c463f466639045a1355",
+    "executable_verified": true,
+    "release": "4.5.17 LTS",
+    "tree_verified": true,
+    "version": [
+      4,
+      5,
+      17
+    ]
+  },
+  "commercial_release": "NO_GO",
+  "estimate": {
+    "instances": 11,
+    "keys": 2,
+    "output_bytes_limit": 67108864,
+    "pixel_samples": 512000,
+    "render_frames": 1,
+    "source_nodes": 4,
+    "timeline_frames": 8,
+    "triangles": 888,
+    "unique_meshes": 2
+  },
+  "execution_mode": "CPU_ONLY",
+  "execution_scope": "OWNER_AUTHORIZED_LOCAL_SANDBOX_CPU",
+  "finished_unix": 1796405813,
+  "gate5_accepted": false,
+  "gate6_accepted": false,
+  "gpu_verified": false,
+  "host": {
+    "logical_cpus": 2,
+    "machine": "x86_64",
+    "system": "Linux"
+  },
+  "independent_approvals": "0/12",
+  "isolation": {
+    "argv": [
+      "unshare",
+      "--user",
+      "--map-root-user",
+      "--net",
+      "--ipc",
+      "--uts",
+      "--pid",
+      "--fork",
+      "--mount-proc",
+      "--kill-child"
+    ],
+    "certified_production_sandbox": false,
+    "cgroup_limits": "NOT_APPLIED",
+    "cpu_seconds_limit": 630,
+    "environment_keys": [
+      "HOME",
+      "LANG",
+      "PATH",
+      "TMPDIR"
+    ],
+    "file_size_limit": 67108864,
+    "wall_timeout_seconds": 300
+  },
+  "native_render_verified": true,
+  "plan_sha256": "6f45d0b3e97cf4aebf8d26422a667f84fb431dcd44a798fa2481d45ad30e808e",
+  "processes": {
+    "execute": {
+      "children_peak_rss_kib": 399904,
+      "cpu_seconds": 3.9404,
+      "exit": 0,
+      "wall_seconds": 2.4656
+    },
+    "reopen": {
+      "children_peak_rss_kib": 243092,
+      "cpu_seconds": 0.5052,
+      "exit": 0,
+      "wall_seconds": 0.507
+    }
+  },
+  "qualification": "LOCAL_NATIVE_RENDER_VERIFIED",
+  "scene_file_sha256": "bcc731a34ec2db02c5dcaca9c4201f31a932432b31fa651f33d3cdb533678c32",
+  "scene_id": "orbit_reveal",
+  "schema": "musitu.blender.worker-receipt.v2",
+  "started_unix": 1796405810,
+  "state": "VERIFIED",
+  "verification": {
+    "artifacts": {
+      "preview.png": {
+        "bytes": 54095,
+        "sha256": "66a855f39240b20cc67326227ceccc79d5bb13373e71ea911bbb614f06631931"
+      },
+      "scene.blend": {
+        "bytes": 498966,
+        "sha256": "a5f63b79ee2be0a37c7218694f1c39462b54cb712eb21858e2e76bbf95d83ff5"
+      },
+      "scene.glb": {
+        "bytes": 58400,
+        "sha256": "6b92f8fd6f6677157d0a53af898c1106c7995413f97506e8b6d165f57f93b7fc"
+      }
+    },
+    "checks": {
+      "evidence": {
+        "estimated_triangles": 888,
+        "mesh_objects": 11,
+        "native_triangles": 888,
+        "render": {
+          "adaptive_threshold": 0.009999999776482582,
+          "color_depth": "8",
+          "color_mode": "RGB",
+          "denoiser": "OPENIMAGEDENOISE",
+          "device": "CPU",
+          "display_device": "sRGB",
+          "engine": "CYCLES",
+          "exposure": 0.0,
+          "file_format": "PNG",
+          "film_transparent": false,
+          "gamma": 1.0,
+          "look": "None",
+          "resolution": [
+            320,
+            200,
+            100
+          ],
+          "samples": 8,
+          "seed": 2099,
+          "threads": 2,
+          "threads_mode": "FIXED",
+          "use_adaptive_sampling": true,
+          "use_denoising": true,
+          "view_transform": "AgX"
+        },
+        "seconds": {
+          "apply": 0.0994,
+          "export_glb": 0.1295,
+          "render": 1.6919,
+          "save_blend": 0.0022,
+          "total": 1.9315
+        },
+        "unique_meshes": 2
+      },
+      "glb": {
+        "accessors": 10,
+        "animated_channels": 1,
+        "animation_clips": 1,
+        "declared_triangles": 888,
+        "evaluated_mesh_nodes": 11,
+        "geometry": {
+          "ring": {
+            "mesh_sha256": "6f9dc7e18f33a1b5cb82b406c0d2ac07d3e152f08c2a5f476d0007eede4030f6",
+            "signed_volume_m3": 0.4854471253342555,
+            "triangles": 768,
+            "watertight": true
+          },
+          "tower": {
+            "mesh_sha256": "46e709cb9953fb8aea04fa09898cea2ef1947913ca3ef8d0fbd5d9de2c00b9b9",
+            "signed_volume_m3": 2.0,
+            "triangles": 12,
+            "watertight": true
+          }
+        },
+        "meshes": 2,
+        "nodes": 13,
+        "qualified_extensions": [
+          "KHR_materials_emissive_strength"
+        ],
+        "semantic_sha256": "84933932f2b7fbb46d11f56bbb9919e0dfb34ff8694d36a930ed2e36f919f816",
+        "shared_meshes": 2,
+        "verified_animation_samples": 8,
+        "verified_nodes": 13,
+        "verified_triangles": 888
+      },
+      "png": {
+        "height": 200,
+        "width": 320
+      },
+      "reopen": {
+        "animated_objects": 1,
+        "markers": 1,
+        "materials": 2,
+        "mesh_objects": 11,
+        "objects": 15,
+        "unique_meshes": 2
+      }
+    },
+    "commercial_release": "NO_GO",
+    "gate5_accepted": false,
+    "gate6_accepted": false,
+    "native_render_verified": true,
+    "plan_sha256": "6f45d0b3e97cf4aebf8d26422a667f84fb431dcd44a798fa2481d45ad30e808e",
+    "qualification": "LOCAL_NATIVE_RENDER_VERIFIED",
+    "result": "PASS",
+    "scene_file_sha256": "bcc731a34ec2db02c5dcaca9c4201f31a932432b31fa651f33d3cdb533678c32",
+    "scene_id": "orbit_reveal",
+    "schema": "musitu.blender.native-verification.v2"
+  }
+}

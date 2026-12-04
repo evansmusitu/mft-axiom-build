@@ -431,10 +431,20 @@ def _record(positions, normals, uvs, indices, *, source_sha256, unit, welding, d
     return record
 
 
-def convert_glb(raw, *, unit='m'):
-    """Convert untrusted GLB bytes to the canonical mesh record or raise MeshRejected."""
+def canonical_mesh(positions, indices, normals=None, uvs=None, *, source_sha256, unit='m', declared=None,
+                   index_label='u32'):
+    """Canonical record from decoded glTF-space arrays (rows of finite numbers).
+
+    Shared by GLB ingestion and by native artifact verification, so an asset
+    and an exported delivery mesh with the same geometry get the same identity.
+    """
     require(type(unit) is str and unit in UNIT_SCALES, 'MESH_UNIT_UNSUPPORTED')
-    columns, indices, index_label, declared = _decode(raw)
+    require(index_label in ('u16', 'u32'), 'GLB_INDEX_TYPE')
+    count = len(positions)
+    require(3 <= count <= MAX_VERTICES and len(indices) % 3 == 0 and 3 <= len(indices) <= 3 * MAX_TRIANGLES,
+            'MESH_RECORD_COUNTS')
+    require(all(type(i) is int and 0 <= i < count for i in indices), 'GLB_INDEX_RANGE')
+    require((normals is None or len(normals) == count) and (uvs is None or len(uvs) == count), 'GLB_ATTRIBUTE_COUNT')
     num, den = UNIT_SCALES[unit]
 
     def place(row):
@@ -443,23 +453,27 @@ def convert_glb(raw, *, unit='m'):
         require(all(abs(v) <= MAX_COORDINATE_M for v in out), 'MESH_COORDINATE_BOUNDS')
         return out
 
-    positions = [place(row) for row in columns['POSITION']]
-    normals = None
-    if 'NORMAL' in columns:
-        normals = [(_f32(x), _f32(-z), _f32(y)) for x, y, z in columns['NORMAL']]
-    uvs = None
-    if 'TEXCOORD_0' in columns:
-        uvs = [(_f32(u), _f32(v)) for u, v in columns['TEXCOORD_0']]
-    source, canonical_indices, welded, unreferenced = _canonicalize(positions, normals, uvs, indices)
-    require(len(canonical_indices) // 3 <= MAX_TRIANGLES, 'GLB_INDEX_COUNT')
-    positions = [positions[i] for i in source]
-    normals = None if normals is None else [normals[i] for i in source]
-    uvs = None if uvs is None else [uvs[i] for i in source]
-    welding = {'source_vertices': len(columns['POSITION']), 'duplicate_vertices_welded': welded,
-               'unreferenced_vertices_removed': unreferenced, 'canonical_vertices': len(positions),
+    placed = [place(row) for row in positions]
+    placed_normals = None if normals is None else [(_f32(x), _f32(-z), _f32(y)) for x, y, z in normals]
+    placed_uvs = None if uvs is None else [(_f32(u), _f32(v)) for u, v in uvs]
+    source, canonical_indices, welded, unreferenced = _canonicalize(placed, placed_normals, placed_uvs, list(indices))
+    placed = [placed[i] for i in source]
+    placed_normals = None if placed_normals is None else [placed_normals[i] for i in source]
+    placed_uvs = None if placed_uvs is None else [placed_uvs[i] for i in source]
+    welding = {'source_vertices': count, 'duplicate_vertices_welded': welded,
+               'unreferenced_vertices_removed': unreferenced, 'canonical_vertices': len(placed),
                'source_index_component': index_label}
-    return _record(positions, normals, uvs, canonical_indices, source_sha256=hashlib.sha256(raw).hexdigest(),
-                   unit=unit, welding=welding, declared=declared)
+    return _record(placed, placed_normals, placed_uvs, canonical_indices, source_sha256=source_sha256, unit=unit,
+                   welding=welding, declared=declared or {'generator': None, 'copyright': None})
+
+
+def convert_glb(raw, *, unit='m'):
+    """Convert untrusted GLB bytes to the canonical mesh record or raise MeshRejected."""
+    require(type(unit) is str and unit in UNIT_SCALES, 'MESH_UNIT_UNSUPPORTED')
+    columns, indices, index_label, declared = _decode(raw)
+    return canonical_mesh(columns['POSITION'], indices, columns.get('NORMAL'), columns.get('TEXCOORD_0'),
+                          source_sha256=hashlib.sha256(raw).hexdigest(), unit=unit, declared=declared,
+                          index_label=index_label)
 
 
 def _rows(value, width, count, code):

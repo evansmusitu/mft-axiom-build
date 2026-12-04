@@ -1,0 +1,31 @@
+{
+  "schema": "musitu.studio.native-profile.v1",
+  "status": "LOCAL_QUALIFICATION_ONLY",
+  "authorization_scope": "OWNER_AUTHORIZED_LOCAL_SANDBOX_CPU",
+  "blender": {
+    "release": "4.5.17 LTS",
+    "version": [4, 5, 17],
+    "build_hash": "2f5ec98689b8",
+    "archive": "blender-4.5.17-linux-x64.tar.xz",
+    "archive_sha256": "b7d09d1aa7c346fed1e56390e815dbf1589d47324734fbad9e2007fe75ca0b8d",
+    "archive_sha256_source": "https://download.blender.org/release/Blender4.5/blender-4.5.17.sha256",
+    "executable_sha256": "ea081285213e5e608131885fb35d2c5dbf986e7b1ed51c463f466639045a1355",
+    "tree_files": 5538,
+    "tree_bytes": 1165711107,
+    "tree_sha256": "0551f1f4dbe2a08ce1aab7ae2df53e0acf3c657b142da08fcb1b60f707a52c68",
+    "tree_sha256_definition": "SHA-256 of the path-sorted lines '<file sha256>  <relative posix path>\\n' for every regular file of the extracted archive root ('symlink:<target>  <path>\\n' for symlinks)"
+  },
+  "device": "CPU",
+  "threads": 2,
+  "render": {"engine": "CYCLES", "samples": 8, "resolution": [320, 200, 100], "file_format": "PNG", "color_mode": "RGB", "color_depth": "8"},
+  "timeout_seconds": 300,
+  "max_output_bytes": 67108864,
+  "isolation_argv": ["unshare", "--user", "--map-root-user", "--net", "--ipc", "--uts", "--pid", "--fork", "--mount-proc", "--kill-child"],
+  "blender_argv": ["--background", "--factory-startup", "--disable-autoexec", "--python-exit-code", "1"],
+  "environment": {"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"},
+  "environment_keys_set_by_blender": ["MATERIALX_SEARCH_PATH", "PXR_MTLX_STDLIB_SEARCH_PATHS", "SSL_CERT_FILE"],
+  "gate5": "OPEN",
+  "gate6": "OPEN",
+  "independent_approvals": "0/12",
+  "release": "NO_GO"
+}

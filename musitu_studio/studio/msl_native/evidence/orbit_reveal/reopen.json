@@ -1,0 +1,1081 @@
+{
+ "blend_sha256": "a5f63b79ee2be0a37c7218694f1c39462b54cb712eb21858e2e76bbf95d83ff5",
+ "blender": {
+  "background": true,
+  "build_hash": "2f5ec98689b8",
+  "factory_startup": true,
+  "scripts_auto_execute": false,
+  "version": [
+   4,
+   5,
+   17
+  ]
+ },
+ "counts": {
+  "actions": 1,
+  "cameras": 1,
+  "collections": 0,
+  "images": 0,
+  "libraries": 0,
+  "lights": 1,
+  "materials": 2,
+  "meshes": 2,
+  "node_groups": 0,
+  "objects": 15,
+  "scene_objects": 15,
+  "scenes": 1,
+  "texts": 0,
+  "worlds": 1
+ },
+ "markers": [
+  {
+   "camera": "camera_a",
+   "frame": 1,
+   "name": "reveal"
+  }
+ ],
+ "materials": [
+  {
+   "links": 1,
+   "name": "alloy",
+   "node_types": [
+    "ShaderNodeBsdfPrincipled",
+    "ShaderNodeOutputMaterial"
+   ],
+   "principled": {
+    "base_color": [
+     0.03999999910593033,
+     0.07999999821186066,
+     0.11999999731779099
+    ],
+    "emission_color": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "emission_strength": 0.0,
+    "linked_inputs": [],
+    "metallic": 0.800000011920929,
+    "roughness": 0.30000001192092896
+   },
+   "use_nodes": true,
+   "users": 1
+  },
+  {
+   "links": 1,
+   "name": "glow",
+   "node_types": [
+    "ShaderNodeBsdfPrincipled",
+    "ShaderNodeOutputMaterial"
+   ],
+   "principled": {
+    "base_color": [
+     0.03999999910593033,
+     0.4000000059604645,
+     0.6000000238418579
+    ],
+    "emission_color": [
+     0.009999999776482582,
+     0.4000000059604645,
+     0.800000011920929
+    ],
+    "emission_strength": 2.0,
+    "linked_inputs": [],
+    "metallic": 0.0,
+    "roughness": 0.4000000059604645
+   },
+   "use_nodes": true,
+   "users": 1
+  }
+ ],
+ "network_interfaces": [
+  "lo"
+ ],
+ "objects": [
+  {
+   "constraints": 0,
+   "data": "Cube",
+   "hide_render": false,
+   "library": false,
+   "location": [
+    6.0,
+    6.0,
+    0.0
+   ],
+   "mesh": {
+    "bounds_max": [
+     0.5,
+     0.5,
+     1.0
+    ],
+    "bounds_min": [
+     -0.5,
+     -0.5,
+     -1.0
+    ],
+    "materials": [
+     "alloy"
+    ],
+    "polygons": 6,
+    "triangles": 12,
+    "users": 10,
+    "vertices": 8
+   },
+   "modifiers": 0,
+   "msl_id": "I_0a513989cb25c7b4f09b7578b8ebc36ccef42a5f",
+   "name": "I_0a513989cb25c7b4f09b7578b8ebc36ccef42a5f",
+   "parent": "district",
+   "parent_name": "district",
+   "rotation_euler": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rotation_mode": "QUATERNION",
+   "rotation_quaternion": [
+    1.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "type": "MESH",
+   "world_location": [
+    3.0,
+    3.0,
+    0.0
+   ],
+   "world_minus_z": [
+    0.0,
+    0.0,
+    -1.0
+   ]
+  },
+  {
+   "constraints": 0,
+   "data": "Cube",
+   "hide_render": false,
+   "library": false,
+   "location": [
+    6.0,
+    0.0,
+    0.0
+   ],
+   "mesh": {
+    "bounds_max": [
+     0.5,
+     0.5,
+     1.0
+    ],
+    "bounds_min": [
+     -0.5,
+     -0.5,
+     -1.0
+    ],
+    "materials": [
+     "alloy"
+    ],
+    "polygons": 6,
+    "triangles": 12,
+    "users": 10,
+    "vertices": 8
+   },
+   "modifiers": 0,
+   "msl_id": "I_0fdd3543a788ab52a3a9e449a9f23b118fc2ded0",
+   "name": "I_0fdd3543a788ab52a3a9e449a9f23b118fc2ded0",
+   "parent": "district",
+   "parent_name": "district",
+   "rotation_euler": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rotation_mode": "QUATERNION",
+   "rotation_quaternion": [
+    1.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "type": "MESH",
+   "world_location": [
+    3.0,
+    -3.0,
+    0.0
+   ],
+   "world_minus_z": [
+    0.0,
+    0.0,
+    -1.0
+   ]
+  },
+  {
+   "constraints": 0,
+   "data": "Cube",
+   "hide_render": false,
+   "library": false,
+   "location": [
+    3.0,
+    3.0,
+    0.0
+   ],
+   "mesh": {
+    "bounds_max": [
+     0.5,
+     0.5,
+     1.0
+    ],
+    "bounds_min": [
+     -0.5,
+     -0.5,
+     -1.0
+    ],
+    "materials": [
+     "alloy"
+    ],
+    "polygons": 6,
+    "triangles": 12,
+    "users": 10,
+    "vertices": 8
+   },
+   "modifiers": 0,
+   "msl_id": "I_3216369835c90c5ab36865d4fc7dc6de24c738f5",
+   "name": "I_3216369835c90c5ab36865d4fc7dc6de24c738f5",
+   "parent": "district",
+   "parent_name": "district",
+   "rotation_euler": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rotation_mode": "QUATERNION",
+   "rotation_quaternion": [
+    1.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "type": "MESH",
+   "world_location": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "world_minus_z": [
+    0.0,
+    0.0,
+    -1.0
+   ]
+  },
+  {
+   "constraints": 0,
+   "data": "Cube",
+   "hide_render": false,
+   "library": false,
+   "location": [
+    3.0,
+    0.0,
+    0.0
+   ],
+   "mesh": {
+    "bounds_max": [
+     0.5,
+     0.5,
+     1.0
+    ],
+    "bounds_min": [
+     -0.5,
+     -0.5,
+     -1.0
+    ],
+    "materials": [
+     "alloy"
+    ],
+    "polygons": 6,
+    "triangles": 12,
+    "users": 10,
+    "vertices": 8
+   },
+   "modifiers": 0,
+   "msl_id": "I_4272ff149b86b7d9f659a1d9fc64ad911a0a689a",
+   "name": "I_4272ff149b86b7d9f659a1d9fc64ad911a0a689a",
+   "parent": "district",
+   "parent_name": "district",
+   "rotation_euler": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rotation_mode": "QUATERNION",
+   "rotation_quaternion": [
+    1.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "type": "MESH",
+   "world_location": [
+    0.0,
+    -3.0,
+    0.0
+   ],
+   "world_minus_z": [
+    0.0,
+    0.0,
+    -1.0
+   ]
+  },
+  {
+   "constraints": 0,
+   "data": "Cube",
+   "hide_render": false,
+   "library": false,
+   "location": [
+    6.0,
+    3.0,
+    0.0
+   ],
+   "mesh": {
+    "bounds_max": [
+     0.5,
+     0.5,
+     1.0
+    ],
+    "bounds_min": [
+     -0.5,
+     -0.5,
+     -1.0
+    ],
+    "materials": [
+     "alloy"
+    ],
+    "polygons": 6,
+    "triangles": 12,
+    "users": 10,
+    "vertices": 8
+   },
+   "modifiers": 0,
+   "msl_id": "I_53ce8b5f5d5f86403b9f946a05c5d6965040bdd2",
+   "name": "I_53ce8b5f5d5f86403b9f946a05c5d6965040bdd2",
+   "parent": "district",
+   "parent_name": "district",
+   "rotation_euler": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rotation_mode": "QUATERNION",
+   "rotation_quaternion": [
+    1.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "type": "MESH",
+   "world_location": [
+    3.0,
+    0.0,
+    0.0
+   ],
+   "world_minus_z": [
+    0.0,
+    0.0,
+    -1.0
+   ]
+  },
+  {
+   "constraints": 0,
+   "data": "Cube",
+   "hide_render": false,
+   "library": false,
+   "location": [
+    3.0,
+    6.0,
+    0.0
+   ],
+   "mesh": {
+    "bounds_max": [
+     0.5,
+     0.5,
+     1.0
+    ],
+    "bounds_min": [
+     -0.5,
+     -0.5,
+     -1.0
+    ],
+    "materials": [
+     "alloy"
+    ],
+    "polygons": 6,
+    "triangles": 12,
+    "users": 10,
+    "vertices": 8
+   },
+   "modifiers": 0,
+   "msl_id": "I_57795d8f1de60e04e2ea5578c87f489ea13192de",
+   "name": "I_57795d8f1de60e04e2ea5578c87f489ea13192de",
+   "parent": "district",
+   "parent_name": "district",
+   "rotation_euler": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rotation_mode": "QUATERNION",
+   "rotation_quaternion": [
+    1.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "type": "MESH",
+   "world_location": [
+    0.0,
+    3.0,
+    0.0
+   ],
+   "world_minus_z": [
+    0.0,
+    0.0,
+    -1.0
+   ]
+  },
+  {
+   "constraints": 0,
+   "data": "Cube",
+   "hide_render": false,
+   "library": false,
+   "location": [
+    0.0,
+    3.0,
+    0.0
+   ],
+   "mesh": {
+    "bounds_max": [
+     0.5,
+     0.5,
+     1.0
+    ],
+    "bounds_min": [
+     -0.5,
+     -0.5,
+     -1.0
+    ],
+    "materials": [
+     "alloy"
+    ],
+    "polygons": 6,
+    "triangles": 12,
+    "users": 10,
+    "vertices": 8
+   },
+   "modifiers": 0,
+   "msl_id": "I_9ca338cac74438f0b9a834897338614262a7cfaf",
+   "name": "I_9ca338cac74438f0b9a834897338614262a7cfaf",
+   "parent": "district",
+   "parent_name": "district",
+   "rotation_euler": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rotation_mode": "QUATERNION",
+   "rotation_quaternion": [
+    1.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "type": "MESH",
+   "world_location": [
+    -3.0,
+    0.0,
+    0.0
+   ],
+   "world_minus_z": [
+    0.0,
+    0.0,
+    -1.0
+   ]
+  },
+  {
+   "constraints": 0,
+   "data": "Cube",
+   "hide_render": false,
+   "library": false,
+   "location": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "mesh": {
+    "bounds_max": [
+     0.5,
+     0.5,
+     1.0
+    ],
+    "bounds_min": [
+     -0.5,
+     -0.5,
+     -1.0
+    ],
+    "materials": [
+     "alloy"
+    ],
+    "polygons": 6,
+    "triangles": 12,
+    "users": 10,
+    "vertices": 8
+   },
+   "modifiers": 0,
+   "msl_id": "I_d3da21a66eb366db48482d269e9abcd55e3c2b08",
+   "name": "I_d3da21a66eb366db48482d269e9abcd55e3c2b08",
+   "parent": "district",
+   "parent_name": "district",
+   "rotation_euler": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rotation_mode": "QUATERNION",
+   "rotation_quaternion": [
+    1.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "type": "MESH",
+   "world_location": [
+    -3.0,
+    -3.0,
+    0.0
+   ],
+   "world_minus_z": [
+    0.0,
+    0.0,
+    -1.0
+   ]
+  },
+  {
+   "constraints": 0,
+   "data": "Cube",
+   "hide_render": false,
+   "library": false,
+   "location": [
+    0.0,
+    6.0,
+    0.0
+   ],
+   "mesh": {
+    "bounds_max": [
+     0.5,
+     0.5,
+     1.0
+    ],
+    "bounds_min": [
+     -0.5,
+     -0.5,
+     -1.0
+    ],
+    "materials": [
+     "alloy"
+    ],
+    "polygons": 6,
+    "triangles": 12,
+    "users": 10,
+    "vertices": 8
+   },
+   "modifiers": 0,
+   "msl_id": "I_efd23a904269b6c341aa2ad5ae2c64dec2b1743d",
+   "name": "I_efd23a904269b6c341aa2ad5ae2c64dec2b1743d",
+   "parent": "district",
+   "parent_name": "district",
+   "rotation_euler": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rotation_mode": "QUATERNION",
+   "rotation_quaternion": [
+    1.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "type": "MESH",
+   "world_location": [
+    -3.0,
+    3.0,
+    0.0
+   ],
+   "world_minus_z": [
+    0.0,
+    0.0,
+    -1.0
+   ]
+  },
+  {
+   "camera": {
+    "clip_end": 20000.0,
+    "clip_start": 0.009999999776482582,
+    "lens": 35.0,
+    "ortho_scale": 6.0,
+    "type": "PERSP"
+   },
+   "constraints": 0,
+   "data": "camera_a",
+   "hide_render": false,
+   "library": false,
+   "location": [
+    8.0,
+    -10.0,
+    6.0
+   ],
+   "modifiers": 0,
+   "msl_id": "camera_a",
+   "name": "camera_a",
+   "parent": null,
+   "parent_name": null,
+   "rotation_euler": [
+    1.1985633373260498,
+    -7.650248790014302e-08,
+    0.6747409701347351
+   ],
+   "rotation_mode": "XYZ",
+   "rotation_quaternion": [
+    1.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "type": "CAMERA",
+   "world_location": [
+    8.0,
+    -10.0,
+    6.0
+   ],
+   "world_minus_z": [
+    -0.5819143652915955,
+    0.7273929715156555,
+    -0.3636963963508606
+   ]
+  },
+  {
+   "constraints": 0,
+   "data": null,
+   "hide_render": false,
+   "library": false,
+   "location": [
+    -3.0,
+    -3.0,
+    0.0
+   ],
+   "modifiers": 0,
+   "msl_id": "district",
+   "name": "district",
+   "parent": "root",
+   "parent_name": "root",
+   "rotation_euler": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rotation_mode": "QUATERNION",
+   "rotation_quaternion": [
+    1.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "type": "EMPTY",
+   "world_location": [
+    -3.0,
+    -3.0,
+    0.0
+   ],
+   "world_minus_z": [
+    0.0,
+    0.0,
+    -1.0
+   ]
+  },
+  {
+   "constraints": 0,
+   "data": "key",
+   "hide_render": false,
+   "library": false,
+   "light": {
+    "color": [
+     0.699999988079071,
+     0.8500000238418579,
+     1.0
+    ],
+    "energy": 900.0,
+    "shape": "DISK",
+    "size": 4.0,
+    "type": "AREA"
+   },
+   "location": [
+    4.0,
+    -5.0,
+    8.0
+   ],
+   "modifiers": 0,
+   "msl_id": "key",
+   "name": "key",
+   "parent": null,
+   "parent_name": null,
+   "rotation_euler": [
+    0.7408949732780457,
+    1.6263360436141738e-08,
+    0.6747409701347351
+   ],
+   "rotation_mode": "XYZ",
+   "rotation_quaternion": [
+    1.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "type": "LIGHT",
+   "world_location": [
+    4.0,
+    -5.0,
+    8.0
+   ],
+   "world_minus_z": [
+    -0.42163702845573425,
+    0.527046263217926,
+    -0.7378647923469543
+   ]
+  },
+  {
+   "animation": {
+    "action": "ringAction",
+    "drivers": 0,
+    "fcurves": [
+     {
+      "data_path": "location",
+      "extrapolation": "CONSTANT",
+      "index": 0,
+      "keys": [
+       [
+        1.0,
+        0.0,
+        "LINEAR"
+       ],
+       [
+        8.0,
+        0.0,
+        "LINEAR"
+       ]
+      ],
+      "modifiers": 0
+     },
+     {
+      "data_path": "location",
+      "extrapolation": "CONSTANT",
+      "index": 1,
+      "keys": [
+       [
+        1.0,
+        0.0,
+        "LINEAR"
+       ],
+       [
+        8.0,
+        0.0,
+        "LINEAR"
+       ]
+      ],
+      "modifiers": 0
+     },
+     {
+      "data_path": "location",
+      "extrapolation": "CONSTANT",
+      "index": 2,
+      "keys": [
+       [
+        1.0,
+        3.0,
+        "LINEAR"
+       ],
+       [
+        8.0,
+        3.200000047683716,
+        "LINEAR"
+       ]
+      ],
+      "modifiers": 0
+     }
+    ],
+    "nla_tracks": 0
+   },
+   "constraints": 0,
+   "data": "Torus",
+   "hide_render": false,
+   "library": false,
+   "location": [
+    0.0,
+    0.0,
+    3.0
+   ],
+   "mesh": {
+    "bounds_max": [
+     1.9199999570846558,
+     1.9199999570846558,
+     0.11999999731779099
+    ],
+    "bounds_min": [
+     -1.9199999570846558,
+     -1.9199999570846558,
+     -0.11999999731779099
+    ],
+    "materials": [
+     "glow"
+    ],
+    "polygons": 384,
+    "triangles": 768,
+    "users": 1,
+    "vertices": 384
+   },
+   "modifiers": 0,
+   "msl_id": "ring",
+   "name": "ring",
+   "parent": "root",
+   "parent_name": "root",
+   "rotation_euler": [
+    0.0,
+    -0.0,
+    0.0
+   ],
+   "rotation_mode": "QUATERNION",
+   "rotation_quaternion": [
+    1.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "type": "MESH",
+   "world_location": [
+    0.0,
+    0.0,
+    3.0
+   ],
+   "world_minus_z": [
+    0.0,
+    0.0,
+    -1.0
+   ]
+  },
+  {
+   "constraints": 0,
+   "data": null,
+   "hide_render": false,
+   "library": false,
+   "location": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "modifiers": 0,
+   "msl_id": "root",
+   "name": "root",
+   "parent": null,
+   "parent_name": null,
+   "rotation_euler": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rotation_mode": "QUATERNION",
+   "rotation_quaternion": [
+    1.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "type": "EMPTY",
+   "world_location": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "world_minus_z": [
+    0.0,
+    0.0,
+    -1.0
+   ]
+  },
+  {
+   "constraints": 0,
+   "data": "Cube",
+   "hide_render": false,
+   "library": false,
+   "location": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mesh": {
+    "bounds_max": [
+     0.5,
+     0.5,
+     1.0
+    ],
+    "bounds_min": [
+     -0.5,
+     -0.5,
+     -1.0
+    ],
+    "materials": [
+     "alloy"
+    ],
+    "polygons": 6,
+    "triangles": 12,
+    "users": 10,
+    "vertices": 8
+   },
+   "modifiers": 0,
+   "msl_id": "tower",
+   "name": "tower",
+   "parent": "root",
+   "parent_name": "root",
+   "rotation_euler": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rotation_mode": "QUATERNION",
+   "rotation_quaternion": [
+    1.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "type": "MESH",
+   "world_location": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "world_minus_z": [
+    0.0,
+    0.0,
+    -1.0
+   ]
+  }
+ ],
+ "render": {
+  "color_depth": "8",
+  "color_mode": "RGB",
+  "device": "CPU",
+  "display_device": "sRGB",
+  "engine": "CYCLES",
+  "file_format": "PNG",
+  "look": "None",
+  "resolution": [
+   320,
+   200,
+   100
+  ],
+  "samples": 8,
+  "threads": 2,
+  "threads_mode": "FIXED",
+  "view_transform": "AgX"
+ },
+ "scene": {
+  "camera": "camera_a",
+  "fps": 24,
+  "fps_base": 1.0,
+  "frame_current": 1,
+  "frame_end": 8,
+  "frame_start": 1,
+  "msl_plan_sha256": "6f45d0b3e97cf4aebf8d26422a667f84fb431dcd44a798fa2481d45ad30e808e",
+  "name": "Scene",
+  "unit_scale": 1.0,
+  "unit_system": "METRIC",
+  "world_color": [
+   0.05000000074505806,
+   0.05000000074505806,
+   0.05000000074505806
+  ],
+  "world_use_nodes": false
+ },
+ "schema": "musitu.blender.reopen.v2"
+}

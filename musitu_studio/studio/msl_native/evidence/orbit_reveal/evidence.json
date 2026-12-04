@@ -1,0 +1,128 @@
+{
+  "blender": {
+    "autoexec": false,
+    "background": true,
+    "build_date": "2026-11-24",
+    "build_hash": "2f5ec98689b8",
+    "factory_startup": true,
+    "python": "3.11.15",
+    "version": [
+      4,
+      5,
+      17
+    ],
+    "version_string": "4.5.17 LTS"
+  },
+  "environment_keys": [
+    "HOME",
+    "LANG",
+    "MATERIALX_SEARCH_PATH",
+    "PATH",
+    "PXR_MTLX_STDLIB_SEARCH_PATHS",
+    "SSL_CERT_FILE",
+    "TMPDIR"
+  ],
+  "estimate": {
+    "instances": 11,
+    "keys": 2,
+    "output_bytes_limit": 67108864,
+    "pixel_samples": 512000,
+    "render_frames": 1,
+    "source_nodes": 4,
+    "timeline_frames": 8,
+    "triangles": 888,
+    "unique_meshes": 2
+  },
+  "execution_authorized_by_this_file": false,
+  "files": {
+    "preview.png": {
+      "bytes": 54095,
+      "sha256": "66a855f39240b20cc67326227ceccc79d5bb13373e71ea911bbb614f06631931"
+    },
+    "scene.blend": {
+      "bytes": 498966,
+      "sha256": "a5f63b79ee2be0a37c7218694f1c39462b54cb712eb21858e2e76bbf95d83ff5"
+    },
+    "scene.glb": {
+      "bytes": 58400,
+      "sha256": "6b92f8fd6f6677157d0a53af898c1106c7995413f97506e8b6d165f57f93b7fc"
+    }
+  },
+  "input_sha256": "bcc731a34ec2db02c5dcaca9c4201f31a932432b31fa651f33d3cdb533678c32",
+  "measured": {
+    "actions": 1,
+    "evaluated_triangles": 888,
+    "fps": [
+      24,
+      1.0
+    ],
+    "frame_range": [
+      1,
+      8
+    ],
+    "materials": 2,
+    "mesh_objects": 11,
+    "objects_by_type": {
+      "CAMERA": 1,
+      "EMPTY": 2,
+      "LIGHT": 1,
+      "MESH": 11
+    },
+    "text_datablocks": 0,
+    "triangles_by_id": {
+      "I_0a513989cb25c7b4f09b7578b8ebc36ccef42a5f": 12,
+      "I_0fdd3543a788ab52a3a9e449a9f23b118fc2ded0": 12,
+      "I_3216369835c90c5ab36865d4fc7dc6de24c738f5": 12,
+      "I_4272ff149b86b7d9f659a1d9fc64ad911a0a689a": 12,
+      "I_53ce8b5f5d5f86403b9f946a05c5d6965040bdd2": 12,
+      "I_57795d8f1de60e04e2ea5578c87f489ea13192de": 12,
+      "I_9ca338cac74438f0b9a834897338614262a7cfaf": 12,
+      "I_d3da21a66eb366db48482d269e9abcd55e3c2b08": 12,
+      "I_efd23a904269b6c341aa2ad5ae2c64dec2b1743d": 12,
+      "ring": 768,
+      "tower": 12
+    },
+    "unique_mesh_datablocks": 2
+  },
+  "network_interfaces": [
+    "lo"
+  ],
+  "plan_sha256": "6f45d0b3e97cf4aebf8d26422a667f84fb431dcd44a798fa2481d45ad30e808e",
+  "render": {
+    "adaptive_threshold": 0.009999999776482582,
+    "color_depth": "8",
+    "color_mode": "RGB",
+    "denoiser": "OPENIMAGEDENOISE",
+    "device": "CPU",
+    "display_device": "sRGB",
+    "engine": "CYCLES",
+    "exposure": 0.0,
+    "file_format": "PNG",
+    "film_transparent": false,
+    "gamma": 1.0,
+    "look": "None",
+    "resolution": [
+      320,
+      200,
+      100
+    ],
+    "samples": 8,
+    "seed": 2099,
+    "threads": 2,
+    "threads_mode": "FIXED",
+    "use_adaptive_sampling": true,
+    "use_denoising": true,
+    "view_transform": "AgX"
+  },
+  "result": "PASS",
+  "scene_id": "orbit_reveal",
+  "scene_sha256": "d3bb29edd654789df0e0b93e597791df3fd8fb9d3d1fd08bb0f6d8d8ff2c6084",
+  "schema": "musitu.blender.scene-evidence.v2",
+  "seconds": {
+    "apply": 0.0994,
+    "export_glb": 0.1295,
+    "render": 1.6919,
+    "save_blend": 0.0022,
+    "total": 1.9315
+  }
+}
