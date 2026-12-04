@@ -25,8 +25,15 @@ export default {async fetch(request,env){
   if(u.pathname==='/oauth/authorize'&&request.method==='GET'){
    if(u.searchParams.getAll('account_mode').length>1)return fail(400);
    const mode=u.searchParams.get('account_mode');if(mode!==null&&!['website','account_key'].includes(mode))return fail(400);
-   u.searchParams.delete('account_mode');const clean=new Request(u,request);
-   if(mode==='website')return await signup.fetch(clean,newEnv(env));
+   u.searchParams.delete('account_mode');
+   if(mode==='website'){
+    // ChatGPT supplies this advisory OIDC language preference. It cannot
+    // choose an identity or alter consent; reject ambiguity, then ignore it.
+    if(u.searchParams.getAll('ui_locales').length>1)return fail(400);
+    u.searchParams.delete('ui_locales');
+    return await signup.fetch(new Request(u,request),newEnv(env));
+   }
+   const clean=new Request(u,request);
    const r=await published.fetch(clean,env);
    if(r.status!==200||mode==='account_key')return r;
    // The original validates registration, redirect, resource and PKCE before

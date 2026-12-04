@@ -1,13 +1,26 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {createHash} from 'node:crypto';
+import {createHash,webcrypto} from 'node:crypto';
 import router from '../../auth/new_signup_oauth_router_candidate.mjs';
 import published from '../../auth/continuity/published_oauth_20260909.mjs';
 import {authorizeCanonicalMCP} from '../../auth/canonical_mcp_authorization_candidate.mjs';
-import {signupContinuity,auth,portal,redirect,resource,verifier,nonce,input,cookie,hash} from './website_chatgpt_fixture.mjs';
+import {signupContinuity,auth,portal,redirect,resource,verifier,nonce,input,cookie,hash,publicJwk} from './website_chatgpt_fixture.mjs';
 const query=()=>new URLSearchParams({response_type:'code',client_id:'existing-chatgpt-client',redirect_uri:redirect,resource,scope:'openid email axiom.execute',state:'S'.repeat(32),code_challenge:createHash('sha256').update(verifier).digest('base64url'),code_challenge_method:'S256',nonce});
 const cb=async r=>{assert.equal(r.status,200,await r.clone().text());return new URL(/data-oauth-callback="([^"]+)"/.exec(await r.text())[1].replaceAll('&amp;','&'));};
+for(const [locale,clientNonce] of [['en-US',null],['fr-CA fr en',nonce]])test('ui_locales '+locale+' preserves canonical consent and signed code flow '+(clientNonce?'with nonce':'without optional nonce'),async t=>{
+ const f=await signupContinuity(t,{oidc:true,oauthWorker:router,websiteChoice:true});await f.signup();const q=query();q.set('account_mode','website');q.set('ui_locales',locale);if(clientNonce===null)q.delete('nonce');
+ const started=await f.fetch(new Request(auth+'/oauth/authorize?'+q));assert.equal(started.status,200,await started.clone().text());const page=await started.text(),href=/href="([^"]+)"/.exec(page)[1],h={href,id:new URL(href).searchParams.get('handoff'),oauthCookie:cookie(started,'__Host-axiom_oauth_flow')};
+ const consent=await f.consent(h),approved=await f.approve(h,consent);assert.equal(approved.status,200);const dest=await cb(await f.complete(h,await approved.text()));assert.equal(dest.searchParams.get('state'),'S'.repeat(32));
+ const response=await f.exchange(dest.searchParams.get('code'));assert.equal(response.status,200,await response.clone().text());const tok=await response.json(),parts=tok.id_token.split('.'),claims=JSON.parse(Buffer.from(parts[1],'base64url'));
+ const key=await webcrypto.subtle.importKey('jwk',publicJwk,{name:'RSASSA-PKCS1-v1_5',hash:'SHA-256'},false,['verify']);assert.equal(await webcrypto.subtle.verify('RSASSA-PKCS1-v1_5',key,Buffer.from(parts[2],'base64url'),Buffer.from(parts[0]+'.'+parts[1])),true);
+ assert.equal(claims.sub,hash(auth+'\n'+f.identity.customer_id));assert.equal(claims.email_verified,true);assert.equal(claims.nonce,clientNonce??undefined);assert.equal((await (await f.userinfo(tok.access_token)).json()).sub,claims.sub);
+ const link=f.prod._sqlite.prepare('SELECT customer_id,tenant_id FROM oauth_identity_token_links').get();assert.equal(link.customer_id,f.identity.customer_id);assert.equal(link.tenant_id,f.identity.tenant_id);
+});
+for(const [name,value] of [['ui_locales','fr'],['client_id','other-client'],['code_challenge','X'.repeat(43)],['state','other-state'],['customer_id','historical-customer'],['prompt','none']])test('ui_locales compatibility still rejects ambiguous or unsupported '+name,async t=>{
+ const f=await signupContinuity(t,{oidc:true,oauthWorker:router,websiteChoice:true}),q=query();q.set('account_mode','website');q.set('ui_locales','en-US');q.append(name,value);
+ const response=await f.fetch(new Request(auth+'/oauth/authorize?'+q));assert.equal(response.status,400);assert.equal(f.prod._sqlite.prepare('SELECT count(*) n FROM oauth_authorization_flows').get().n,0);assert.equal(f.stage._sqlite.prepare('SELECT count(*) n FROM oauth_signup_handoffs_v1').get().n,0);assert.equal(f.prod._sqlite.prepare('SELECT count(*) n FROM oauth_identity_links').get().n,0);
+});
 test('retained issuer source is byte-exact to the deployed published blob',()=>{
  const b=readFileSync(new URL('../../auth/continuity/published_oauth_20260909.mjs',import.meta.url));assert.equal(createHash('sha1').update(Buffer.concat([Buffer.from('blob '+b.length+'\0'),b])).digest('hex'),'8ba0dbc1b6dd1533c6c26bff23991429e03a71a5');
 });
