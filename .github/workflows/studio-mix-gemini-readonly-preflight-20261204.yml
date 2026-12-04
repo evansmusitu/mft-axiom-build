@@ -1,0 +1,98 @@
+name: Studio MIX Gemini secret and model metadata preflight
+on:
+  push:
+    branches:
+      - experiments/studio-mix-gemini-readonly-20261204
+    paths:
+      - .github/workflows/studio-mix-gemini-readonly-preflight-20261204.yml
+permissions:
+  contents: read
+concurrency:
+  group: studio-mix-gemini-readonly-20261204
+  cancel-in-progress: false
+jobs:
+  gemini-metadata-readonly:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    env:
+      STUDIO_GEMINI_API_KEY: ${{ secrets.STUDIO_GEMINI_API_KEY }}
+    steps:
+      - name: Verify secret is available and list Gemini model metadata (GET only)
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, os, sys, urllib.error, urllib.parse, urllib.request
+
+          # Studio-only evidence. No request to any AXIOM runtime or product API.
+          # No generation, token counting, billing writes, or paid model calls.
+          report = {
+              'scope': 'studio-only',
+              'secret_present': bool(os.environ.get('STUDIO_GEMINI_API_KEY')),
+              'http_status': None,
+              'model_count': 0,
+              'models_advertising_generate_content': 0,
+              'model_pages': 0,
+              'provider_writes': False,
+              'generation_invoked': False,
+              'model_prices_verified': False,
+              'billing_state_verified': False,
+              'per_project_quota_verified': False,
+              'axiom_headroom_verified': False,
+              'zero_payable_proven': False,
+              'dispatch_authorized': False,
+              'deployment': False,
+          }
+          key = os.environ.get('STUDIO_GEMINI_API_KEY')
+          if not key:
+              print('MIX_GEMINI_READONLY_PREFLIGHT=' + json.dumps(report, sort_keys=True))
+              sys.exit(1)
+
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, *args, **kwargs):
+                  return None
+          opener = urllib.request.build_opener(NoRedirect())
+          next_page = None
+          names = set()
+          for page in range(1, 11):
+              args = {'pageSize': '100'}
+              if next_page:
+                  args['pageToken'] = next_page
+              # Static Google-owned hostname and endpoint. Secret ONLY in header.
+              url = ('https://generativelanguage.googleapis.com/v1beta/models?'
+                     + urllib.parse.urlencode(args))
+              request = urllib.request.Request(
+                  url,
+                  headers={'x-goog-api-key': key, 'Accept': 'application/json'},
+                  method='GET',
+              )
+              try:
+                  with opener.open(request, timeout=12) as response:
+                      report['http_status'] = response.status
+                      data = json.loads(response.read(4_194_305))
+              except urllib.error.HTTPError as e:
+                  report['http_status'] = e.code
+                  break
+              except Exception:
+                  break
+              if not isinstance(data, dict) or not isinstance(data.get('models'), list):
+                  break
+              report['model_pages'] = page
+              for model in data['models']:
+                  if not isinstance(model, dict):
+                      continue
+                  name = model.get('name')
+                  if isinstance(name, str) and name.startswith('models/') and name not in names:
+                      names.add(name)
+                      report['model_count'] += 1
+                      if 'generateContent' in model.get('supportedGenerationMethods', []):
+                          report['models_advertising_generate_content'] += 1
+              next_page = data.get('nextPageToken')
+              if not next_page:
+                  break
+              if not isinstance(next_page, str) or len(next_page) > 1024:
+                  break
+          print('MIX_GEMINI_READONLY_PREFLIGHT=' + json.dumps(report, sort_keys=True))
+          # Metadata enumeration is not evidence of free pricing or authorized dispatch.
+          if report['http_status'] != 200 or not report['model_count'] or next_page:
+              sys.exit(1)
+          PY
