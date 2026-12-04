@@ -31,9 +31,9 @@ following; each is handled additively in `studio/msl_native/` and documented in 
 
 ## B. Found by red-team testing of this continuation's own code, and fixed
 
-Parallel red-team subagents wrote adversarial tests only (301 tests in four files). Every test
+Parallel red-team subagents wrote adversarial tests only (459 tests in five files). Every test
 that exposed a defect was kept unchanged and now passes as a regression test (classes
-`FixedDefects`). In total 28 real defects in new code were found this way and fixed.
+`FixedDefects`). In total 31 real defects in new code were found this way and fixed.
 
 | # | Where | Defect | Fix |
 | --- | --- | --- | --- |
@@ -68,6 +68,18 @@ fifteen more defects in that new code, all fixed, tests kept unchanged (`FixedDe
 | 25 | `msl_native/verify.py` | Native geometry was compared by counts, bounds, volume and topology only: a vertex moved inside its face plane still verified | The decoded GLB triangles must equal the bound arrays exactly (order-independent, single precision) |
 | 26-27 | `pipeline.py` | A hand-made binding declared consistently in draft, manifest and trace reached the connector; a plain draft could carry an injected binding | Admission re-derives the binding from the qualified assets and requires equality; the trace names the source assets |
 | 28 | `pipeline.py` | The mesh-binding trace stage could misstate nodes and estimate | Stage facts must equal the binding |
+
+A fifth, independent pass over every parser of untrusted bytes (158 tests: wrong exception
+types, resource bounds, record honesty, exact limits, round trips) found three more defects,
+fixed, tests kept unchanged (`FixedDefects` in `asset_intelligence/tests/test_adversarial_parsers.py`):
+
+| # | Where | Defect | Fix |
+| --- | --- | --- | --- |
+| 29-30 | `motion.py`, `interchange.py` | The line-length limit counted the CR of a CRLF terminator, so a line at the limit was accepted in an LF file and refused in a CRLF file | The terminator is removed before the limit is applied |
+| 31 | `textures.py` | `pixel_digest` and `image_statistics` raised `KeyError`/`TypeError` for a value that is not a decoded image | The decoded shape is validated; only the module's rejection can escape |
+
+Its measured worst cases stay inside 5 seconds and 300 MiB on the 2-CPU sandbox; the slowest
+is a 1024 x 1024 16-bit RGBA PNG with every row Paeth-filtered (about 4.5 s, pure Python).
 
 Two further red-team findings were **assessed as intended behaviour, not defects**, and their
 assertions were changed openly (class `AssessedByDesign` in `mix/test_adversarial_free_only.py`):
