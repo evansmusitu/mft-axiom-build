@@ -1,0 +1,99 @@
+name: Revenue V2 canonical Cloudflare admission (read only)
+on:
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: revenue-v2-canonical-admission
+  cancel-in-progress: false
+jobs:
+  zone-read:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check scoped token and exact proposed hostname without changes
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import json,os,re,urllib.error,urllib.request,urllib.parse,fnmatch
+          token=os.environ.get('CF_TOKEN','')
+          assert re.fullmatch(r'[A-Za-z0-9_-]{20,256}',token),'SCOPED_TOKEN_UNAVAILABLE'
+          account='93f395f5121954671f92fffa453d6b61'
+          zone='5b56528f03948ff5917a5e0cd9f7109e'
+          host='revenue-v2-stage.mftintelligence.com'
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*args,**kwargs):return None
+          op=urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect())
+          def get(path):
+              req=urllib.request.Request('https://api.cloudflare.com/client/v4'+path,headers={'Authorization':'Bearer '+token,'Accept':'application/json'},method='GET')
+              try:
+                  with op.open(req,timeout=15) as r:status=r.status;raw=r.read(2000001)
+              except urllib.error.HTTPError as e:status=e.code;raw=e.read(2000001)
+              try:o=json.loads(raw)
+              except Exception:o={}
+              return status,o.get('result') if isinstance(o,dict) and o.get('success') is True else None,o.get('result_info') or {}
+          st,z,_=get('/zones/'+zone)
+          print('CANONICAL_ZONE_HTTP='+str(st))
+          assert st==200 and isinstance(z,dict) and z.get('name')=='mftintelligence.com' and z.get('status')=='active' and z.get('account',{}).get('id')==account,'CANONICAL_ZONE_NOT_VERIFIED'
+          print('CANONICAL_ZONE_VERIFIED')
+          def list_pages(path,params):
+              rows=[]
+              for page in range(1,101):
+                  st,r,info=get(path+'?'+urllib.parse.urlencode({**params,'page':page,'per_page':100}))
+                  assert st==200 and isinstance(r,list),'INVENTORY_UNAVAILABLE'
+                  rows.extend(r)
+                  pages=info.get('total_pages')
+                  if type(pages) is int:
+                      if page>=pages:return rows
+                  elif len(r)<100:return rows
+              raise SystemExit('INVENTORY_BOUND_EXCEEDED')
+          dns=list_pages('/zones/'+zone+'/dns_records',{'name':host})
+          domains=list_pages('/accounts/'+account+'/workers/domains',{})
+          routes=list_pages('/zones/'+zone+'/workers/routes',{})
+          exact_dns=[r for r in dns if r.get('name')==host]
+          exact_domains=[r for r in domains if r.get('hostname')==host]
+          conflicts=[]
+          for r in routes:
+              pattern=r.get('pattern')
+              assert isinstance(pattern,str)
+              # Conservatively regard matching path or hostname wildcards as conflicts.
+              target=pattern.split('://',1)[-1]
+              hp=target.split('/',1)[0]
+              if fnmatch.fnmatchcase(host,hp) or fnmatch.fnmatchcase('https://'+host+'/mcp',pattern):conflicts.append(r)
+          print('EXACT_DNS_COUNT='+str(len(exact_dns)))
+          print('EXACT_WORKER_DOMAIN_COUNT='+str(len(exact_domains)))
+          print('POTENTIAL_ROUTE_CONFLICT_COUNT='+str(len(conflicts)))
+          assert not (exact_dns or exact_domains or conflicts),'HOSTNAME_REQUIRES_CONFLICT_REVIEW'
+          print('CANONICAL_HOST_READONLY_PREFLIGHT_PASS')
+          print('WRITE_PERMISSION_AND_DEPLOYMENT_NOT_TESTED')
+          PY
+  issuer-metadata:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Inspect public issuer discovery without provider credentials
+        run: |
+          python3 - <<'PY'
+          import json,urllib.request,urllib.error,urllib.parse
+          issuer='https://auth.mftintelligence.com'
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*args,**kwargs):return None
+          op=urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect())
+          try:
+              with op.open(urllib.request.Request(issuer+'/.well-known/oauth-authorization-server',headers={'Accept':'application/json'}),timeout=15) as r:
+                  assert r.status==200
+                  raw=r.read(65537)
+                  assert len(raw)<=65536
+                  o=json.loads(raw)
+          except (OSError,ValueError,AssertionError):raise SystemExit('ISSUER_DISCOVERY_UNAVAILABLE')
+          assert o.get('issuer')==issuer,'ISSUER_MISMATCH'
+          print('ISSUER_DISCOVERY_VERIFIED')
+          print('PKCE_S256_ADVERTISED='+str('S256' in (o.get('code_challenge_methods_supported') or [])).upper())
+          u=o.get('introspection_endpoint')
+          valid=isinstance(u,str) and urllib.parse.urlsplit(u).scheme=='https' and urllib.parse.urlsplit(u).hostname=='auth.mftintelligence.com'
+          print('INTROSPECTION_ENDPOINT_ADVERTISED='+str(valid).upper())
+          if not valid:raise SystemExit('RFC7662_INTEGRATION_NOT_ESTABLISHED')
+          print('REVENUE_RESOURCE_CLIENT_ADMISSION_NOT_TESTED')
+          PY
