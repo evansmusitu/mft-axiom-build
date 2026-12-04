@@ -28,7 +28,7 @@
     "gate:phase29c": "node --disable-warning=ExperimentalWarning scripts/phase2-9c-gate.ts"
   },
   "dependencies": {
-    "jose": "6.2.12",
+    "jose": "6.2.19",
     "pg": "8.23.1"
   },
   "engines": {
