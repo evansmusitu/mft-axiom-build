@@ -33,7 +33,7 @@
   "nodes": 64
  },
  "reconstruction_identical": true,
- "revision_id": "6a96c8989141ac2ef9f8ddfad060551fe477560816eab53a7853d5abab50ef04",
+ "revision_id": "482c0e141e4fa2711e02973d3bf216440c588d604db33959f6efaa03c3cb2660",
  "schema": "musitu.studio.world-showcase-evidence.v1",
  "tiles": [
   {
@@ -84,7 +84,7 @@
    "plan_sha256": "0a7270eda1b088f448372b16efaf63fcddc99d7e186f2e61da8d590a1e91ec02",
    "preview_sha256": "65f9716932af1d02e44d077846d9c9f453a8e58da653abc09ffbb0353a93fbff",
    "qualification": "LOCAL_NATIVE_RENDER_VERIFIED",
-   "render_seconds": 2.383,
+   "render_seconds": 2.3818,
    "scenario": "god_mode_2099",
    "scene_id": "awakening_t0_0",
    "scene_sha256": "3b8541907e7706b15cc33b8a51a1547278919aa1cb580dbae08bf7eaef982613",
@@ -139,7 +139,7 @@
    "plan_sha256": "8fc1be3c482e11acf2c335dc936fc0f3555e160bc799beea5b3882fe7a9f1620",
    "preview_sha256": "8a01e6ba118c9e2d959a7845155b659b6f45908f0ce20e89773c31fffbce244e",
    "qualification": "LOCAL_NATIVE_RENDER_VERIFIED",
-   "render_seconds": 2.1246,
+   "render_seconds": 2.1156,
    "scenario": "architecture_tower",
    "scene_id": "awakening_t1_0",
    "scene_sha256": "168d67e012a61f922fd05605f96d5990225c7f8a7e1bacfed84420b726403beb",
@@ -163,18 +163,18 @@
     "channels": [
      {
       "max": 240,
-      "mean_numerator": 6062541,
+      "mean_numerator": 6062806,
       "min": 22
      },
      {
-      "max": 236,
-      "mean_numerator": 6075210,
+      "max": 237,
+      "mean_numerator": 6075453,
       "min": 24
      },
      {
       "max": 229,
-      "mean_numerator": 6110121,
-      "min": 26
+      "mean_numerator": 6110295,
+      "min": 27
      }
     ],
     "differing_denominator": 64000,
@@ -190,11 +190,11 @@
    },
    "lod": "detail",
    "native_triangles": 3972,
-   "pixel_sha256": "19d279b1f9789028c2ef80ad2d9e1832d6e88c60211d628825c9bb09bdd46a00",
+   "pixel_sha256": "d17074a36b01c12d6fdb2542932537fc22175a7870b81baba6b125d328272873",
    "plan_sha256": "f792f503229ad9de2116202ad9af40fc5d2127b98e9509e080600d98d113a5c0",
-   "preview_sha256": "77c1c66b88cdd65fb80e61264fec6cee19554c2571378f6a95fab137b2be0731",
+   "preview_sha256": "66a2dabdeccedd6cf294e75df5c6d657dc164a66864a639e4ddada61f88a6a29",
    "qualification": "LOCAL_NATIVE_RENDER_VERIFIED",
-   "render_seconds": 2.7735,
+   "render_seconds": 2.773,
    "scenario": "architecture_interior",
    "scene_id": "awakening_t2_0",
    "scene_sha256": "18c1c41f3ebc8aa9a7d698d2577a60bf64758907cea9bf5ba52cb0f6798ab259",
@@ -249,7 +249,7 @@
    "plan_sha256": "499a1df4c1b0b1eb79b73a1a23656bf6784da90f0841739961c1bd10c05c038f",
    "preview_sha256": "8cf962341016c7915ef323bd6b89b7d86e7353f4e52246ad0df279b5acb6b1a8",
    "qualification": "LOCAL_NATIVE_RENDER_VERIFIED",
-   "render_seconds": 2.4484,
+   "render_seconds": 2.4426,
    "scenario": "ecosystem_terrain",
    "scene_id": "awakening_t0_1",
    "scene_sha256": "59d7dc3754d05b4ba7fa157c9a4ac732fa2ff825b2173639a021115c2e85324f",
@@ -304,7 +304,7 @@
    "plan_sha256": "644880fb738796eda084209fd01177c15a868fb58d9dc812f3d0b15badfeadd0",
    "preview_sha256": "1dc78072ce221bb5e603fc5d9556884c23f6f949ae2f959ebc287bd4397c81bd",
    "qualification": "LOCAL_NATIVE_RENDER_VERIFIED",
-   "render_seconds": 2.4993,
+   "render_seconds": 2.5105,
    "scenario": "ecosystem_forest",
    "scene_id": "awakening_t1_1",
    "scene_sha256": "10a837b8429eec8cb291919a94d9ee18fd183e12b82182414a4a018df9a4e650",
@@ -359,7 +359,7 @@
    "plan_sha256": "74cf9c5df8cc1309aa8e3675daa4c1f3a2aecfc826d6bfa613f074ea25813b7c",
    "preview_sha256": "245900ffbb0777b9a47508a5807389eaa74b03852f66413ac083c6421dae8452",
    "qualification": "LOCAL_NATIVE_RENDER_VERIFIED",
-   "render_seconds": 2.5672,
+   "render_seconds": 2.5795,
    "scenario": "ecosystem_water",
    "scene_id": "awakening_t2_1",
    "scene_sha256": "22581399f224bc975c6b29da1dc74c68691fc22bbc50fa5e6dddf2a7d3f65c3c",
@@ -414,7 +414,7 @@
    "plan_sha256": "382e883dbf02cee1a3e403c8657d0f7071ae5ee492a6fa8aa2471ce6cf278fb0",
    "preview_sha256": "985defd6fac1d82a5e30910e83f8157a7641656f213730172dc1814a7b25007e",
    "qualification": "LOCAL_NATIVE_RENDER_VERIFIED",
-   "render_seconds": 2.8227,
+   "render_seconds": 2.8287,
    "scenario": "product_machine",
    "scene_id": "awakening_t0_2",
    "scene_sha256": "75ee1df7a73bbf2e98bd16f0fd493b119c90ca6bb614439d6c9c2f39fb6f524c",
@@ -438,23 +438,23 @@
     "channels": [
      {
       "max": 216,
-      "mean_numerator": 4452328,
+      "mean_numerator": 4452326,
       "min": 19
      },
      {
       "max": 217,
-      "mean_numerator": 4845186,
+      "mean_numerator": 4845195,
       "min": 21
      },
      {
       "max": 219,
-      "mean_numerator": 5310675,
+      "mean_numerator": 5310668,
       "min": 23
      }
     ],
     "differing_denominator": 64000,
-    "differing_numerator": 57191,
-    "most_common_count": 6809,
+    "differing_numerator": 57195,
+    "most_common_count": 6805,
     "most_common_pixel": [
      58,
      58,
@@ -465,14 +465,14 @@
    },
    "lod": "proxy",
    "native_triangles": 916,
-   "pixel_sha256": "120a70c4a359580aa2ac5da5e522ba3be0a546c6ad7b21acdd37d150eb5ab00c",
-   "plan_sha256": "f0bffa3c2b1c0379a587e15897d73bd5be3d2c4a7a332d55b057ef309f7329dc",
-   "preview_sha256": "69a72523dfd9d342729848c81347ff6dcc16537c1618f6e4b98f004e5f9a39f9",
+   "pixel_sha256": "a61ce8a656647510767391f16ea5288c0a45372dfa0486b9176eccb58f9a4f86",
+   "plan_sha256": "3bed497944f46722434ac7adc2cfdaca2af07c526945ea36d2e53502489bed1a",
+   "preview_sha256": "1e9fc883fdd792eb542de6ce70d142d1684cc501dccdf35de146581313501ba0",
    "qualification": "LOCAL_NATIVE_RENDER_VERIFIED",
-   "render_seconds": 2.4693,
+   "render_seconds": 2.4541,
    "scenario": "transport_corridor",
    "scene_id": "awakening_t1_2",
-   "scene_sha256": "b0093fe1056d5c1109768607bda7defbb743f814a9ec21c9336b143024817ce1",
+   "scene_sha256": "0025e9702844c025b1b56a8b3107caf2c12fa86248152b9613957b4b952a84d0",
    "state": "VERIFIED",
    "tile": "1,2"
   },
@@ -524,7 +524,7 @@
    "plan_sha256": "08c7e14a76d7f921d2b8a412a2023866099065d30131b95a808f9144798ad0a3",
    "preview_sha256": "c19111667c3d1db2deec8a8a34864e01ad9ec9de80bee6bf6fb9bd338300fec3",
    "qualification": "LOCAL_NATIVE_RENDER_VERIFIED",
-   "render_seconds": 2.1611,
+   "render_seconds": 2.161,
    "scenario": "character_mannequin",
    "scene_id": "awakening_t2_2",
    "scene_sha256": "880995ca7dddd8024088fcf9996605b91ec18215bf3b16c38fde1664e7a063eb",

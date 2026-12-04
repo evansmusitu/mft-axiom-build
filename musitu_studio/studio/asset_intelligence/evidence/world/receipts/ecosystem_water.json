@@ -6,7 +6,7 @@
   },
   "scene.blend": {
    "bytes": 763740,
-   "sha256": "1ad4bb24c09ca351a25a25f181593dcc4c3e6b176b13cd2587c8b431ff1c4dc2"
+   "sha256": "815315bbe5a2e11632aebf9e98132ddde82a7f2377e68963e014c67a1d6b00cc"
   },
   "scene.glb": {
    "bytes": 45104,
@@ -44,7 +44,7 @@
  },
  "execution_mode": "CPU_ONLY",
  "execution_scope": "OWNER_AUTHORIZED_LOCAL_SANDBOX_CPU",
- "finished_unix": 1796412643,
+ "finished_unix": 1796420847,
  "gate5_accepted": false,
  "gate6_accepted": false,
  "gpu_verified": false,
@@ -83,23 +83,23 @@
  "plan_sha256": "74cf9c5df8cc1309aa8e3675daa4c1f3a2aecfc826d6bfa613f074ea25813b7c",
  "processes": {
   "execute": {
-   "children_peak_rss_kib": 396420,
-   "cpu_seconds": 5.805,
+   "children_peak_rss_kib": 396512,
+   "cpu_seconds": 5.8299,
    "exit": 0,
-   "wall_seconds": 3.4326
+   "wall_seconds": 3.4527
   },
   "reopen": {
-   "children_peak_rss_kib": 237968,
-   "cpu_seconds": 0.521,
+   "children_peak_rss_kib": 238228,
+   "cpu_seconds": 0.5366,
    "exit": 0,
-   "wall_seconds": 0.5275
+   "wall_seconds": 0.548
   }
  },
  "qualification": "LOCAL_NATIVE_RENDER_VERIFIED",
  "scene_file_sha256": "22581399f224bc975c6b29da1dc74c68691fc22bbc50fa5e6dddf2a7d3f65c3c",
  "scene_id": "awakening_t2_1",
  "schema": "musitu.blender.worker-receipt.v2",
- "started_unix": 1796412639,
+ "started_unix": 1796420843,
  "state": "VERIFIED",
  "verification": {
   "artifacts": {
@@ -109,7 +109,7 @@
    },
    "scene.blend": {
     "bytes": 763740,
-    "sha256": "1ad4bb24c09ca351a25a25f181593dcc4c3e6b176b13cd2587c8b431ff1c4dc2"
+    "sha256": "815315bbe5a2e11632aebf9e98132ddde82a7f2377e68963e014c67a1d6b00cc"
    },
    "scene.glb": {
     "bytes": 45104,
@@ -148,11 +148,11 @@
      "view_transform": "AgX"
     },
     "seconds": {
-     "apply": 0.1375,
-     "export_glb": 0.1642,
-     "render": 2.5672,
+     "apply": 0.1354,
+     "export_glb": 0.1636,
+     "render": 2.5795,
      "save_blend": 0.0037,
-     "total": 2.8812
+     "total": 2.8909
     },
     "unique_meshes": 15
    },

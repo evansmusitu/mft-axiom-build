@@ -6,7 +6,7 @@
   },
   "scene.blend": {
    "bytes": 793354,
-   "sha256": "3d8dc08458538f18f50154c370a45d5a817d62b532f1861f1401af965612ad6c"
+   "sha256": "fa104dbc80523dccda604358c0b576cb0e112a83612f402accea8b69d7c3b1a0"
   },
   "scene.glb": {
    "bytes": 63032,
@@ -44,7 +44,7 @@
  },
  "execution_mode": "CPU_ONLY",
  "execution_scope": "OWNER_AUTHORIZED_LOCAL_SANDBOX_CPU",
- "finished_unix": 1796412625,
+ "finished_unix": 1796420828,
  "gate5_accepted": false,
  "gate6_accepted": false,
  "gpu_verified": false,
@@ -83,23 +83,23 @@
  "plan_sha256": "8fc1be3c482e11acf2c335dc936fc0f3555e160bc799beea5b3882fe7a9f1620",
  "processes": {
   "execute": {
-   "children_peak_rss_kib": 398876,
-   "cpu_seconds": 4.9303,
+   "children_peak_rss_kib": 398884,
+   "cpu_seconds": 4.9626,
    "exit": 0,
-   "wall_seconds": 2.9892
+   "wall_seconds": 3.0315
   },
   "reopen": {
-   "children_peak_rss_kib": 239900,
-   "cpu_seconds": 0.5299,
+   "children_peak_rss_kib": 243156,
+   "cpu_seconds": 0.5386,
    "exit": 0,
-   "wall_seconds": 0.5275
+   "wall_seconds": 0.5481
   }
  },
  "qualification": "LOCAL_NATIVE_RENDER_VERIFIED",
  "scene_file_sha256": "168d67e012a61f922fd05605f96d5990225c7f8a7e1bacfed84420b726403beb",
  "scene_id": "awakening_t1_0",
  "schema": "musitu.blender.worker-receipt.v2",
- "started_unix": 1796412621,
+ "started_unix": 1796420825,
  "state": "VERIFIED",
  "verification": {
   "artifacts": {
@@ -109,7 +109,7 @@
    },
    "scene.blend": {
     "bytes": 793354,
-    "sha256": "3d8dc08458538f18f50154c370a45d5a817d62b532f1861f1401af965612ad6c"
+    "sha256": "fa104dbc80523dccda604358c0b576cb0e112a83612f402accea8b69d7c3b1a0"
    },
    "scene.glb": {
     "bytes": 63032,
@@ -148,11 +148,11 @@
      "view_transform": "AgX"
     },
     "seconds": {
-     "apply": 0.1508,
-     "export_glb": 0.1665,
-     "render": 2.1246,
-     "save_blend": 0.0046,
-     "total": 2.4551
+     "apply": 0.1549,
+     "export_glb": 0.1729,
+     "render": 2.1156,
+     "save_blend": 0.0049,
+     "total": 2.4571
     },
     "unique_meshes": 17
    },

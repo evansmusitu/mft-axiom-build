@@ -6,11 +6,11 @@
   },
   "scene.blend": {
    "bytes": 1371738,
-   "sha256": "da9227dfb477125198effed3a20030ce6313111744233798a4f5e599d4436245"
+   "sha256": "ac6510ef261913afcb36192a1b3a52cf2c81be27ea86c81b2072c9ced0633d04"
   },
   "scene.glb": {
-   "bytes": 936360,
-   "sha256": "af469962a0c1335c9e00c558bd349d0ac3675f3b87201e75c2d9e768d4181fae"
+   "bytes": 948152,
+   "sha256": "8257a14fdef3845057aabfda51eb14d4a562823a3fc399f25fe64ecd80027db6"
   }
  },
  "authorization": {
@@ -44,7 +44,7 @@
  },
  "execution_mode": "CPU_ONLY",
  "execution_scope": "OWNER_AUTHORIZED_LOCAL_SANDBOX_CPU",
- "finished_unix": 1796412658,
+ "finished_unix": 1796420861,
  "gate5_accepted": false,
  "gate6_accepted": false,
  "gpu_verified": false,
@@ -83,23 +83,23 @@
  "plan_sha256": "08c7e14a76d7f921d2b8a412a2023866099065d30131b95a808f9144798ad0a3",
  "processes": {
   "execute": {
-   "children_peak_rss_kib": 401696,
-   "cpu_seconds": 5.3341,
+   "children_peak_rss_kib": 402020,
+   "cpu_seconds": 5.3034,
    "exit": 0,
-   "wall_seconds": 3.2931
+   "wall_seconds": 3.2512
   },
   "reopen": {
-   "children_peak_rss_kib": 239540,
-   "cpu_seconds": 0.5511,
+   "children_peak_rss_kib": 238964,
+   "cpu_seconds": 0.5408,
    "exit": 0,
-   "wall_seconds": 0.548
+   "wall_seconds": 0.5478
   }
  },
  "qualification": "LOCAL_NATIVE_RENDER_VERIFIED",
  "scene_file_sha256": "880995ca7dddd8024088fcf9996605b91ec18215bf3b16c38fde1664e7a063eb",
  "scene_id": "awakening_t2_2",
  "schema": "musitu.blender.worker-receipt.v2",
- "started_unix": 1796412653,
+ "started_unix": 1796420857,
  "state": "VERIFIED",
  "verification": {
   "artifacts": {
@@ -109,11 +109,11 @@
    },
    "scene.blend": {
     "bytes": 1371738,
-    "sha256": "da9227dfb477125198effed3a20030ce6313111744233798a4f5e599d4436245"
+    "sha256": "ac6510ef261913afcb36192a1b3a52cf2c81be27ea86c81b2072c9ced0633d04"
    },
    "scene.glb": {
-    "bytes": 936360,
-    "sha256": "af469962a0c1335c9e00c558bd349d0ac3675f3b87201e75c2d9e768d4181fae"
+    "bytes": 948152,
+    "sha256": "8257a14fdef3845057aabfda51eb14d4a562823a3fc399f25fe64ecd80027db6"
    }
   },
   "checks": {
@@ -148,16 +148,16 @@
      "view_transform": "AgX"
     },
     "seconds": {
-     "apply": 0.3122,
-     "export_glb": 0.2131,
-     "render": 2.1611,
-     "save_blend": 0.0045,
-     "total": 2.6998
+     "apply": 0.3061,
+     "export_glb": 0.203,
+     "render": 2.161,
+     "save_blend": 0.0043,
+     "total": 2.6833
     },
     "unique_meshes": 31
    },
    "glb": {
-    "accessors": 107,
+    "accessors": 109,
     "animated_channels": 0,
     "animation_clips": 0,
     "declared_triangles": 12788,

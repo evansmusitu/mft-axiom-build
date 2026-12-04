@@ -1,16 +1,16 @@
 {
  "artifacts": {
   "preview.png": {
-   "bytes": 59164,
-   "sha256": "90cb37e7894adbb0c2462794a9dae8ff4abafde16f2c26a14adcda45c2af85ae"
+   "bytes": 59167,
+   "sha256": "25d6a8476be1816a4e6cf16782376c3d059be39d5886a09910915c24bf119886"
   },
   "scene.blend": {
    "bytes": 1135803,
-   "sha256": "faadc66e14a4dd733b5e83a84989dbc3b7d4d947e7cff49d5ee4920c578f76b6"
+   "sha256": "213dedef5baaaff69be8483fcb873d3cfb75814a8185be96a809e46cabfe1c1a"
   },
   "scene.glb": {
-   "bytes": 328596,
-   "sha256": "c9a931212d56e6048e74574a23af108abf7d59cbe7e71ae323ef0f2899294884"
+   "bytes": 328592,
+   "sha256": "f10e7bb729ec41d81cf8d474d18d9aff416d9d001fa633b4478b838ada9de7b3"
   }
  },
  "authorization": {
@@ -44,7 +44,7 @@
  },
  "execution_mode": "CPU_ONLY",
  "execution_scope": "OWNER_AUTHORIZED_LOCAL_SANDBOX_CPU",
- "finished_unix": 1796409705,
+ "finished_unix": 1796420800,
  "gate5_accepted": false,
  "gate6_accepted": false,
  "gpu_verified": false,
@@ -80,40 +80,40 @@
   "wall_timeout_seconds": 300
  },
  "native_render_verified": true,
- "plan_sha256": "51ffd2e99958fd748f4f7427381f97454b74f8864944927705d5ba69b8fbafb8",
+ "plan_sha256": "011e0873a830a63a06bcfdf2ce5447ff23825e54c193b251aab40c26ce13aec4",
  "processes": {
   "execute": {
-   "children_peak_rss_kib": 402652,
-   "cpu_seconds": 5.2387,
+   "children_peak_rss_kib": 402780,
+   "cpu_seconds": 5.0146,
    "exit": 0,
-   "wall_seconds": 6.2807
+   "wall_seconds": 3.0906
   },
   "reopen": {
-   "children_peak_rss_kib": 242692,
-   "cpu_seconds": 0.6683,
+   "children_peak_rss_kib": 240952,
+   "cpu_seconds": 0.5421,
    "exit": 0,
-   "wall_seconds": 0.7541
+   "wall_seconds": 0.548
   }
  },
  "qualification": "LOCAL_NATIVE_RENDER_VERIFIED",
- "scene_file_sha256": "2ebccfbea1837c700cad9f7f6e349612bcdd03affd297fc0ea4da264185ad2e0",
+ "scene_file_sha256": "6337dc05b769e0feee4b37ebcd7e854d5c44fbecb06d006587b902cc1f80e1ab",
  "scene_id": "god_mode_2099_awakening",
  "schema": "musitu.blender.worker-receipt.v2",
- "started_unix": 1796409697,
+ "started_unix": 1796420797,
  "state": "VERIFIED",
  "verification": {
   "artifacts": {
    "preview.png": {
-    "bytes": 59164,
-    "sha256": "90cb37e7894adbb0c2462794a9dae8ff4abafde16f2c26a14adcda45c2af85ae"
+    "bytes": 59167,
+    "sha256": "25d6a8476be1816a4e6cf16782376c3d059be39d5886a09910915c24bf119886"
    },
    "scene.blend": {
     "bytes": 1135803,
-    "sha256": "faadc66e14a4dd733b5e83a84989dbc3b7d4d947e7cff49d5ee4920c578f76b6"
+    "sha256": "213dedef5baaaff69be8483fcb873d3cfb75814a8185be96a809e46cabfe1c1a"
    },
    "scene.glb": {
-    "bytes": 328596,
-    "sha256": "c9a931212d56e6048e74574a23af108abf7d59cbe7e71ae323ef0f2899294884"
+    "bytes": 328592,
+    "sha256": "f10e7bb729ec41d81cf8d474d18d9aff416d9d001fa633b4478b838ada9de7b3"
    }
   },
   "checks": {
@@ -148,11 +148,11 @@
      "view_transform": "AgX"
     },
     "seconds": {
-     "apply": 0.3668,
-     "export_glb": 0.388,
-     "render": 4.8982,
-     "save_blend": 0.0051,
-     "total": 5.6667
+     "apply": 0.2442,
+     "export_glb": 0.2,
+     "render": 2.0656,
+     "save_blend": 0.005,
+     "total": 2.5236
     },
     "unique_meshes": 31
    },
@@ -224,8 +224,8 @@
       "watertight": true
      },
      "A_74b1776e52a352c4f10a65ede110c0785b94b6c5": {
-      "mesh_sha256": "3db85b1f1186eba676633eb22d6684d69c907249bb7fb312b7a34c595a8d2810",
-      "signed_volume_m3": 949.7644991049187,
+      "mesh_sha256": "0822d929c94b2e89cd41fc3d150c500a5490ca83d8aba869cd9f9593694ff21b",
+      "signed_volume_m3": 949.7510664874261,
       "triangles": 12,
       "watertight": true
      },
@@ -355,7 +355,7 @@
     "qualified_extensions": [
      "KHR_materials_emissive_strength"
     ],
-    "semantic_sha256": "901ebd106a0bad1fc0bb6be22df30b9fc72fd53621fd555b8903d2ef5870ad05",
+    "semantic_sha256": "9d9baf3d0e3dd6ffe9d624b3cb84b3840f9ac8f3ba30fafc80e3c432199e1b87",
     "shared_meshes": 31,
     "verified_animation_samples": 0,
     "verified_nodes": 102,
@@ -378,10 +378,10 @@
   "gate5_accepted": false,
   "gate6_accepted": false,
   "native_render_verified": true,
-  "plan_sha256": "51ffd2e99958fd748f4f7427381f97454b74f8864944927705d5ba69b8fbafb8",
+  "plan_sha256": "011e0873a830a63a06bcfdf2ce5447ff23825e54c193b251aab40c26ce13aec4",
   "qualification": "LOCAL_NATIVE_RENDER_VERIFIED",
   "result": "PASS",
-  "scene_file_sha256": "2ebccfbea1837c700cad9f7f6e349612bcdd03affd297fc0ea4da264185ad2e0",
+  "scene_file_sha256": "6337dc05b769e0feee4b37ebcd7e854d5c44fbecb06d006587b902cc1f80e1ab",
   "scene_id": "god_mode_2099_awakening",
   "schema": "musitu.blender.native-verification.v2"
  }

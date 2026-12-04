@@ -1,16 +1,16 @@
 {
  "artifacts": {
   "preview.png": {
-   "bytes": 64325,
-   "sha256": "8f7b1e159cd1dca2d5fdcce9f322942b4034251278d8543a9b6060ebe159c4fd"
+   "bytes": 64457,
+   "sha256": "0b30af09165a891ce12b42c6fb2bfaf389465f903b97ac7fb227a6443f7383ad"
   },
   "scene.blend": {
    "bytes": 775281,
-   "sha256": "53612260a499c95ad02560afa4d244f7fccad7a1c6476456b400a2e4ff18771a"
+   "sha256": "8d872fc86cd2d531259411d2b0c1176d1781198a0b6eb7f3d9403b6d1646c072"
   },
   "scene.glb": {
-   "bytes": 110332,
-   "sha256": "1b2ba80e4815ff10bd04dbcc69ea7cebeb28fbc3c6e5541e84bbe9acff5d5291"
+   "bytes": 110328,
+   "sha256": "44fbbf5bbb496d4809fa3605f611e0787bdd7c26b3f727a1f5eab33cda8504a3"
   }
  },
  "authorization": {
@@ -44,7 +44,7 @@
  },
  "execution_mode": "CPU_ONLY",
  "execution_scope": "OWNER_AUTHORIZED_LOCAL_SANDBOX_CPU",
- "finished_unix": 1796409672,
+ "finished_unix": 1796420786,
  "gate5_accepted": false,
  "gate6_accepted": false,
  "gpu_verified": false,
@@ -80,40 +80,40 @@
   "wall_timeout_seconds": 300
  },
  "native_render_verified": true,
- "plan_sha256": "d7a92622bb66d3c0fe08b36e6825860740b223d05100a67d30fabfd80cbef671",
+ "plan_sha256": "32fada523c3d89551cd7b4e35d127feed6372525c3ffb9ebc2210979314a6c12",
  "processes": {
   "execute": {
-   "children_peak_rss_kib": 397068,
-   "cpu_seconds": 6.0738,
+   "children_peak_rss_kib": 397288,
+   "cpu_seconds": 6.1401,
    "exit": 0,
-   "wall_seconds": 3.5747
+   "wall_seconds": 3.6173
   },
   "reopen": {
-   "children_peak_rss_kib": 238304,
-   "cpu_seconds": 0.5314,
+   "children_peak_rss_kib": 238520,
+   "cpu_seconds": 0.5188,
    "exit": 0,
-   "wall_seconds": 0.5286
+   "wall_seconds": 0.5276
   }
  },
  "qualification": "LOCAL_NATIVE_RENDER_VERIFIED",
- "scene_file_sha256": "8b274f9cc9f35cfc1efd2aae734666f3ca1dbfa18e603d619d9c4b946c4817b0",
+ "scene_file_sha256": "bbf8a75bbaa112c444d6c4213eae0fba48f6191553375bcd94c1e46aca27ed2d",
  "scene_id": "transport_corridor",
  "schema": "musitu.blender.worker-receipt.v2",
- "started_unix": 1796409668,
+ "started_unix": 1796420782,
  "state": "VERIFIED",
  "verification": {
   "artifacts": {
    "preview.png": {
-    "bytes": 64325,
-    "sha256": "8f7b1e159cd1dca2d5fdcce9f322942b4034251278d8543a9b6060ebe159c4fd"
+    "bytes": 64457,
+    "sha256": "0b30af09165a891ce12b42c6fb2bfaf389465f903b97ac7fb227a6443f7383ad"
    },
    "scene.blend": {
     "bytes": 775281,
-    "sha256": "53612260a499c95ad02560afa4d244f7fccad7a1c6476456b400a2e4ff18771a"
+    "sha256": "8d872fc86cd2d531259411d2b0c1176d1781198a0b6eb7f3d9403b6d1646c072"
    },
    "scene.glb": {
-    "bytes": 110332,
-    "sha256": "1b2ba80e4815ff10bd04dbcc69ea7cebeb28fbc3c6e5541e84bbe9acff5d5291"
+    "bytes": 110328,
+    "sha256": "44fbbf5bbb496d4809fa3605f611e0787bdd7c26b3f727a1f5eab33cda8504a3"
    }
   },
   "checks": {
@@ -148,11 +148,11 @@
      "view_transform": "AgX"
     },
     "seconds": {
-     "apply": 0.1448,
-     "export_glb": 0.1611,
-     "render": 2.7102,
-     "save_blend": 0.0037,
-     "total": 3.0285
+     "apply": 0.1499,
+     "export_glb": 0.1713,
+     "render": 2.7151,
+     "save_blend": 0.0038,
+     "total": 3.0488
     },
     "unique_meshes": 16
    },
@@ -164,14 +164,14 @@
     "evaluated_mesh_nodes": 49,
     "geometry": {
      "A_1774ea2257866f8b901c0c01731de1fc784fe5cd": {
-      "mesh_sha256": "9e596a824624b10f6a92debedbb7fe9932552531e2054d2c880983f1c994618a",
-      "signed_volume_m3": 50.88023927847266,
+      "mesh_sha256": "4f02549d132f2759629b4f22f12b6bc98f9be8144c8ce6408aa30f3f51a8d936",
+      "signed_volume_m3": 50.8795196739888,
       "triangles": 12,
       "watertight": true
      },
      "A_232706539c70f111bcb711e7f6c808cf9b462033": {
-      "mesh_sha256": "9e596a824624b10f6a92debedbb7fe9932552531e2054d2c880983f1c994618a",
-      "signed_volume_m3": 50.88023927847266,
+      "mesh_sha256": "4f02549d132f2759629b4f22f12b6bc98f9be8144c8ce6408aa30f3f51a8d936",
+      "signed_volume_m3": 50.8795196739888,
       "triangles": 12,
       "watertight": true
      },
@@ -212,8 +212,8 @@
       "watertight": true
      },
      "A_8ca2648fa618b89ba62a443cf1923830af94ccb1": {
-      "mesh_sha256": "13fccf9266d43c26123b2edbdd3edd702faa3f752cc61e24ce56f3c9e5beb3d6",
-      "signed_volume_m3": 10.600050393742322,
+      "mesh_sha256": "2ebef0c914c00e561585db87b2aace5e68a9d409830abd1fcd96edd5229a1604",
+      "signed_volume_m3": 10.599900476133826,
       "triangles": 12,
       "watertight": true
      },
@@ -236,8 +236,8 @@
       "watertight": true
      },
      "A_ed94c3f53a17c8e1cf6d7d2b25de2cc0d0cef6aa": {
-      "mesh_sha256": "3db85b1f1186eba676633eb22d6684d69c907249bb7fb312b7a34c595a8d2810",
-      "signed_volume_m3": 949.7644991049187,
+      "mesh_sha256": "0822d929c94b2e89cd41fc3d150c500a5490ca83d8aba869cd9f9593694ff21b",
+      "signed_volume_m3": 949.7510664874261,
       "triangles": 12,
       "watertight": true
      },
@@ -254,7 +254,7 @@
       "watertight": false
      },
      "stage_softbox": {
-      "mesh_sha256": "2568116ffc0afa6697ab314e2a2fb2582a8d5b595eb0d94f8df87b3804f608ae",
+      "mesh_sha256": "fa06dd6ace9ab801618dc339670ea4cc916640aa2b41b9f518a754e3ca89c0d9",
       "signed_volume_m3": null,
       "triangles": 2,
       "watertight": false
@@ -265,7 +265,7 @@
     "qualified_extensions": [
      "KHR_materials_emissive_strength"
     ],
-    "semantic_sha256": "5c0f7f936d7d38ffc9b73b9184f8cfc952f909f5e1c9a30996f1b32dd5cf3638",
+    "semantic_sha256": "1230928344bc0b426dd271bf6a83a0920269170997baea6129e374fabc6a3465",
     "shared_meshes": 16,
     "verified_animation_samples": 0,
     "verified_nodes": 64,
@@ -288,10 +288,10 @@
   "gate5_accepted": false,
   "gate6_accepted": false,
   "native_render_verified": true,
-  "plan_sha256": "d7a92622bb66d3c0fe08b36e6825860740b223d05100a67d30fabfd80cbef671",
+  "plan_sha256": "32fada523c3d89551cd7b4e35d127feed6372525c3ffb9ebc2210979314a6c12",
   "qualification": "LOCAL_NATIVE_RENDER_VERIFIED",
   "result": "PASS",
-  "scene_file_sha256": "8b274f9cc9f35cfc1efd2aae734666f3ca1dbfa18e603d619d9c4b946c4817b0",
+  "scene_file_sha256": "bbf8a75bbaa112c444d6c4213eae0fba48f6191553375bcd94c1e46aca27ed2d",
   "scene_id": "transport_corridor",
   "schema": "musitu.blender.native-verification.v2"
  }

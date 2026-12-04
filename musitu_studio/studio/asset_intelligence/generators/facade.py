@@ -206,7 +206,7 @@ def generate(build, params):
                            (sign * (canopy_w // 2 - 400), -front - CANOPY_PROJECTION_MM + 400, CANOPY_HEIGHT_MM // 2),
                            'accent')
         chiller = max(1000, min(top_w, top_d) // 5)
-        chiller_h = plant_h * 2 // 3
+        chiller_h = plant_h * 2 // 3 // 2 * 2      # even, so that a centre at chiller_h // 2 keeps the base on the roof
         for number, sign in enumerate((-1, 1)):
             build.cylinder('plant/chiller:%d' % number, (chiller, chiller, chiller_h),
                            (sign * (top_w // 4), -(top_d // 4), top_z + chiller_h // 2), 'structure')

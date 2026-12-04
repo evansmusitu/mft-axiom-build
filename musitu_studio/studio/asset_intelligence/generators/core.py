@@ -386,8 +386,13 @@ def json_schema(spec):
 
 
 def tall(length_mm, limit_mm=100_000):
-    """Split a length beyond the MSL dimension cap into (dimension_mm, integer node scale)."""
+    """Split a length beyond the MSL dimension cap into (dimension_mm, integer node scale).
+
+    The built length ``dimension_mm * scale`` never exceeds ``length_mm`` (it may be up to
+    ``scale - 1`` millimetres shorter). It used to be rounded up, which pushed a box centred on
+    ``length // 2`` half a millimetre into its neighbours, below the ground or out of its footprint.
+    """
     scale = -(-length_mm // limit_mm)
     require(1 <= scale <= 10, 'GENERATOR_DIMENSIONS')
-    return -(-length_mm // scale), scale
+    return length_mm // scale, scale
 

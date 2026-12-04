@@ -26,7 +26,7 @@ Reproduce:
 ## Measured reproducibility (three runs per case)
 
 * Structure (decoded GLB scene graph, geometry, materials, animation): identical in 12 of 12 cases.
-* Preview pixels: byte-identical in 10 of 12 cases. `architecture_interior` differed in up to 1,859 of 64,000 pixels (largest channel difference 10 of 255) and `transport_corridor` in up to 9 pixels (difference 1).
+* Preview pixels: byte-identical in 10 of 12 cases. `architecture_interior` differed in up to 1,859 of 64,000 pixels (largest channel difference 10 of 255) and `transport_corridor` in up to 239 pixels (difference 2).
 * An out-of-tree experiment on the interior scene gave different pixels with 1 or 2 render threads and with the denoiser on or off, so neither setting is the cause. Address-dependent ordering inside the renderer is a candidate that could not be tested here (`personality(2)` is not implemented in this sandbox). The cause is **not established**.
 * Consequence: a preview digest is never an acceptance criterion. The harness verifies structure exactly and compares pixels with a stated tolerance.
 

@@ -6,11 +6,11 @@
   },
   "scene.blend": {
    "bytes": 889933,
-   "sha256": "8e0ddf0ca0dc8cbbaa88e61da9274ae47826e8b7834e85857ece249b0e40e4cb"
+   "sha256": "2960dd832045a2d4cb9a380bc499481bd74deb2d6cc120e59eff099936c16b70"
   },
   "scene.glb": {
    "bytes": 255936,
-   "sha256": "3158d3fa14e776b0dc815ac68780f7cb2ab4bbef5cbbcc28e2b868ffca3f9f5b"
+   "sha256": "6dad8a3e5868276ad4c35d2598ca6248dad22302a904d154f0d0625be88c85c1"
   }
  },
  "authorization": {
@@ -44,7 +44,7 @@
  },
  "execution_mode": "CPU_ONLY",
  "execution_scope": "OWNER_AUTHORIZED_LOCAL_SANDBOX_CPU",
- "finished_unix": 1796412634,
+ "finished_unix": 1796420838,
  "gate5_accepted": false,
  "gate6_accepted": false,
  "gpu_verified": false,
@@ -83,23 +83,23 @@
  "plan_sha256": "499a1df4c1b0b1eb79b73a1a23656bf6784da90f0841739961c1bd10c05c038f",
  "processes": {
   "execute": {
-   "children_peak_rss_kib": 397332,
-   "cpu_seconds": 5.7303,
+   "children_peak_rss_kib": 397172,
+   "cpu_seconds": 5.7219,
    "exit": 0,
-   "wall_seconds": 3.413
+   "wall_seconds": 3.4308
   },
   "reopen": {
-   "children_peak_rss_kib": 238184,
-   "cpu_seconds": 0.5192,
+   "children_peak_rss_kib": 237888,
+   "cpu_seconds": 0.5285,
    "exit": 0,
-   "wall_seconds": 0.5272
+   "wall_seconds": 0.5277
   }
  },
  "qualification": "LOCAL_NATIVE_RENDER_VERIFIED",
  "scene_file_sha256": "59d7dc3754d05b4ba7fa157c9a4ac732fa2ff825b2173639a021115c2e85324f",
  "scene_id": "awakening_t0_1",
  "schema": "musitu.blender.worker-receipt.v2",
- "started_unix": 1796412630,
+ "started_unix": 1796420834,
  "state": "VERIFIED",
  "verification": {
   "artifacts": {
@@ -109,11 +109,11 @@
    },
    "scene.blend": {
     "bytes": 889933,
-    "sha256": "8e0ddf0ca0dc8cbbaa88e61da9274ae47826e8b7834e85857ece249b0e40e4cb"
+    "sha256": "2960dd832045a2d4cb9a380bc499481bd74deb2d6cc120e59eff099936c16b70"
    },
    "scene.glb": {
     "bytes": 255936,
-    "sha256": "3158d3fa14e776b0dc815ac68780f7cb2ab4bbef5cbbcc28e2b868ffca3f9f5b"
+    "sha256": "6dad8a3e5868276ad4c35d2598ca6248dad22302a904d154f0d0625be88c85c1"
    }
   },
   "checks": {
@@ -148,11 +148,11 @@
      "view_transform": "AgX"
     },
     "seconds": {
-     "apply": 0.2211,
-     "export_glb": 0.1834,
-     "render": 2.4484,
+     "apply": 0.2222,
+     "export_glb": 0.1874,
+     "render": 2.4426,
      "save_blend": 0.0038,
-     "total": 2.8656
+     "total": 2.8647
     },
     "unique_meshes": 35
    },

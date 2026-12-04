@@ -107,7 +107,9 @@ class CoreTests(unittest.TestCase):
         self.assertIs(type(core.metres(2000)), int)
         self.assertEqual(core.tall(60_000), (60_000, 1))
         self.assertEqual(core.tall(420_000), (84_000, 5))
-        self.assertEqual(core.tall(100_001), (50_001, 2))
+        # Changed 2026-12-04 with the rounding fix: the built length never exceeds the requested one (it was rounded up).
+        self.assertEqual(core.tall(100_001), (50_000, 2))
+        self.assertTrue(all(core.tall(n)[0] * core.tall(n)[1] <= n for n in (100_001, 199_999, 236_000, 999_999)))
         with self.assertRaises(core.GeneratorRejected):
             core.tall(1_000_001)
         spec = {'n': ('int', 1, 5), 'mode': ('enum', ('a', 'b')), 'flag': ('bool',)}
