@@ -1,4 +1,4 @@
-+name: AXIOM new signup acceptance readback 20261204 (READ ONLY)
+name: AXIOM new signup acceptance readback 20261204 (READ ONLY)
 on:
   push:
     branches: [ops/axiom-customer-login-readback-20261129]
