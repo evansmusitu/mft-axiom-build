@@ -95,8 +95,10 @@ test('actual login resumes the same handoff and website logout denies its pendin
 });
 test('persisted one-use handoff survives restart and concurrent completion/refresh each have one winner',{timeout:60000},async t=>{
  const f=await runtime(t);await f.signup();const h=await f.oauthStart(),html=await f.approve(h,await f.consent(h));await f.restart();
- const completed=await Promise.all([f.complete(h,html),f.complete(h,html)]);assert.deepEqual(completed.map(r=>r.status).sort(),[200,401]);const dest=await f.callback(completed.find(r=>r.status===200)),tok=await (await f.exchange(dest.searchParams.get('code'))).json();
- assert.equal((await f.complete(h,html)).status,401);const results=await Promise.all([f.refresh(tok.refresh_token),f.refresh(tok.refresh_token)]);assert.deepEqual(results.map(r=>r.status).sort(),[200,400]);const next=await results.find(r=>r.status===200).json();
+ const completed=await Promise.all([f.complete(h,html),f.complete(h,html)]);assert.equal(completed.filter(r=>r.status===200).length,1);assert.ok([400,401].includes(completed.find(r=>r.status!==200).status));
+ assert.equal((await f.prod.prepare('SELECT count(*) n FROM oauth_authorization_codes').first()).n,1);assert.equal((await f.stage.prepare('SELECT status FROM oauth_signup_handoffs_v1').first()).status,'redeemed');
+ const dest=await f.callback(completed.find(r=>r.status===200)),tok=await (await f.exchange(dest.searchParams.get('code'))).json();
+ assert.ok([400,401].includes((await f.complete(h,html)).status));const results=await Promise.all([f.refresh(tok.refresh_token),f.refresh(tok.refresh_token)]);assert.deepEqual(results.map(r=>r.status).sort(),[200,400]);const next=await results.find(r=>r.status===200).json();
  await f.stage.prepare("UPDATE memberships SET status='revoked'").run();assert.equal((await f.info(next.access_token)).status,401);assert.equal((await f.refresh(next.refresh_token)).status,400);
 });
 test('actual D1 issuance failure rolls back new credentials and leaves historical customer unchanged',{timeout:60000},async t=>{

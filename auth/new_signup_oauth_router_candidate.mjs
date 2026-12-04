@@ -26,7 +26,7 @@ export default {async fetch(request,env){
    if(u.searchParams.getAll('account_mode').length>1)return fail(400);
    const mode=u.searchParams.get('account_mode');if(mode!==null&&!['website','account_key'].includes(mode))return fail(400);
    u.searchParams.delete('account_mode');const clean=new Request(u,request);
-   if(mode==='website')return signup.fetch(clean,newEnv(env));
+   if(mode==='website')return await signup.fetch(clean,newEnv(env));
    const r=await published.fetch(clean,env);
    if(r.status!==200||mode==='account_key')return r;
    // The original validates registration, redirect, resource and PKCE before
@@ -38,20 +38,20 @@ export default {async fetch(request,env){
   if(u.pathname==='/oauth/authorize'&&request.method==='POST'){
    const f=await linkedForm(request,env),id=f.get('flow_id')||'';
    const route=await env.AXIOM_DB.prepare('SELECT flow_id FROM oauth_signup_flow_routes_v1 WHERE flow_id=?').bind(id).first();
-   if(route||f.get('auth_mode')==='verified_handoff')return signup.fetch(request,newEnv(env));
-   return published.fetch(request,env);
+   if(route||f.get('auth_mode')==='verified_handoff')return await signup.fetch(request,newEnv(env));
+   return await published.fetch(request,env);
   }
   if(u.pathname==='/oauth/token'&&request.method==='POST'){
    const f=await linkedForm(request,env);let link;
    if(f.get('grant_type')==='authorization_code')link=await env.AXIOM_DB.prepare('SELECT code_hash FROM oauth_identity_code_links WHERE code_hash=?').bind(await sha(f.get('code')||'')).first();
    if(f.get('grant_type')==='refresh_token')link=await env.AXIOM_DB.prepare(`SELECT t.api_key_id FROM oauth_identity_token_links t JOIN oauth_refresh_tokens r ON r.api_key_id=t.api_key_id WHERE r.token_hash=?`).bind(await sha(f.get('refresh_token')||'')).first();
-   return link?signup.fetch(request,newEnv(env)):published.fetch(request,env);
+   return await (link?signup.fetch(request,newEnv(env)):published.fetch(request,env));
   }
   if(u.pathname==='/oauth/userinfo'&&['GET','POST'].includes(request.method)){
    const a=request.headers.get('authorization')||'',raw=a.startsWith('Bearer ')?a.slice(7):'';
    const link=await env.AXIOM_DB.prepare(`SELECT t.api_key_id FROM oauth_identity_token_links t JOIN oauth_access_tokens a ON a.api_key_id=t.api_key_id WHERE a.token_hash=?`).bind(await sha(raw)).first();
-   return link?signup.fetch(request,newEnv(env)):published.fetch(request,env);
+   return await (link?signup.fetch(request,newEnv(env)):published.fetch(request,env));
   }
-  return published.fetch(request,env);
+  return await published.fetch(request,env);
  }catch{return fail();}
 }};

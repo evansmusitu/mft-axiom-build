@@ -30,7 +30,7 @@ jobs:
           test "$(git hash-object auth/new_signup_oauth_authority_candidate.mjs)" = '2e468c6594895d9efa62af746247ac0fc2503db7'
           test "$(git hash-object auth/new_signup_handoff_candidate.sql)" = '589484aeeaa458a39cc670c116b1fe838d0b5cff'
           test "$(git hash-object auth/new_signup_handoff_worker_candidate.mjs)" = '690e2ed4ae4f06b8009df452cead6afff0f47063'
-          test "$(git hash-object auth/new_signup_oauth_router_candidate.mjs)" = '5a51d8243b08b7989bea9017face3d45b7e5481e'
+          test "$(git hash-object auth/new_signup_oauth_router_candidate.mjs)" = '36c8357e869ee2b56a8b63f35e63f111c5526d63'
           test "$(git hash-object auth/new_signup_oauth_routes_candidate.sql)" = 'e49980381c69c68638ff12d27bf4874632e8bba2'
           test "$(git hash-object auth/published_oidc_contract_candidate.mjs)" = '5fe8b14e5906716271916b0cedb478e0419539e0'
           test "$(git hash-object auth/continuity/published_oauth_20260909.mjs)" = '8ba0dbc1b6dd1533c6c26bff23991429e03a71a5'
@@ -40,10 +40,10 @@ jobs:
           test "$(git hash-object customer_frontier/qualification/website_chatgpt_continuity.test.mjs)" = '40c2689dedc90677dc50d5353c9df4eb01d68ed4'
           test "$(git hash-object customer_frontier/qualification/website_chatgpt_ingress.test.mjs)" = '849d613c22560ff396e54771467f3afb0ff44ff6'
           test "$(git hash-object customer_frontier/qualification/website_chatgpt_oidc.test.mjs)" = 'd7722db4b71082b05236ea7d903fb9636bb261bb'
-          test "$(git hash-object customer_frontier/qualification/website_chatgpt_router.test.mjs)" = '6157096323b19fdaa56c2805a3076e70b6f309fe'
+          test "$(git hash-object customer_frontier/qualification/website_chatgpt_router.test.mjs)" = '48636600c95a0fddd2998ce0d3fe38c00586ea68'
           test "$(git hash-object customer_frontier/qualification/test_website_chatgpt_migrations_20261204.py)" = 'e7a8f258ffe161cf0494bcc28dc5fd2fbf02aa14'
           test "$(git hash-object customer_frontier/qualification/fixtures/website_chatgpt_oauth_observed_20261204.sql)" = 'b37c1f8070688860d0dc9ceceda687dd6e99acc3'
-          test "$(git hash-object customer_frontier/runtime_acceptance/website_chatgpt_continuity_runtime.test.mjs)" = '90ab13f4db96d0ae509c38600cd6b09749be16b4'
+          test "$(git hash-object customer_frontier/runtime_acceptance/website_chatgpt_continuity_runtime.test.mjs)" = '62656ed8baa9e9a8d2ab96a385d6a20a49404648'
           test "$(git hash-object customer_frontier/docs/WEBSITE_CHATGPT_CONTINUITY_20261204_NOT_RELEASE.md)" = '299f0c0e3aa896c4939fd526d6baac1f7e12597a'
       - name: Verify existing and new identity, OAuth, refresh, ingress and schema behavior
         shell: bash

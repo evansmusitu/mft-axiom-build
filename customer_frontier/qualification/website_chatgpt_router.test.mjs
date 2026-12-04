@@ -49,3 +49,10 @@ test('separately gated MCP identity check resolves the same website tenant witho
  assert.deepEqual(await authorizeCanonicalMCP(request,env),{ok:true,customer_id:f.identity.customer_id,tenant_id:f.identity.tenant_id});
  f.stage._sqlite.exec("UPDATE customer_signup_reservations_v1 SET status='revoked'");assert.deepEqual(await authorizeCanonicalMCP(request,env),{ok:false});
 });
+test('asynchronous database failure becomes a bounded public refusal without leaking internal errors',async t=>{
+ const f=await signupContinuity(t,{oidc:true,oauthWorker:router,websiteChoice:true});f.prod.batch=async()=>{throw Error('SYNTHETIC_PRIVATE_DATABASE_FAILURE');};
+ const q=query();q.set('account_mode','website');let r;
+ await assert.doesNotReject(async()=>{r=await f.fetch(new Request(auth+'/oauth/authorize?'+q));});
+ assert.equal(r.status,503);assert.doesNotMatch(await r.text(),/SYNTHETIC_PRIVATE|DATABASE_FAILURE/);
+ assert.equal(f.prod._sqlite.prepare('SELECT count(*) n FROM oauth_authorization_flows').get().n,0);
+});
