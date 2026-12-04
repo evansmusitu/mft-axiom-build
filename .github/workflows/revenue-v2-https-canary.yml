@@ -1,0 +1,128 @@
+name: Revenue V2 isolated HTTPS transport canary
+on:
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: revenue-v2-canonical-admission
+  cancel-in-progress: false
+jobs:
+  deploy-deny-all:
+    if: github.ref == 'refs/heads/main' && github.ref_protected == true && github.repository_id == '1356837528' && github.actor_id == '285482095' && github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Create only the dedicated deny-all transport endpoint
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import fnmatch,hashlib,json,os,re,secrets,time,urllib.error,urllib.parse,urllib.request
+          token=os.environ.get('CF_TOKEN','')
+          assert re.fullmatch(r'[A-Za-z0-9_-]{20,256}',token),'SCOPED_TOKEN_UNAVAILABLE'
+          account='93f395f5121954671f92fffa453d6b61'
+          zone='5b56528f03948ff5917a5e0cd9f7109e'
+          host='revenue-v2-stage.mftintelligence.com'
+          run,attempt=os.environ['GITHUB_RUN_ID'],os.environ['GITHUB_RUN_ATTEMPT']
+          assert run.isdigit() and attempt.isdigit()
+          worker='musitu-revenue-v2-canary-'+run+'-'+attempt
+          root='/accounts/'+account
+          script=root+'/workers/scripts/'+worker
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*args,**kwargs):return None
+          op=urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect())
+          def http(url,method='GET',data=None,headers=None):
+              try:
+                  with op.open(urllib.request.Request(url,data=data,method=method,headers=headers or {}),timeout=20) as r:return r.status,r.headers,r.read(2000001)
+              except urllib.error.HTTPError as e:return e.code,e.headers,e.read(2000001)
+          def api(path,method='GET',data=None,ctype='application/json'):
+              body=json.dumps(data).encode() if isinstance(data,dict) else data
+              st,h,raw=http('https://api.cloudflare.com/client/v4'+path,method,body,{'Authorization':'Bearer '+token,'Content-Type':ctype})
+              try:o=json.loads(raw)
+              except Exception:o={}
+              assert isinstance(o,dict)
+              codes=[v.get('code') for v in (o.get('errors') or []) if isinstance(v,dict)]
+              print('API_'+method+'_STATUS='+str(st)+' CODES='+str(codes))
+              return st,o.get('result') if o.get('success') is True else None,o.get('result_info') or {}
+          def must(path,method='GET',data=None,ctype='application/json'):
+              st,r,_=api(path,method,data,ctype)
+              assert st//100==2 and r is not None,'PROVIDER_OPERATION_NOT_VERIFIED'
+              return r
+          def pages(path,params):
+              rows=[]
+              for page in range(1,101):
+                  st,r,info=api(path+'?'+urllib.parse.urlencode({**params,'page':page,'per_page':100}))
+                  assert st==200 and isinstance(r,list)
+                  rows.extend(r)
+                  n=info.get('total_pages')
+                  if type(n) is int:
+                      if page>=n:return rows
+                  elif len(r)<100:return rows
+              raise SystemExit('INVENTORY_BOUND_EXCEEDED')
+          def check_host_free():
+              z=must('/zones/'+zone)
+              assert z.get('name')=='mftintelligence.com' and z.get('status')=='active' and z.get('account',{}).get('id')==account
+              dns=pages('/zones/'+zone+'/dns_records',{'name':host})
+              ds=pages(root+'/workers/domains',{})
+              rs=pages('/zones/'+zone+'/workers/routes',{})
+              assert not any(x.get('name')==host for x in dns),'DNS_CONFLICT'
+              assert not any(x.get('hostname')==host for x in ds),'CUSTOM_DOMAIN_CONFLICT'
+              for r in rs:
+                  p=r.get('pattern')
+                  assert isinstance(p,str)
+                  hp=p.split('://',1)[-1].split('/',1)[0]
+                  assert not fnmatch.fnmatchcase(host,hp) and not fnmatch.fnmatchcase('https://'+host+'/mcp',p),'ROUTE_CONFLICT'
+          check_host_free()
+          st,existing,_=api(script+'/settings')
+          assert st==404 and existing is None,'SCRIPT_ABSENCE_NOT_VERIFIED'
+          marker='musitu-revenue-v2-transport-only-'+run+'-'+attempt
+          # This worker has no bindings, storage, outbound requests, customer data, or accepted credentials.
+          source=('export default {fetch(){return new Response("REVENUE_V2_ADMISSION_CLOSED",'
+                  '{status:401,headers:{"content-type":"text/plain; charset=utf-8","cache-control":"no-store",'
+                  '"x-musitu-transport":"'+marker+'"}})}};').encode()
+          metadata={'main_module':'canary.mjs','compatibility_date':'2026-09-04','bindings':[]}
+          boundary='musitu-'+secrets.token_hex(20)
+          def part(name,typ,body,filename=None):
+              disp='--'+boundary+'\r\nContent-Disposition: form-data; name="'+name+'"'
+              if filename:disp+='; filename="'+filename+'"'
+              return (disp+'\r\nContent-Type: '+typ+'\r\n\r\n').encode()+body+b'\r\n'
+          body=part('metadata','application/json',json.dumps(metadata).encode())+part('canary.mjs','application/javascript+module',source,'canary.mjs')+('--'+boundary+'--\r\n').encode()
+          print('CANARY_WORKER='+worker)
+          print('CANARY_SOURCE_SHA256='+hashlib.sha256(source).hexdigest())
+          uploaded=must(script,'PUT',body,'multipart/form-data; boundary='+boundary)
+          assert isinstance(uploaded,dict)
+          must(script+'/subdomain','POST',{'enabled':False,'previews_enabled':False})
+          for _ in range(8):
+              v=must(script+'/subdomain')
+              if v.get('enabled') is False and v.get('previews_enabled') is False:break
+              time.sleep(3)
+          else:raise SystemExit('WORKERS_DEV_CLOSURE_NOT_VERIFIED')
+          settings=must(script+'/settings')
+          assert settings.get('bindings')==[],'UNEXPECTED_BINDINGS'
+          print('NO_BINDINGS_AND_WORKERS_DEV_CLOSED_VERIFIED')
+          check_host_free()
+          # No overwrite flag, no existing route/DNS modifications. Do not attach if any collision exists.
+          d=must(root+'/workers/domains','PUT',{'hostname':host,'service':worker,'zone_id':zone})
+          did=d.get('id')
+          assert isinstance(did,str) and re.fullmatch(r'[A-Za-z0-9_-]{1,128}',did)
+          rd=must(root+'/workers/domains/'+did)
+          assert rd.get('hostname')==host and rd.get('service')==worker and rd.get('zone_id')==zone
+          print('EXACT_CUSTOM_DOMAIN_ATTACHED='+host)
+          # Keep only the deny-all canary; a later separately reviewed deployment may replace it.
+          # A failed or uncertain external test is HOLD, never release/admission.
+          for i in range(16):
+              try:
+                  st,h,raw=http('https://'+host+'/mcp','POST',b'{"jsonrpc":"2.0","id":1,"method":"tools/list"}',{'Content-Type':'application/json','Accept':'application/json','User-Agent':'MUSITU-Revenue-V2-Qualification/2.0'})
+                  ok=st==401 and raw==b'REVENUE_V2_ADMISSION_CLOSED' and h.get('x-musitu-transport')==marker
+                  print('HTTPS_STATUS='+str(st)+' EXACT_WORKER_MARKER='+str(ok).upper())
+                  if ok:break
+              except (OSError,ValueError) as e:print('HTTPS_ERROR='+type(e).__name__)
+              time.sleep(8)
+          else:raise SystemExit('HTTPS_TRANSPORT_UNQUALIFIED_DENY_ALL_CANARY_REMAINS')
+          for method,auth in [('GET',None),('POST','Bearer deliberately-invalid')]:
+              headers={'User-Agent':'MUSITU-Revenue-V2-Qualification/2.0'}
+              if auth:headers['Authorization']=auth
+              st,h,raw=http('https://'+host+'/mcp',method,b'{}' if method=='POST' else None,headers)
+              assert st==401 and raw==b'REVENUE_V2_ADMISSION_CLOSED' and h.get('x-musitu-transport')==marker
+          print('LIVE_TLS_AND_DENY_ALL_TRANSPORT_PASS')
+          print('OAUTH_AND_CUSTOMER_ADMISSION_DISABLED')
+          PY
