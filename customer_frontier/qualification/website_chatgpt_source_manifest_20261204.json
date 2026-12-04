@@ -1,0 +1,27 @@
+{
+  "base_commit": "ecadabf810a28dbc68f9b0d7460e17b0a68c6553",
+  "release_status": "NOT_RELEASE",
+  "git_blob_sha1": {
+    "auth/axiom_keyless_oauth_worker_candidate.mjs": "dc2b868381d0e2fcff40fa29c0607c0b583876ec",
+    "auth/keyless_customer_link_candidate.mjs": "8c766f46e48231c842963e96c5c553e14a145da8",
+    "auth/oauth_session_handoff_candidate.mjs": "e04d9a028d85d33e37853df3e9cf212aa5656e21",
+    "auth/new_signup_oauth_authority_candidate.mjs": "2e468c6594895d9efa62af746247ac0fc2503db7",
+    "auth/new_signup_handoff_candidate.sql": "589484aeeaa458a39cc670c116b1fe838d0b5cff",
+    "auth/new_signup_handoff_worker_candidate.mjs": "690e2ed4ae4f06b8009df452cead6afff0f47063",
+    "auth/new_signup_oauth_router_candidate.mjs": "36c8357e869ee2b56a8b63f35e63f111c5526d63",
+    "auth/new_signup_oauth_routes_candidate.sql": "e49980381c69c68638ff12d27bf4874632e8bba2",
+    "auth/published_oidc_contract_candidate.mjs": "5fe8b14e5906716271916b0cedb478e0419539e0",
+    "auth/continuity/published_oauth_20260909.mjs": "8ba0dbc1b6dd1533c6c26bff23991429e03a71a5",
+    "customer_frontier/customer_control_plane/oauth_handoff_frontdoor_candidate.mjs": "07157231b399f18f9a56aac72481dac661f99d05",
+    "customer_frontier/qualification/new_customer_frontdoor_candidate.mjs": "fd0a80024f80d60daa9c14669348e07bbb648344",
+    "customer_frontier/qualification/website_chatgpt_fixture.mjs": "3384ef31f5415a7d439d0f3640b4b99aa564a076",
+    "customer_frontier/qualification/website_chatgpt_continuity.test.mjs": "40c2689dedc90677dc50d5353c9df4eb01d68ed4",
+    "customer_frontier/qualification/website_chatgpt_ingress.test.mjs": "849d613c22560ff396e54771467f3afb0ff44ff6",
+    "customer_frontier/qualification/website_chatgpt_oidc.test.mjs": "d7722db4b71082b05236ea7d903fb9636bb261bb",
+    "customer_frontier/qualification/website_chatgpt_router.test.mjs": "48636600c95a0fddd2998ce0d3fe38c00586ea68",
+    "customer_frontier/qualification/test_website_chatgpt_migrations_20261204.py": "e7a8f258ffe161cf0494bcc28dc5fd2fbf02aa14",
+    "customer_frontier/qualification/fixtures/website_chatgpt_oauth_observed_20261204.sql": "b37c1f8070688860d0dc9ceceda687dd6e99acc3",
+    "customer_frontier/runtime_acceptance/website_chatgpt_continuity_runtime.test.mjs": "62656ed8baa9e9a8d2ab96a385d6a20a49404648",
+    "customer_frontier/docs/WEBSITE_CHATGPT_CONTINUITY_20261204_NOT_RELEASE.md": "299f0c0e3aa896c4939fd526d6baac1f7e12597a"
+  }
+}

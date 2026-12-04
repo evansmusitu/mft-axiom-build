@@ -2,8 +2,13 @@
 // account rows and credentials are not edited or imported.
 import {newCustomerPage,NEW_CUSTOMER_ORIGIN as ORIGIN} from '../customer_control_plane/new_customer_accounts_candidate.mjs';
 import {ZITADEL_STAGING as IDP} from '../customer_control_plane/new_customer_idp_tokens_candidate.mjs';
+import {oauthHandoffRoute} from '../customer_control_plane/oauth_handoff_frontdoor_candidate.mjs';
 const allowed=new Set(['/auth/start','/auth/callback','/auth/logout','/account/setup','/account','/v1/customer/identity']);
 const closed=()=>Response.json({ok:false,error:'new_account_service_unavailable',release_qualified:false},{status:503,headers:{'cache-control':'no-store','referrer-policy':'no-referrer'}});
+function handoffResume(location){
+ try{const u=new URL(location);return u.origin===ORIGIN&&!u.username&&!u.password&&!u.hash&&u.pathname==='/auth/oauth/authorize'&&
+  u.searchParams.size===1&&u.searchParams.getAll('handoff').length===1&&/^[A-Za-z0-9_-]{43}$/.test(u.searchParams.get('handoff'));}catch{return false;}
+}
 function authorization(location,intent){
  let u;try{u=new URL(location);}catch{return false;}
  const keys=['client_id','redirect_uri','response_type','scope','state','nonce','code_challenge','code_challenge_method','max_age','prompt'];
@@ -17,6 +22,10 @@ export default {async fetch(request,env){
  const u=new URL(request.url);if(u.origin!==ORIGIN)return new Response(null,{status:404});
  if(u.pathname==='/'&&request.method==='GET'&&!u.search)return newCustomerPage('Welcome to MUSITU AXIOM','<p>Create your account with a verified email and secure sign-in.</p><p><a href="/auth/start?intent=register">Create account</a></p><p>Already created a new AXIOM account? <a href="/auth/start?intent=login">Sign in</a></p>');
  if(u.pathname==='/_health'&&request.method==='GET'&&!u.search)return Response.json({ok:true,cohort:'new_accounts_20261203',release_qualified:false},{headers:{'cache-control':'no-store'}});
+ if(u.pathname==='/auth/oauth/authorize'){
+  if(env.NEW_CUSTOMER_ROUTE_ADMITTED!=='qualified_private_binding')return closed();
+  return oauthHandoffRoute(request,env);
+ }
  if(!allowed.has(u.pathname))return closed();
  if(env.NEW_CUSTOMER_ROUTE_ADMITTED!=='qualified_private_binding'||typeof env.NEW_CUSTOMER_BROWSER?.fetch!=='function')return closed();
  try{
@@ -24,7 +33,8 @@ export default {async fetch(request,env){
   if(![200,303,400,401,403,404,405,409,503].includes(r.status))return closed();
   const location=r.headers.get('location');
   if(r.status===303){if(u.pathname==='/auth/start'?!authorization(location,u.searchParams.get('intent')):
-   ![ORIGIN+'/',ORIGIN+'/account/setup',ORIGIN+'/account',ORIGIN+'/auth/start?intent=login'].includes(location))return closed();}
+   ![ORIGIN+'/',ORIGIN+'/account/setup',ORIGIN+'/account',ORIGIN+'/auth/start?intent=login'].includes(location)&&
+   !(u.pathname==='/auth/callback'&&handoffResume(location)))return closed();}
   else if(location)return closed();
   const cookies=r.headers.getSetCookie(),names=new Set();if(cookies.length>2)return closed();
   for(const c of cookies){const m=/^(__Host-axiom_signup(?:_flow|_csrf)?)=([A-Za-z0-9_-]{43}|); Path=\/; Secure; HttpOnly; SameSite=(Lax|Strict); Max-Age=(0|[1-9][0-9]{0,2})$/.exec(c);
