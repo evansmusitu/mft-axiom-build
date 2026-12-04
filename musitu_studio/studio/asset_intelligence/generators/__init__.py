@@ -5,11 +5,18 @@ Adding a generator is a reviewed source change: a module with ``OP``, ``ROLES``,
 registered at runtime and no model or request can name a handler outside this
 table. Every generator emits only existing MSL V2 operations.
 """
-from . import megacity
+import importlib
+from pathlib import Path
+
 from .core import GeneratorRejected, json_schema, require
 
 RECIPE_VERSION = '2.0.0'
-_MODULES = (megacity,)
+# The closed allowlist. A name outside this tuple can never be loaded, whatever a
+# request, recipe or model says. A listed module that is not present is skipped.
+_NAMES = ('megacity', 'facade', 'interior', 'transport', 'terrain', 'vegetation', 'planet', 'spacecraft',
+          'machinery', 'character')
+_MODULES = tuple(importlib.import_module('.' + name, __name__) for name in _NAMES
+                 if Path(__file__).with_name(name + '.py').is_file())
 GENERATORS = {module.OP: module for module in _MODULES}
 
 
