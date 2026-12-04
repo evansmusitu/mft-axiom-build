@@ -10,7 +10,7 @@ function compose({workload,access,query,artifactStorage,privateDeliveryOnly=fals
  if(!workload||!access||typeof query!=='function')throw Error('invalid_forge_service_configuration');
  const claim=createPostgresForgeClaim({query});
  const sessions=createPostgresForgeSessions({query});
- const verifyWorkload=buildVerify({...workload,claim});
+ const verifyWorkload=buildVerify({...workload,claim,ownerControlled:privateDeliveryOnly===true});
  const authority=createForgeAccessAuthority({...access,verifyWorkload,issue:sessions.issue,active:sessions.active});
  const admissions=createPostgresForgeAdmissions({query,privateDeliveryOnly});
  const base=createForgeAdmissionHttp({authority,admissions,privateDeliveryOnly});

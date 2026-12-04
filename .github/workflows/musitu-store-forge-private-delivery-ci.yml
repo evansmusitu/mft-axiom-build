@@ -1,7 +1,7 @@
 name: Store FORGE private delivery contract (disposable)
 on:
   push:
-    branches: [integration/musitu-store-forge-private-delivery-20261204]
+    branches: [integration/musitu-store-forge-private-delivery-20261204, integration/musitu-store-owner-controlled-admission-20261204]
 permissions:
   contents: read
 jobs:
@@ -34,10 +34,10 @@ jobs:
           set -euo pipefail
           id="$(docker ps -q --filter ancestor=postgres:16 | head -1)"
           test -n "$id"
-          for f in forge-workload-postgres.candidate.sql forge-workload-postgres.regression.sql forge-workload-postgres-private-delivery.candidate.sql forge-workload-postgres-private-delivery.regression.sql; do
+          for f in forge-workload-postgres.candidate.sql forge-workload-postgres.regression.sql forge-workload-postgres-private-delivery.candidate.sql forge-workload-postgres-private-delivery.regression.sql forge-workload-postgres-private-delivery-reauthorization.candidate.sql forge-workload-postgres-private-delivery-reauthorization.regression.sql; do
             docker exec -i "$id" psql -U storepilot -d storepilot -v ON_ERROR_STOP=1 < "store/phase1/developer_portal/$f"
           done
-          for table in private_delivery_authority review_request artifact_receipt admission access_session workload_claim workload_enrollment; do
+          for table in private_delivery_authorization_event private_delivery_authority review_request artifact_receipt admission access_session workload_claim workload_enrollment; do
             test "$(docker exec "$id" psql -U storepilot -d storepilot -Atc "SELECT count(*) FROM store_forge_private.$table")" = 0
           done
 
@@ -56,6 +56,6 @@ jobs:
           docker exec "$id" psql -U storepilot -d storepilot -v ON_ERROR_STOP=1 -c "CREATE ROLE store_forge_private_delivery_e2e LOGIN PASSWORD 'disposable-fixture-only'; GRANT store_forge_metadata_runtime TO store_forge_private_delivery_e2e;"
           export FORGE_TEST_PG_MODULE="$RUNNER_TEMP/forge-db/node_modules/pg"
           node --test store/phase1/developer_portal/forge-workload-postgres-private-delivery.e2e.mjs
-          for table in private_delivery_authority review_request artifact_receipt admission access_session workload_claim workload_enrollment; do
+          for table in private_delivery_authorization_event private_delivery_authority review_request artifact_receipt admission access_session workload_claim workload_enrollment; do
             test "$(docker exec "$id" psql -U storepilot -d storepilot -Atc "SELECT count(*) FROM store_forge_private.$table")" = 0
           done

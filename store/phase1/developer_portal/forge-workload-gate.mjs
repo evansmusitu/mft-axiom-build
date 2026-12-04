@@ -29,9 +29,9 @@ function object(bytes){
  check(value!==null&&typeof value==='object'&&!Array.isArray(value));
  return value;
 }
-export function createForgeWorkloadGate({audience,subject,environmentNodeId,publicKeys,claim,now=Date.now}={}){
+export function createForgeWorkloadGate({audience,subject,environmentNodeId,publicKeys,claim,now=Date.now,ownerControlled=false}={}){
  check(typeof audience==='string'&&audience.length>=10&&audience.length<=256&&SUBJECTS.has(subject)&&typeof environmentNodeId==='string'&&/^[A-Za-z0-9_+/=-]{8,200}$/.test(environmentNodeId));
- check(typeof claim==='function'&&typeof now==='function'&&publicKeys&&typeof publicKeys==='object'&&!Array.isArray(publicKeys));
+ check(typeof ownerControlled==='boolean'&&typeof claim==='function'&&typeof now==='function'&&publicKeys&&typeof publicKeys==='object'&&!Array.isArray(publicKeys));
  const keys=new Map();
  for(const [kid,pem] of Object.entries(publicKeys)){
   check(/^[A-Za-z0-9_-]{3,200}$/.test(kid)&&typeof pem==='string'&&pem.length<=8192);
@@ -53,6 +53,7 @@ export function createForgeWorkloadGate({audience,subject,environmentNodeId,publ
    const c=object(decode(parts[1],24576)),time=Math.floor(now()/1000);
    check(Number.isSafeInteger(time)&&c.iss===ISSUER&&c.aud===audience&&c.sub===subject);
    check(c.repository===REPO&&c.repository_id===REPO_ID&&c.repository_owner_id===OWNER_ID);
+   if(ownerControlled)check(c.actor==='evansmusitu'&&c.actor_id===OWNER_ID);
    check(c.environment==='forge-store'&&c.environment_node_id===environmentNodeId&&c.ref===REF&&c.ref_type==='branch'&&c.ref_protected==='true'&&c.event_name==='workflow_dispatch');
    check(c.workflow_ref===WORKFLOW&&(!Object.hasOwn(c,'job_workflow_ref')||c.job_workflow_ref===WORKFLOW));
    check(typeof c.sha==='string'&&SHA.test(c.sha)&&(!Object.hasOwn(c,'workflow_sha')||c.workflow_sha===c.sha));
