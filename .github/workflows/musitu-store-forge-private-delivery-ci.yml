@@ -1,7 +1,7 @@
 name: Store FORGE private delivery contract (disposable)
 on:
   push:
-    branches: [integration/musitu-store-forge-private-delivery-20261204, integration/musitu-store-owner-controlled-admission-20261204]
+    branches: [integration/musitu-store-forge-private-delivery-20261204, integration/musitu-store-owner-controlled-admission-20261204, integration/musitu-store-forge-quarantine-20261204]
 permissions:
   contents: read
 jobs:
@@ -34,7 +34,7 @@ jobs:
           set -euo pipefail
           id="$(docker ps -q --filter ancestor=postgres:16 | head -1)"
           test -n "$id"
-          for f in forge-workload-postgres.candidate.sql forge-workload-postgres.regression.sql forge-workload-postgres-private-delivery.candidate.sql forge-workload-postgres-private-delivery.regression.sql forge-workload-postgres-private-delivery-reauthorization.candidate.sql forge-workload-postgres-private-delivery-reauthorization.regression.sql; do
+          for f in forge-workload-postgres.candidate.sql forge-workload-postgres.regression.sql forge-workload-postgres-private-delivery.candidate.sql forge-workload-postgres-private-delivery.regression.sql forge-workload-postgres-private-delivery-reauthorization.candidate.sql forge-workload-postgres-private-delivery-reauthorization.regression.sql forge-workload-postgres-private-quarantine.candidate.sql forge-workload-postgres-private-quarantine.regression.sql; do
             docker exec -i "$id" psql -U storepilot -d storepilot -v ON_ERROR_STOP=1 < "store/phase1/developer_portal/$f"
           done
           for table in private_delivery_authorization_event private_delivery_authority review_request artifact_receipt admission access_session workload_claim workload_enrollment; do
