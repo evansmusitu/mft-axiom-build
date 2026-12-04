@@ -1,0 +1,106 @@
+# Findings, fixed defects, limits and blockers (2026-12-04, NOT RELEASE)
+
+Observed facts are separated from guesses. "Not established" means exactly that.
+
+## A. Found by genuinely executing the transferred backend (pinned Blender 4.5.17 LTS, CPU)
+
+The transferred `msl_v2/execute_v2.py` had never been run. Running it for real showed the
+following; each is handled additively in `studio/msl_native/` and documented in its README.
+
+1. The transferred GLB verifier rejects genuine Blender exports: the exporter writes
+   `KHR_materials_emissive_strength` when emission strength exceeds 1. Exactly that one bounded
+   scalar is qualified; the unchanged base verifier then runs on a stripped view.
+2. Blender's glTF exporter computes key times as `frame / (fps * fps_base)` while Blender plays
+   at `fps / fps_base`. With the transferred mapping (`fps = num`, `fps_base = den`) exported
+   animation is mistimed whenever `den != 1`. Integral rates are stored with `fps_base = 1`;
+   fractional animated rates are refused.
+3. Blender stamps host path, date and render time into PNG text chunks. Stamps are disabled.
+4. GLB bytes are not a stable identity (triangle order of the exporter varies between runs).
+   Reproducibility is asserted on a semantic digest of the decoded scene instead.
+5. Unused materials are not saved or exported; expectations use referenced materials only.
+6. Blender's embedded Python ignores `PYTHONDONTWRITEBYTECODE` and wrote `__pycache__` into the
+   source tree; both in-Blender scripts now disable bytecode first and a test checks the tree.
+7. Preview pixels are not byte-reproducible for every scene. Over three runs each of twelve
+   benchmark scenes, the decoded GLB structure was identical in 12 of 12, the preview bytes in
+   10 of 12 (`architecture_interior`: up to 1,859 of 64,000 pixels, largest channel difference
+   10 of 255; `transport_corridor`: up to 9 pixels, difference 1). An out-of-tree experiment on
+   the interior scene still differed with 1 or 2 render threads and with the denoiser on or off.
+   Address-dependent ordering inside the renderer is a candidate; it could not be tested because
+   `personality(2)` is not implemented in this sandbox. **Cause not established.** Consequence:
+   a preview digest is never an acceptance criterion (`benchmark_suite.PREVIEW_TOLERANCE`).
+
+## B. Found by red-team testing of this continuation's own code, and fixed
+
+Three parallel red-team subagents wrote adversarial tests only. Every test that exposed a
+defect was kept unchanged and now passes as a regression test (classes `FixedDefects`).
+
+| # | Where | Defect | Fix |
+| --- | --- | --- | --- |
+| 1 | `mix/free_only.py` | A replayed hold whose stored row was edited (model, tokens) was returned | Replay must still name a registry-pinned model and match the job |
+| 2 | `mix/free_only.py` | A subclass overriding the admission hook made the base planner persist a payable hold before the post-check | Hook sealed; refused before any write |
+| 3 | `gates56/msl_connector.py` | Binding rows forged directly in the connector database were queued | `queue_plan` requires a matching zero-payable hold in the planner's own ledger |
+| 4 | `studio/msl_native/worker.py` | An output root inside the source checkout was accepted | Refused, also for a directory that contains the checkout |
+| 5 | `studio/msl_native/__main__.py` | Operating-system errors echoed the operator's paths | Only the kind of failure is printed |
+| 6 | `asset_intelligence/world_tiles.py` | An asset revoked after tiles were built could enter a new world head | Assets are re-resolved inside the commit transaction |
+| 7 | `asset_intelligence/world_tiles.py` | An edited ancestor revision went unnoticed by `reconstruct` | The whole parent chain is followed and verified |
+| 8 | `asset_intelligence/world_tiles.py` | A deleted ancestor revision went unnoticed | Same fix |
+| 9 | `asset_intelligence/world_tiles.py` | Forged totals in a self-consistent revision were reported as verified | Totals, estimates, footprints and asset lists are recomputed and compared |
+| 10 | `asset_intelligence/world_tiles.py` | A stored revision claiming `execution_authorized` passed `read` | Refused on read |
+| 11 | `asset_intelligence/pipeline.py` | A rewritten manifest could hide a revoked asset from admission | Manifest bound to the trace; admission re-qualifies exactly the selected assets |
+| 12 | `asset_intelligence/pipeline.py` | A manifest disagreeing with the trace was admitted | Same fix; missing stages are a closed failure |
+| 13 | `asset_intelligence/library.py` | Revocation did not hold for the transferred `Registry` on the same database (the docstring claimed it did) | Revoked records move to a tombstone; a trigger refuses re-insertion; docstring corrected |
+
+Two further red-team findings were **assessed as intended behaviour, not defects**, and their
+assertions were changed openly (class `AssessedByDesign` in `mix/test_adversarial_free_only.py`):
+on a FREE tier a model or tool with verified free-tier flags is planned at zero even when the
+evidence also carries a positive list price. In the transferred planner those fields are the
+PAID-tier list price, which nearly every free-tier model has; refusing them would close every
+route. The plan now states the exposure (`paid_tier_list_price_exposure`) and the same evidence
+on a PAID tier is refused. One red-team test changed in the stricter direction: re-adding
+revoked content is now refused instead of being a silent no-op.
+
+Earlier in the same continuation, defects in new code were also found and fixed by ordinary
+testing (transactional cost accounting in the generator `Builder`, grid spacing and scene range
+limits in the megacity generator, the stage softbox position for high views).
+
+## C. Known limits and residual risks (not fixed)
+
+* **Meshes are not executable yet.** Canonical mesh records (GLB, OBJ, STL) are verified data;
+  MSL V2 has no mesh operation, so converted assets cannot be rendered. See `NEXT_COMMAND.md`.
+* **Textures are not executable.** `principled.v1` has no texture inputs. PNG inspection and
+  procedural maps are qualified data only.
+* **Materials** compile to `principled.v1` only. Glass, water, skin, fabric and car paint are
+  refused unless an explicit opaque proxy is requested, and the loss is reported. MaterialX
+  `emission_luminance` is a placeholder conversion. No renderer equivalence is claimed.
+* **Generators** are structural blockouts inside the MSL caps (64 nodes, 128 instances per
+  scene). Scale comes from tiles, one MSL scene per tile; cross-tile rendering and compositing
+  are not implemented. Machinery, character and water output does not depend on the seed.
+* **Native sandbox** is namespace isolation with rlimits, no cgroup quotas
+  (`certified_production_sandbox: false`). Fractional animated frame rates are refused.
+* **Pipeline drafts** are unauthenticated records; the control is the owner's approval of the
+  exact (plan, manifest) pair. Materials inherited from a base revision are re-qualified from
+  the scene; generator recipes of a base revision cannot be recovered from scene bytes.
+* **Durable Gate 5/6 queue** has no payload-contract column: a V1 bridge claims a V2 job and
+  quarantines it (fail closed, pinned by a test). A schema change in transferred code is needed.
+* **Free-only planner**: the zero-cost rule is enforced in code; a database-level trigger on the
+  planner ledger was not added.
+* **Rig and motion** are inspection only (retargeting not implemented; inverse bind matrices are
+  not compared with the rest pose; quaternion sign is not canonicalised).
+* **OpenUSD projection** is structural and one-way (analytic cylinders and spheres, no photometric
+  light mapping, shots as metadata).
+* **Discovery** is advisory; `commercial_use: true` excludes everything because nothing in the
+  library is commercially approved.
+* **Legacy readers after revocation**: a base `Registry.discover` raises when a discoverable
+  asset depends on a revoked one (fail closed by error, not by skipping).
+* **`jose`**: the edge suite passes 129/129 with the version and integrity pinned by the owner's
+  verified lock (6.2.13) installed outside the repository. Nothing was committed or bypassed; a
+  qualified install path for the edge package remains an owner decision.
+
+## D. Blocked: needs the owner
+
+* Any hosted, GPU, provider or GitHub Actions workload; Gate 5 and Gate 6 evidence; the twelve
+  independent approvals; commercial release. None was attempted.
+* New branches cannot be created with the Lor GitHub credential (the API refuses because of
+  workflow scope), so the continuation is fast-forward commits on the handoff branch.
+* The two film experiment branches carry Modal GPU workflows and were deliberately not merged.
+* Licence review of any real external asset. No external asset was downloaded or ingested.
