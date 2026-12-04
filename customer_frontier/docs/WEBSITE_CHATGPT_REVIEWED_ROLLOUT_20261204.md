@@ -75,7 +75,7 @@ Run 47330662083 at cebab76d7c697df45be3d9a69d3776130750c372 stopped before
 credential access: the original eight runtime checks passed, then the v5-only
 copy rejected v4-shaped constructor options with ERR_VALIDATION. The fixture
 now uses Cloudflare's documented convertV4MiniflareOptions adapter for that
-copy, including its persistence conversion. This does not alter any reviewed
+copy. This does not alter any reviewed
 application file or relax a failed application assertion.
 
 
@@ -87,3 +87,16 @@ four byte-reproduced reviewed bundles used for deployment. This directly tests
 the actual upload artifacts and leaves the original source fixture unchanged.
 The build/digest check runs before the bundle runtime check, and any failure
 continues to block the provider step. The timed-out diagnostic run is retained.
+
+
+Run 47331837843 at 14065294121152914965700a8fec4f779fb311a9 reproduced all
+four bundle digests and passed the original eight checks. Three of four extra
+bundle/runtime checks passed; the restart/concurrency check produced zero
+successful completions after restart, blocking the provider step. Cloudflare's
+pinned v5 adapter source copies resourcePersistencePath but does not convert the
+fixture's v4 d1Persist option. The generated v5-only fixture now explicitly sets
+resourcePersistencePath to the same per-test temporary directory after option
+conversion. All four reviewed test bodies and their one-winner, persisted-code,
+terminal-state and refresh assertions are retained. The original reviewed
+fixture, application, schemas and deployment bundles remain unchanged. This
+records a test setup correction, not a passing restart result before rerun.
