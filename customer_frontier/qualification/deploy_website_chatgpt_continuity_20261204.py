@@ -9,6 +9,7 @@ import json
 import os
 import re
 import sqlite3
+import sys
 import time
 import urllib.error
 import urllib.parse
@@ -24,6 +25,9 @@ AUTH,PUBLIC,PRIVATE=inventory.AUTH,inventory.PUBLIC,inventory.PRIVATE
 HANDOFF='musitu-axiom-signup-handoff-staging-20261204'
 STAGE,ACCOUNTS=inventory.STAGE_DB,inventory.ACCOUNT_DB
 PINS={AUTH:'cfb345fe-63a1-4b98-b27e-4019b24e6280',PUBLIC:inventory.EXPECTED_PUBLIC,PRIVATE:inventory.EXPECTED_PRIVATE}
+PARTIAL_PRIVATE='4be12e4e-2b52-4fff-8587-d7153916331a'
+PARTIAL_HANDOFF='3ee998a3-d18c-436a-b251-d577e38cf33e'
+PARTIAL_SCHEMA_HASHES={ACCOUNTS:'1d66f338990899bc82994b73a9fa406f029734fbf33f836c9402505afde7eff6',STAGE:'054cbc46d8370eb2ad371457b81c18993e44962fbf65603153cbc38b787f9228'}
 PREFIX='/workers/scripts/'
 BUNDLES={'oauth.mjs':'21fdbd99f2068e5937092474481678900dacc78d77ee74c4043729b2d4ce76ef',
  'signup.mjs':'32c6184bc05416fa30cf69678f6bb6c35af5e160d93b0016f601616f28736350',
@@ -79,12 +83,13 @@ def allowed(method,path,body=None):
   if path=='/d1/database/'+db+'/query':return isinstance(body,dict) and set(body)=={'sql','params'} and body['params']==[] and body['sql'] in READS[db]|{migrations()[db]}
  return False
 class API:
- def __init__(self,token):
+ def __init__(self,token,readonly=False):
   need(bool(token) and '\n' not in token and '\r' not in token,'EXISTING_CREDENTIAL_MISSING')
-  self.token=token;self.opener=urllib.request.build_opener(common.NoRedirect());self.mutations=0;self.schema_writes=0
+  self.token=token;self.opener=urllib.request.build_opener(common.NoRedirect());self.mutations=0;self.schema_writes=0;self.readonly=readonly
  def call(self,method,path,body=None,content_type='application/json',missing=False):
   need(allowed(method,path,body),'CONTINUITY_PROVIDER_OPERATION_DENIED')
   mutation=method!='GET' and not(path.endswith('/query') and body['sql'] in READS[path.split('/')[3]])
+  need(not self.readonly or not mutation,'PARTIAL_READBACK_MUTATION_DENIED')
   self.mutations+=int(mutation);self.schema_writes+=int(mutation and path.endswith('/query'))
   raw=body if isinstance(body,bytes) else json.dumps(body,separators=(',',':')).encode() if body is not None else None
   headers={'authorization':'Bearer '+self.token,'accept':'application/json'}
@@ -159,6 +164,38 @@ def ensure_schema(api,db,plan,before):
  current=normalize(query(api,db,SCHEMA));need(current==before,'SCHEMA_CHANGED_BEFORE_MIGRATION')
  query(api,db,plan['sql'],read=False)
  after=normalize(query(api,db,SCHEMA));need(after==before|plan['added'],'ADDITIVE_SCHEMA_READBACK_FAILED')
+
+def readback_partial(api):
+ """Reconcile run 47405704631 without uploads, DDL, promotion or browser flows."""
+ need(api.readonly,'READONLY_API_REQUIRED')
+ report={'schema':'musitu.axiom.website-chatgpt-partial-readback.v1','status':'PARTIAL_READBACK_HOLD',
+  'origin_run':47405704631,'release_status':'NOT_RELEASE','reviewed_source':REVIEWED,'active_versions':{},'latest_uploads':{},'pending_version_readable':False}
+ try:
+  for name,pin in PINS.items():
+   ident=active(api,name);report['active_versions'][name]=ident;need(ident==pin,'PARTIAL_ACTIVE_VERSION_DRIFT')
+   need(matches(version(api,name,pin),old_bindings(name)),'PARTIAL_ACTIVE_BINDING_DRIFT')
+   sub=api.call('GET',PREFIX+name+'/subdomain');need(sub.get('enabled') is False and sub.get('previews_enabled') is False,'PARTIAL_PUBLIC_URL_DRIFT')
+   report['latest_uploads'][name]=[{k:x[k] for k in ['id','number']} for x in latest(api,name)]
+  need(active(api,HANDOFF)==PARTIAL_HANDOFF and matches(version(api,HANDOFF,PARTIAL_HANDOFF),new_bindings(HANDOFF)),'PARTIAL_HANDOFF_DRIFT')
+  sub=api.call('GET',PREFIX+HANDOFF+'/subdomain');need(sub.get('enabled') is False and sub.get('previews_enabled') is False,'PARTIAL_HANDOFF_PUBLIC_URL_DRIFT')
+  report['handoff_private_version']=PARTIAL_HANDOFF
+  plans=local_plan()
+  for db in [STAGE,ACCOUNTS]:
+   current=normalize(query(api,db,SCHEMA));added=plans[db]['added'];need(all(current.get(k)==v for k,v in added.items()),'PARTIAL_ADDED_SCHEMA_DRIFT')
+   before={k:v for k,v in current.items() if k not in added};digest=hashlib.sha256(json.dumps(before,sort_keys=True).encode()).hexdigest()
+   need(digest==PARTIAL_SCHEMA_HASHES[db],'PARTIAL_ORIGINAL_SCHEMA_DRIFT')
+   report.setdefault('schema_original_sha256',{})[db]=digest
+  report['aggregate_counts']={ACCOUNTS:query(api,ACCOUNTS,ACCOUNT_COUNTS),STAGE:query(api,STAGE,STAGE_COUNTS)}
+  need(report['aggregate_counts'][ACCOUNTS]==[{'customers':13,'active_customers':11,'clients':48,'claims':2,'signing_keys':1,'active_expected_keys':1}],'PARTIAL_ACCOUNT_COUNT_DRIFT')
+  need(report['aggregate_counts'][STAGE]==[{'active_reservations':1,'canonical_links':3,'fresh_sessions':0,'identities':3,'memberships':3,'reservations':1,'signup_sessions':4,'tenants':3}],'PARTIAL_STAGE_COUNT_DRIFT')
+  need(query(api,ACCOUNTS,NEW_ACCOUNT_COUNTS)==[{'identity_links':0,'code_links':0,'token_links':0,'signup_routes':0}] and query(api,STAGE,NEW_STAGE_COUNTS)==[{'handoffs':0}],'PARTIAL_NAMESPACE_ACTIVITY')
+  v=version(api,PRIVATE,PARTIAL_PRIVATE);need(matches(v,new_bindings(PRIVATE)),'PARTIAL_UPLOAD_BINDING_DRIFT');report['pending_version_readable']=True
+  recent=report['latest_uploads'][PRIVATE];need(len(recent)==2 and recent[0]['id']==PARTIAL_PRIVATE and recent[1]['id']==PINS[PRIVATE] and recent[0]['number']==recent[1]['number']+1,'PARTIAL_UPLOAD_CONCURRENCY_DRIFT')
+  for name,pin in PINS.items():need(active(api,name)==pin,'PARTIAL_ACTIVE_CHANGED_DURING_READBACK')
+  report['status']='PARTIAL_READBACK_MATCHED'
+ except common.Stop as e:report['reason_code']=str(e)
+ report['provider_mutations_attempted']=api.mutations;report['schema_batches_attempted']=api.schema_writes
+ return report
 
 def activate(api,modules,reviewed=False,pause=time.sleep):
  report={'schema':'musitu.axiom.website-chatgpt-continuity-reviewed-rollout.v1','status':'NOT_APPLIED','release_status':'NOT_RELEASE',
@@ -268,6 +305,11 @@ def canaries(api,pause):
  return out
 def main():
  need(os.environ.get('GITHUB_REPOSITORY')=='evansmusitu/mft-axiom-build' and os.environ.get('GITHUB_REF')=='refs/heads/'+BRANCH and os.environ.get('AXIOM_CONTINUITY_REVIEW')==REVIEWED,'REVIEWED_EXECUTION_CONTEXT_REQUIRED')
+ if sys.argv[1:]==['--readback-partial']:
+  report=readback_partial(API(os.environ.get('CLOUDFLARE_API_TOKEN',''),readonly=True));report['readback_commit']=os.environ.get('GITHUB_SHA')
+  Path('axiom-website-chatgpt-continuity-rollout-20261204.json').write_text(json.dumps(report,sort_keys=True,indent=2)+'\n');print(json.dumps(report,sort_keys=True))
+  return 0 if report['status']=='PARTIAL_READBACK_MATCHED' else 2
+ need(not sys.argv[1:],'EXECUTION_MODE_DENIED')
  build=Path('website-chatgpt-continuity-build');modules={name:(build/name).read_bytes() for name in BUNDLES}
  report=activate(API(os.environ.get('CLOUDFLARE_API_TOKEN','')),modules,reviewed=True);report['deployment_commit']=os.environ.get('GITHUB_SHA')
  Path('axiom-website-chatgpt-continuity-rollout-20261204.json').write_text(json.dumps(report,sort_keys=True,indent=2)+'\n');print(json.dumps(report,sort_keys=True))

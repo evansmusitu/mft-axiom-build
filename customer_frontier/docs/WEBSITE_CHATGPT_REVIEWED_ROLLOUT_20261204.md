@@ -100,3 +100,26 @@ conversion. All four reviewed test bodies and their one-winner, persisted-code,
 terminal-state and refresh assertions are retained. The original reviewed
 fixture, application, schemas and deployment bundles remain unchanged. This
 records a test setup correction, not a passing restart result before rerun.
+
+
+## Partial rollout readback
+
+Run 47405704631 at ca29fbd2db580b2923c00e8b3c0bf30af521923d passed all
+eight original runtime checks, all four current-date bundle/runtime checks,
+the twelve deployment guards and four migration guards. Bundle digests matched.
+The hosted step obtained both recovery bookmarks, applied the exact 5/29 added
+schema objects, created private handoff version 3ee998a3-d18c-436a-b251-d577e38cf33e
+with public/preview URLs disabled, and uploaded signup version
+4be12e4e-2b52-4fff-8587-d7153916331a. Its immediate version readback returned
+HTTP404/code100146; the run stopped with five attempted provider mutations and
+two schema batches. No existing Worker promotion was attempted. The immutable
+versions active before this run remain the required baseline.
+
+The next workflow is read-only. Its API rejects even otherwise admitted
+migrations, uploads, URL settings and deployments before network access. It
+checks the exact partial version IDs, metadata and disabled ingress; all prior
+schema hashes plus exact added definitions; unchanged scalar customer/signup
+counts; empty new namespaces; latest upload ordering and active-version pins.
+No migration or upload is replayed. Three additional guards cover this readback,
+drift rejection and read-only operation denial. A successful reconciliation is
+required before a separately bounded continuation can promote anything.

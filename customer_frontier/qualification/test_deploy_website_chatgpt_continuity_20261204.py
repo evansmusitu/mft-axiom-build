@@ -36,7 +36,7 @@ class Provider:
    db=path.split('/')[3];sql=body['sql'];s=self.databases[db]
    if sql==d.SCHEMA:return self.rows([dict(x) for x in s.execute(sql)])
    if sql==d.ACCOUNT_COUNTS:return self.rows([{'customers':13,'active_customers':11,'clients':48,'claims':2,'signing_keys':1,'active_expected_keys':1}])
-   if sql==d.STAGE_COUNTS:return self.rows([{'reservations':1,'active_reservations':1,'canonical_links':1,'identities':1,'tenants':1,'memberships':1,'signup_sessions':4,'fresh_sessions':0}])
+   if sql==d.STAGE_COUNTS:return self.rows([{'reservations':1,'active_reservations':1,'canonical_links':3,'identities':3,'tenants':3,'memberships':3,'signup_sessions':4,'fresh_sessions':0}])
    if sql==d.CLIENT:return self.rows([{'client_id':'public-dcr-id','redirect_uris_json':'["https://chatgpt.com/connector_platform_oauth_redirect"]'}])
    if sql==d.NEW_ACCOUNT_COUNTS:return self.rows([{'identity_links':0,'code_links':0,'token_links':0,'signup_routes':0}])
    if sql==d.NEW_STAGE_COUNTS:return self.rows([{'handoffs':0}])
@@ -129,5 +129,27 @@ class Rollout(unittest.TestCase):
   p=d.API('synthetic-provider-token')
   for method,path,body in [('POST','/d1/database/'+d.ACCOUNTS+'/query',{'sql':'UPDATE customers SET status=\'active\'','params':[]}),('POST','/d1/database/'+d.STAGE+'/time_travel/restore',{}),('GET',d.PREFIX+d.PRIVATE+'/secrets',None),('PUT',d.PREFIX+d.AUTH,b'code'),('POST','/workers/scripts/unrelated/deployments',{}),('PUT','/workers/domains',{}),('GET','/tokens',None)]:
    with self.assertRaises(d.common.Stop):p.call(method,path,body)
+  self.assertEqual(p.mutations,0)
+ def partial(self):
+  p=self.provider();p.readonly=True;p.live[d.HANDOFF]=VERSIONS[d.HANDOFF];p.latest[d.PRIVATE]={'id':VERSIONS[d.PRIVATE],'number':8}
+  hashes={}
+  for db,s in p.databases.items():
+   before=d.normalize([dict(x) for x in s.execute(d.SCHEMA)]);hashes[db]=hashlib.sha256(json.dumps(before,sort_keys=True).encode()).hexdigest();s.executescript(d.migrations()[db])
+  return p,hashes
+ def partial_read(self,p,hashes):
+  with patch.object(d,'PARTIAL_PRIVATE',VERSIONS[d.PRIVATE]),patch.object(d,'PARTIAL_HANDOFF',VERSIONS[d.HANDOFF]),patch.object(d,'PARTIAL_SCHEMA_HASHES',hashes):return d.readback_partial(p)
+ def test_partial_readback_matches_existing_state_without_replaying_any_mutation(self):
+  p,h=self.partial();r=self.partial_read(p,h);self.assertEqual(r['status'],'PARTIAL_READBACK_MATCHED',r);self.assertTrue(r['pending_version_readable']);self.assertEqual(p.mutations,0);self.assertEqual(p.schema_writes,0)
+  self.assertTrue(all(method=='GET' or (path.endswith('/query') and body['sql'] in d.READS[path.split('/')[3]]) for method,path,body in p.history))
+ def test_partial_readback_denies_original_schema_or_active_version_drift_without_writes(self):
+  for kind in ['schema','version']:
+   p,h=self.partial()
+   if kind=='schema':p.databases[d.ACCOUNTS].execute('ALTER TABLE customers ADD COLUMN synthetic_drift TEXT')
+   else:p.live[d.AUTH]=FOREIGN
+   r=self.partial_read(p,h);self.assertEqual(r['status'],'PARTIAL_READBACK_HOLD');self.assertEqual(p.mutations,0)
+ def test_readonly_api_denies_even_normally_admitted_mutations_before_network(self):
+  p=d.API('synthetic-provider-token',readonly=True)
+  for method,path,body in [('POST','/d1/database/'+d.STAGE+'/query',{'sql':d.migrations()[d.STAGE],'params':[]}),('PUT',d.PREFIX+d.HANDOFF,b'code'),('POST',d.PREFIX+d.PRIVATE+'/versions?bindings_inherit=strict',b'code'),('POST',d.PREFIX+d.AUTH+'/deployments',{'strategy':'percentage','versions':[{'version_id':VERSIONS[d.AUTH],'percentage':100}]}),('POST',d.PREFIX+d.HANDOFF+'/subdomain',{'enabled':False,'previews_enabled':False})]:
+   with self.assertRaisesRegex(d.common.Stop,'PARTIAL_READBACK_MUTATION_DENIED'):p.call(method,path,body)
   self.assertEqual(p.mutations,0)
 if __name__=='__main__':unittest.main()
