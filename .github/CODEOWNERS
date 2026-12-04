@@ -1,0 +1,20 @@
+# Owner-approved independent human security reviewer has verified Write access.
+# Independent latest-push approval is required; a bot is not an independent reviewer.
+/.github/ @evansmusitu @musitu-reviewer
+/ops/g1_aws/ @evansmusitu @musitu-reviewer
+/tests/g1_aws/ @evansmusitu @musitu-reviewer
+/docs/acceptance/2026-11-19-g1-aws-oidc-continuation.md @evansmusitu @musitu-reviewer
+
+# Protected infrastructure, IAM and deployment configuration surfaces.
+/.github/actions/ @evansmusitu @musitu-reviewer
+/infrastructure/ @evansmusitu @musitu-reviewer
+/infra/ @evansmusitu @musitu-reviewer
+/ops/ @evansmusitu @musitu-reviewer
+/auth/ @evansmusitu @musitu-reviewer
+/deploy_payload/ @evansmusitu @musitu-reviewer
+/iam/ @evansmusitu @musitu-reviewer
+**/wrangler*.toml @evansmusitu @musitu-reviewer
+**/Dockerfile* @evansmusitu @musitu-reviewer
+**/*.tf @evansmusitu @musitu-reviewer
+**/*iam*.json @evansmusitu @musitu-reviewer
+/tools/packaging/ @evansmusitu @musitu-reviewer
