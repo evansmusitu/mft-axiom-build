@@ -17,7 +17,7 @@ import time
 import tracemalloc
 from pathlib import Path
 
-from . import generators, production_v2, stage, world_tiles
+from . import generators, materials, production_v2, stage, world_tiles
 from .generators.core import LODS, Builder
 from .library import AssetLibrary
 from .registry import LICENSE, sha
@@ -54,7 +54,30 @@ SCENARIOS = {
     'transport_corridor': ('transport', 'transport_corridor.v1',
                            {'spans': 5, 'span_m': 40, 'deck_height_m': 12, 'vehicles': 3, 'cars': 2, 'mode': 'maglev',
                             'station': True}, 'reveal', 100, 2099),
-    'character_mannequin': ('characters', 'character_mannequin.v1', None, 'front', 1000, 2099),
+    'character_mannequin': ('characters', 'character_mannequin.v1',
+                            {'height_cm': 180, 'build': 'average', 'pose': 'stride', 'mirror': False}, 'reveal', 1000, 2099),
+}
+# Several generators composed into ONE scene by chained, individually reviewed asset proposals,
+# with semantic material recipes from the starter pack instead of preview fixtures.
+COMPOSITES = {
+    'god_mode_2099_awakening': {
+        'category': 'GOD MODE - THE AWAKENING OF 2099', 'seed': 2099, 'view': 'hero',
+        'placements': (
+            {'generator': 'megacity_district.v1', 'instance_id': 'district', 'lod': 'detail', 'origin_mm': (0, 0, 0), 'yaw': 0, 'scale': 50,
+             'params': {'towers_per_side': 3, 'pitch_m': 40, 'tower_width_m': 20, 'floors_core': 34, 'floors_rim': 6,
+                        'landmark': True, 'streets': True},
+             'materials': {'structure': ('concrete', 'mineral'), 'accent': ('aluminium', 'metal'),
+                           'light': ('cyan', 'emissive', 'neon'), 'ground': ('asphalt', 'mineral', 'wet')}},
+            {'generator': 'transport_corridor.v1', 'instance_id': 'maglev', 'lod': 'impostor', 'origin_mm': (0, -4500, 0), 'yaw': 0, 'scale': 50,
+             'params': {'spans': 5, 'span_m': 40, 'deck_height_m': 12, 'vehicles': 3, 'cars': 2, 'mode': 'maglev', 'station': True},
+             'materials': {'deck': ('concrete', 'mineral'), 'structure': ('metal', 'steel'), 'vehicle': ('paint-gloss', 'synthetic'),
+                           'light': ('cyan', 'emissive', 'neon'), 'accent': ('aluminium', 'metal')}},
+            {'generator': 'spacecraft.v1', 'instance_id': 'ark', 'lod': 'proxy', 'origin_mm': (0, -500, 17500), 'yaw': 0, 'scale': 100,
+             'params': {'ship_class': 'explorer', 'hull_segments': 4, 'segment_length_m': 20, 'beam_m': 12, 'engine_rows': 2,
+                        'engine_cols': 3, 'panel_pairs': 2, 'habitat': True, 'antenna': True},
+             'materials': {'hull': ('metal', 'titanium'), 'panel': ('carbon-fibre', 'synthetic'), 'engine': ('metal', 'steel'),
+                           'light': ('emissive', 'panel'), 'accent': ('gold', 'metal')}},
+        )},
 }
 REPEATS = 5
 
@@ -117,8 +140,61 @@ class Workbench:
                                                 expected_base_revision=sha(base))
 
 
+def composite(name):
+    """Chain the reviewed proposals of one composite. Returns the final scene, plan and revision chain."""
+    spec = COMPOSITES[name]
+    with tempfile.TemporaryDirectory() as tmp:
+        library = AssetLibrary(Path(tmp) / 'bench.db', 'bench')
+        try:
+            starter = {tuple(tags): recipe for tags, recipe in materials.standard_library()}
+            assets, low, high = {}, None, None
+            for placement in spec['placements']:
+                module = generators.GENERATORS[placement['generator']]
+                dry = Builder(instance_id=placement['instance_id'], seed=spec['seed'], lod=placement['lod'],
+                              materials={r: 'M_' + r for r in module.ROLES}, origin_mm=placement['origin_mm'],
+                              yaw_quarter_turns=placement['yaw'], scale_permille=placement['scale'])
+                module.generate(dry, module.check(placement['params']))
+                box = dry.bounds()
+                low = list(box[0]) if low is None else [min(a, b) for a, b in zip(low, box[0])]
+                high = list(box[1]) if high is None else [max(a, b) for a, b in zip(high, box[1])]
+                for tags in placement['materials'].values():
+                    if tags not in assets:
+                        assets[tags] = library.add_recipe('material', starter[tags], tags=list(tags), dependencies=[],
+                                                          curator_authorized=True)['asset_id']
+                if placement['generator'] not in assets:
+                    assets[placement['generator']] = library.add_recipe(
+                        'generator', generators.recipe(placement['generator']), tags=['benchmark'], dependencies=[],
+                        curator_authorized=True)['asset_id']
+            scene = stage.build(name, spec['seed'], (tuple(low), tuple(high)), view=spec['view'], softbox_strength=8, floor=True)
+            occupied, chain, reports = [], [], {}
+            for placement in spec['placements']:
+                request = canonical({'schema': production_v2.SCHEMA, 'base_revision_digest': sha(scene),
+                                     'generator_asset': assets[placement['generator']], 'instance_id': placement['instance_id'],
+                                     'seed': spec['seed'], 'lod': placement['lod'], 'origin_mm': list(placement['origin_mm']),
+                                     'yaw_quarter_turns': placement['yaw'], 'scale_permille': placement['scale'],
+                                     'params': placement['params'],
+                                     'materials': {role: assets[tags] for role, tags in placement['materials'].items()}})
+                review = production_v2.compile_request_v2(library, request, base_scene=scene, expected_base_revision=sha(scene),
+                                                          occupied=occupied)
+                chain.append({'instance_id': placement['instance_id'], 'generator': placement['generator'], 'lod': placement['lod'],
+                              'layer': review['placement']['layer'], 'request_sha256': review['request_sha256'],
+                              'base_revision_digest': sha(scene), 'revision_digest': sha(review['scene_bytes']),
+                              'plan_sha256': review['plan']['plan_sha256'], 'cost': review['cost']})
+                for role, report in review['material_reports'].items():
+                    reports[placement['instance_id'] + ':' + role] = {'class': report['class'], 'lost_channels': report['lost_channels'],
+                                                                      'equivalence': report['equivalence']}
+                occupied.append({key: review['placement'][key] for key in ('instance_id', 'layer', 'rect_mm')})
+                scene = review['scene_bytes']
+            return {'composite': name, 'category': spec['category'], 'seed': spec['seed'], 'scene_bytes': scene,
+                    'plan': review['plan'], 'chain': chain, 'material_reports': reports}
+        finally:
+            library.close()
+
+
 def scene_bytes(name, lod='detail'):
-    """Canonical scene of one scenario: the exact bytes a native run executes."""
+    """Canonical scene of one scenario or composite: the exact bytes a native run executes."""
+    if name in COMPOSITES:
+        return composite(name)['scene_bytes']
     bench = Workbench(name)
     try:
         return bench.review(lod)['scene_bytes']
@@ -196,9 +272,21 @@ def world_reuse():
         bench.close()
 
 
+def structural_composite(name):
+    started = time.perf_counter()
+    first = composite(name)
+    seconds = time.perf_counter() - started
+    second = composite(name)
+    return {'composite': name, 'category': first['category'], 'seed': first['seed'], 'scene_sha256': sha(first['scene_bytes']),
+            'plan_sha256': first['plan']['plan_sha256'], 'reproducible': first['scene_bytes'] == second['scene_bytes'],
+            'scene_bytes': len(first['scene_bytes']), 'estimate': first['plan']['estimate'], 'chain': first['chain'],
+            'material_reports': first['material_reports'], 'compose_ms': round(seconds * 1000, 1), 'render': 'NOT_RUN'}
+
+
 def run_structural():
     cases = [structural(name) for name in available()]
-    return {'schema': SUITE, 'kind': 'structural', 'cases': cases, 'world': world_reuse(),
+    return {'schema': SUITE, 'kind': 'structural', 'cases': cases, 'composites': [structural_composite(name) for name in sorted(COMPOSITES)],
+            'world': world_reuse(),
             'limitations': 'Pure Python compile timings with tracemalloc overhead on the host that ran them. '
                            'No renderer, GPU, visual-quality or competitor comparison.'}
 
@@ -211,16 +299,14 @@ def run_native(name, *, blender_root, authorization, output_root):
     scene_file = output_root / (name + '.scene.json')
     scene_file.write_bytes(scene)
     receipt = worker.execute(scene_file, sha(scene), output_root, blender_root, authorization=authorization)
-    result = {'scenario': name, 'category': SCENARIOS[name][0], 'state': receipt['state'], 'failure': receipt.get('failure'),
+    result = {'scenario': name, 'category': (COMPOSITES.get(name) or {}).get('category') or SCENARIOS[name][0], 'state': receipt['state'], 'failure': receipt.get('failure'),
               'failure_code': receipt.get('failure_code'), 'scene_sha256': sha(scene), 'plan_sha256': receipt['plan_sha256'],
               'estimate': receipt['estimate'], 'processes': receipt.get('processes'), 'qualification': receipt['qualification']}
     if receipt['state'] == 'VERIFIED':
         checks = receipt['verification']['checks']
         result.update(native_triangles=checks['evidence']['native_triangles'],
                       estimated_triangles=checks['evidence']['estimated_triangles'],
-                      render_seconds=checks['evidence']['seconds']['render'],
-                      apply_seconds=checks['evidence']['seconds']['apply'],
-                      export_glb_seconds=checks['evidence']['seconds']['export_glb'],
+                      native_seconds=checks['evidence']['seconds'], render=checks['evidence']['render'],
                       artifacts=receipt['artifacts'], glb_semantic_sha256=checks['glb']['semantic_sha256'])
         try:
             from . import textures
@@ -230,6 +316,40 @@ def run_native(name, *, blender_root, authorization, output_root):
         except ImportError:
             result['image_statistics'] = 'TEXTURE_INSPECTOR_NOT_PRESENT'
     return result, receipt
+
+
+def image_difference(first, second):
+    """Integer difference of two decoded images of the same shape (see textures.decode_png).
+
+    Repeated native runs of one scene are not always byte-identical (measured: two of eleven
+    benchmark scenes), so previews are compared with a tolerance, never by digest alone.
+    """
+    shape = ('width', 'height', 'channels', 'bit_depth')
+    if any(first[key] != second[key] for key in shape) or first['bit_depth'] != 8:
+        raise ValueError('images are not comparable')
+    channels = first['channels']
+    differing = largest = total = 0
+    for row_a, row_b in zip(first['rows'], second['rows']):
+        if row_a == row_b:
+            continue
+        for start in range(0, len(row_a), channels):
+            deltas = [abs(row_a[start + c] - row_b[start + c]) for c in range(channels)]
+            if any(deltas):
+                differing += 1
+                largest = max(largest, max(deltas))
+                total += sum(deltas)
+    return {'pixel_count': first['width'] * first['height'], 'differing_pixels': differing, 'max_channel_delta': largest,
+            'sum_abs_delta': total}
+
+
+# Tolerance for "the same preview" across runs of the pinned binary: at most 5 % of the pixels may
+# differ and no channel by more than 16 of 255. Measured worst case on 2026-12-04: 2.9 % and 10.
+PREVIEW_TOLERANCE = {'max_differing_permille': 50, 'max_channel_delta': 16}
+
+
+def within_tolerance(difference):
+    return (difference['differing_pixels'] * 1000 <= PREVIEW_TOLERANCE['max_differing_permille'] * difference['pixel_count']
+            and difference['max_channel_delta'] <= PREVIEW_TOLERANCE['max_channel_delta'])
 
 
 def plan_scene_id(scene):

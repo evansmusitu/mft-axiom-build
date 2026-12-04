@@ -1,0 +1,651 @@
+{
+ "cases": [
+  {
+   "category": "GOD MODE - THE AWAKENING OF 2099",
+   "estimate": {
+    "instances": 104,
+    "keys": 0,
+    "output_bytes_limit": 67108864,
+    "pixel_samples": 512000,
+    "render_frames": 1,
+    "source_nodes": 61,
+    "timeline_frames": 8,
+    "triangles": 2100,
+    "unique_meshes": 22
+   },
+   "estimate_by_lod": {
+    "detail": {
+     "instances": 104,
+     "source_nodes": 61,
+     "triangles": 2100,
+     "unique_meshes": 22
+    },
+    "impostor": {
+     "instances": 7,
+     "source_nodes": 8,
+     "triangles": 64,
+     "unique_meshes": 7
+    },
+    "proxy": {
+     "instances": 52,
+     "source_nodes": 31,
+     "triangles": 604,
+     "unique_meshes": 10
+    }
+   },
+   "generator": "megacity_district.v1",
+   "median_compile_ms": 303.465,
+   "plan_sha256": "c2c3520d7ac62fdc90bbe1b8610e2f851a04bef9a6f8c71fe194eb1e6565447c",
+   "presentation_scale_permille": 50,
+   "proposal_bytes": 784,
+   "python_traced_peak_bytes": 905738,
+   "render": "NOT_RUN",
+   "reproducible": true,
+   "scenario": "god_mode_2099",
+   "scene_bytes": 19320,
+   "scene_sha256": "364f70a3db5cfdb28e14d9d5ed47ae8315075732217c481f69dca3c39b5bfc52",
+   "seed": 2099,
+   "view": "hero"
+  },
+  {
+   "category": "architecture",
+   "estimate": {
+    "instances": 86,
+    "keys": 0,
+    "output_bytes_limit": 67108864,
+    "pixel_samples": 512000,
+    "render_frames": 1,
+    "source_nodes": 37,
+    "timeline_frames": 8,
+    "triangles": 1592,
+    "unique_meshes": 17
+   },
+   "estimate_by_lod": {
+    "detail": {
+     "instances": 86,
+     "source_nodes": 37,
+     "triangles": 1592,
+     "unique_meshes": 17
+    },
+    "impostor": {
+     "instances": 5,
+     "source_nodes": 6,
+     "triangles": 40,
+     "unique_meshes": 5
+    },
+    "proxy": {
+     "instances": 8,
+     "source_nodes": 9,
+     "triangles": 76,
+     "unique_meshes": 8
+    }
+   },
+   "generator": "facade_tower.v1",
+   "median_compile_ms": 215.829,
+   "plan_sha256": "890f873bc823549bf302c9677a56c22f5867fb669ecd1d645566d2f4008ad523",
+   "presentation_scale_permille": 100,
+   "proposal_bytes": 804,
+   "python_traced_peak_bytes": 604294,
+   "render": "NOT_RUN",
+   "reproducible": true,
+   "scenario": "architecture_tower",
+   "scene_bytes": 12655,
+   "scene_sha256": "aaa07a2dc341ea0be42a9f7c7cef86b4e8f719a70a81615dff501943bccd0a94",
+   "seed": 2099,
+   "view": "hero"
+  },
+  {
+   "category": "architecture",
+   "estimate": {
+    "instances": 49,
+    "keys": 0,
+    "output_bytes_limit": 67108864,
+    "pixel_samples": 512000,
+    "render_frames": 1,
+    "source_nodes": 36,
+    "timeline_frames": 8,
+    "triangles": 4184,
+    "unique_meshes": 27
+   },
+   "estimate_by_lod": {
+    "detail": {
+     "instances": 49,
+     "source_nodes": 36,
+     "triangles": 4184,
+     "unique_meshes": 27
+    },
+    "impostor": {
+     "instances": 9,
+     "source_nodes": 10,
+     "triangles": 88,
+     "unique_meshes": 9
+    },
+    "proxy": {
+     "instances": 25,
+     "source_nodes": 21,
+     "triangles": 512,
+     "unique_meshes": 18
+    }
+   },
+   "generator": "interior_room.v1",
+   "median_compile_ms": 121.119,
+   "plan_sha256": "5a290d367544bdb9ab750a429dde79c63448cdbdaa95a800d576fc595fb71e3b",
+   "presentation_scale_permille": 1000,
+   "proposal_bytes": 859,
+   "python_traced_peak_bytes": 538883,
+   "render": "NOT_RUN",
+   "reproducible": true,
+   "scenario": "architecture_interior",
+   "scene_bytes": 11743,
+   "scene_sha256": "fdd3dd072c324c11786283fea1028de1e50d19cff2435af3b301c703a1f97399",
+   "seed": 2099,
+   "view": "reveal"
+  },
+  {
+   "category": "ecosystems",
+   "estimate": {
+    "instances": 35,
+    "keys": 0,
+    "output_bytes_limit": 67108864,
+    "pixel_samples": 512000,
+    "render_frames": 1,
+    "source_nodes": 36,
+    "timeline_frames": 8,
+    "triangles": 3426,
+    "unique_meshes": 35
+   },
+   "estimate_by_lod": {
+    "detail": {
+     "instances": 35,
+     "source_nodes": 36,
+     "triangles": 3426,
+     "unique_meshes": 35
+    },
+    "impostor": {
+     "instances": 12,
+     "source_nodes": 13,
+     "triangles": 114,
+     "unique_meshes": 12
+    },
+    "proxy": {
+     "instances": 32,
+     "source_nodes": 33,
+     "triangles": 354,
+     "unique_meshes": 32
+    }
+   },
+   "generator": "terrain_tile.v1",
+   "median_compile_ms": 108.682,
+   "plan_sha256": "ce49290534687891e8c2dda6d3c8626b53259dbc267750cbeb6e3bbcf0e6b1cd",
+   "presentation_scale_permille": 250,
+   "proposal_bytes": 834,
+   "python_traced_peak_bytes": 482600,
+   "render": "NOT_RUN",
+   "reproducible": true,
+   "scenario": "ecosystem_terrain",
+   "scene_bytes": 11277,
+   "scene_sha256": "cae06975e4e7e6415ba804ee8d3afb89ab50f356b4d0005050e58fcab9e6db60",
+   "seed": 2099,
+   "view": "reveal"
+  },
+  {
+   "category": "ecosystems",
+   "estimate": {
+    "instances": 73,
+    "keys": 0,
+    "output_bytes_limit": 67108864,
+    "pixel_samples": 512000,
+    "render_frames": 1,
+    "source_nodes": 28,
+    "timeline_frames": 8,
+    "triangles": 21520,
+    "unique_meshes": 13
+   },
+   "estimate_by_lod": {
+    "detail": {
+     "instances": 73,
+     "source_nodes": 28,
+     "triangles": 21520,
+     "unique_meshes": 13
+    },
+    "impostor": {
+     "instances": 7,
+     "source_nodes": 8,
+     "triangles": 64,
+     "unique_meshes": 7
+    },
+    "proxy": {
+     "instances": 59,
+     "source_nodes": 24,
+     "triangles": 7184,
+     "unique_meshes": 11
+    }
+   },
+   "generator": "forest_stand.v1",
+   "median_compile_ms": 275.282,
+   "plan_sha256": "02d597b3f7778b4c0914fe8a6a6a25ccc2ff672d3cf97131aea44138e21ff93d",
+   "presentation_scale_permille": 250,
+   "proposal_bytes": 735,
+   "python_traced_peak_bytes": 458993,
+   "render": "NOT_RUN",
+   "reproducible": true,
+   "scenario": "ecosystem_forest",
+   "scene_bytes": 9244,
+   "scene_sha256": "ef98a9f8550e6a4c22a678f53696e3c6ca001b5c8e9e0154e39fb55fec2742da",
+   "seed": 2099,
+   "view": "reveal"
+  },
+  {
+   "category": "product visualization",
+   "estimate": {
+    "instances": 57,
+    "keys": 0,
+    "output_bytes_limit": 67108864,
+    "pixel_samples": 512000,
+    "render_frames": 1,
+    "source_nodes": 46,
+    "timeline_frames": 8,
+    "triangles": 7112,
+    "unique_meshes": 41
+   },
+   "estimate_by_lod": {
+    "detail": {
+     "instances": 57,
+     "source_nodes": 46,
+     "triangles": 7112,
+     "unique_meshes": 41
+    },
+    "impostor": {
+     "instances": 14,
+     "source_nodes": 12,
+     "triangles": 1832,
+     "unique_meshes": 10
+    },
+    "proxy": {
+     "instances": 19,
+     "source_nodes": 17,
+     "triangles": 2124,
+     "unique_meshes": 15
+    }
+   },
+   "generator": "machine_assembly.v1",
+   "median_compile_ms": 113.22,
+   "plan_sha256": "443189c4e217bd11a775174cac292f11da748a154a3f9ec2b301eb12695e5faf",
+   "presentation_scale_permille": 1000,
+   "proposal_bytes": 754,
+   "python_traced_peak_bytes": 540677,
+   "render": "NOT_RUN",
+   "reproducible": true,
+   "scenario": "product_machine",
+   "scene_bytes": 14873,
+   "scene_sha256": "7f723c2be939910fe0ec511259f682efbfbae37c7b637b4e3e4633f10a300d9d",
+   "seed": 2099,
+   "view": "reveal"
+  },
+  {
+   "category": "product visualization",
+   "estimate": {
+    "instances": 44,
+    "keys": 0,
+    "output_bytes_limit": 67108864,
+    "pixel_samples": 512000,
+    "render_frames": 1,
+    "source_nodes": 26,
+    "timeline_frames": 8,
+    "triangles": 5270,
+    "unique_meshes": 14
+   },
+   "estimate_by_lod": {
+    "detail": {
+     "instances": 44,
+     "source_nodes": 26,
+     "triangles": 5270,
+     "unique_meshes": 14
+    },
+    "impostor": {
+     "instances": 9,
+     "source_nodes": 10,
+     "triangles": 1574,
+     "unique_meshes": 7
+    },
+    "proxy": {
+     "instances": 27,
+     "source_nodes": 22,
+     "triangles": 5066,
+     "unique_meshes": 12
+    }
+   },
+   "generator": "spacecraft.v1",
+   "median_compile_ms": 85.481,
+   "plan_sha256": "9d40337e20a99eac4e799f20db4045723326f2767f36a16307262559592c9f68",
+   "presentation_scale_permille": 50,
+   "proposal_bytes": 898,
+   "python_traced_peak_bytes": 459726,
+   "render": "NOT_RUN",
+   "reproducible": true,
+   "scenario": "product_spacecraft",
+   "scene_bytes": 9023,
+   "scene_sha256": "17ceda4a156e65b6d67590a25dff585f3d368f077101be9de33d354001618bcc",
+   "seed": 2099,
+   "view": "hero"
+  },
+  {
+   "category": "space",
+   "estimate": {
+    "instances": 16,
+    "keys": 0,
+    "output_bytes_limit": 67108864,
+    "pixel_samples": 512000,
+    "render_frames": 1,
+    "source_nodes": 21,
+    "timeline_frames": 8,
+    "triangles": 12546,
+    "unique_meshes": 16
+   },
+   "estimate_by_lod": {
+    "detail": {
+     "instances": 16,
+     "source_nodes": 21,
+     "triangles": 12546,
+     "unique_meshes": 16
+    },
+    "impostor": {
+     "instances": 7,
+     "source_nodes": 12,
+     "triangles": 5634,
+     "unique_meshes": 7
+    },
+    "proxy": {
+     "instances": 9,
+     "source_nodes": 14,
+     "triangles": 7170,
+     "unique_meshes": 9
+    }
+   },
+   "generator": "planet_system.v1",
+   "median_compile_ms": 75.335,
+   "plan_sha256": "ee03e168ec0bddb68db0d898a6d84f7e7c18ee707b741a26054a906c9c8b6f03",
+   "presentation_scale_permille": 100,
+   "proposal_bytes": 934,
+   "python_traced_peak_bytes": 313905,
+   "render": "NOT_RUN",
+   "reproducible": true,
+   "scenario": "space_planet",
+   "scene_bytes": 7582,
+   "scene_sha256": "f956737ff2139501359ff514765b760c7ae7cae27c368e2ecf1774d46c9fee15",
+   "seed": 2099,
+   "view": "reveal"
+  },
+  {
+   "category": "transport",
+   "estimate": {
+    "instances": 49,
+    "keys": 0,
+    "output_bytes_limit": 67108864,
+    "pixel_samples": 512000,
+    "render_frames": 1,
+    "source_nodes": 31,
+    "timeline_frames": 8,
+    "triangles": 8032,
+    "unique_meshes": 16
+   },
+   "estimate_by_lod": {
+    "detail": {
+     "instances": 49,
+     "source_nodes": 31,
+     "triangles": 8032,
+     "unique_meshes": 16
+    },
+    "impostor": {
+     "instances": 11,
+     "source_nodes": 8,
+     "triangles": 112,
+     "unique_meshes": 6
+    },
+    "proxy": {
+     "instances": 22,
+     "source_nodes": 16,
+     "triangles": 940,
+     "unique_meshes": 10
+    }
+   },
+   "generator": "transport_corridor.v1",
+   "median_compile_ms": 76.752,
+   "plan_sha256": "d7a92622bb66d3c0fe08b36e6825860740b223d05100a67d30fabfd80cbef671",
+   "presentation_scale_permille": 100,
+   "proposal_bytes": 844,
+   "python_traced_peak_bytes": 508925,
+   "render": "NOT_RUN",
+   "reproducible": true,
+   "scenario": "transport_corridor",
+   "scene_bytes": 10557,
+   "scene_sha256": "8b274f9cc9f35cfc1efd2aae734666f3ca1dbfa18e603d619d9c4b946c4817b0",
+   "seed": 2099,
+   "view": "reveal"
+  },
+  {
+   "category": "characters",
+   "estimate": {
+    "instances": 31,
+    "keys": 0,
+    "output_bytes_limit": 67108864,
+    "pixel_samples": 512000,
+    "render_frames": 1,
+    "source_nodes": 49,
+    "timeline_frames": 8,
+    "triangles": 13624,
+    "unique_meshes": 31
+   },
+   "estimate_by_lod": {
+    "detail": {
+     "instances": 31,
+     "source_nodes": 49,
+     "triangles": 13624,
+     "unique_meshes": 31
+    },
+    "impostor": {
+     "instances": 5,
+     "source_nodes": 6,
+     "triangles": 40,
+     "unique_meshes": 5
+    },
+    "proxy": {
+     "instances": 15,
+     "source_nodes": 33,
+     "triangles": 1288,
+     "unique_meshes": 15
+    }
+   },
+   "generator": "character_mannequin.v1",
+   "median_compile_ms": 85.368,
+   "plan_sha256": "788d8f273619da557f6d80c9ac81395b27b8a9e5480255420374d524d9c5f82e",
+   "presentation_scale_permille": 1000,
+   "proposal_bytes": 735,
+   "python_traced_peak_bytes": 543248,
+   "render": "NOT_RUN",
+   "reproducible": true,
+   "scenario": "character_mannequin",
+   "scene_bytes": 13834,
+   "scene_sha256": "1d325cc03353cf2efe556c70d5099c9bc70b1c7315b37e115779776bd6207070",
+   "seed": 2099,
+   "view": "reveal"
+  }
+ ],
+ "composites": [
+  {
+   "category": "GOD MODE - THE AWAKENING OF 2099",
+   "chain": [
+    {
+     "base_revision_digest": "0687d44b55a359a7f9ae0271126175c510a2e3a76c17125a9530c6a656ab10b5",
+     "cost": {
+      "instances": 38,
+      "nodes": 29,
+      "triangles": 1328,
+      "unique_meshes": 14
+     },
+     "generator": "megacity_district.v1",
+     "instance_id": "district",
+     "layer": "structure",
+     "lod": "detail",
+     "plan_sha256": "a90bec986188c8cb19a83a6575c5f7df611901eb26b3a8156995cd98a439367c",
+     "request_sha256": "16b42a00c98034b705d1a5d1dfbd871aa11d0cdb2c46b5a81ba7d17dcd065e7b",
+     "revision_digest": "aa54334f187fd726bb3e5f817f49d66ff9a8f7017ce38dc1c0eef7c92cb88676"
+    },
+    {
+     "base_revision_digest": "aa54334f187fd726bb3e5f817f49d66ff9a8f7017ce38dc1c0eef7c92cb88676",
+     "cost": {
+      "instances": 9,
+      "nodes": 6,
+      "triangles": 108,
+      "unique_meshes": 4
+     },
+     "generator": "transport_corridor.v1",
+     "instance_id": "maglev",
+     "layer": "ground",
+     "lod": "impostor",
+     "plan_sha256": "c0fbe711c9096931b1baa4c4059889301a4f95fb5f1a28ee9785ab38ad358e9c",
+     "request_sha256": "72e7630e25b96da85206bc2a8aa290253cb325ee61407cf7f613516111ee0c6f",
+     "revision_digest": "3033edfb13a9240503a490a699b36c9c1fcc1a5b2c8945a8f85a455601f7619e"
+    },
+    {
+     "base_revision_digest": "3033edfb13a9240503a490a699b36c9c1fcc1a5b2c8945a8f85a455601f7619e",
+     "cost": {
+      "instances": 26,
+      "nodes": 21,
+      "triangles": 5064,
+      "unique_meshes": 11
+     },
+     "generator": "spacecraft.v1",
+     "instance_id": "ark",
+     "layer": "air",
+     "lod": "proxy",
+     "plan_sha256": "51ffd2e99958fd748f4f7427381f97454b74f8864944927705d5ba69b8fbafb8",
+     "request_sha256": "b56ec272a9dd7ff8ab14f3d691f95d9236bae5b4566f203b741ea790774b10a2",
+     "revision_digest": "2ebccfbea1837c700cad9f7f6e349612bcdd03affd297fc0ea4da264185ad2e0"
+    }
+   ],
+   "compose_ms": 177.2,
+   "composite": "god_mode_2099_awakening",
+   "estimate": {
+    "instances": 75,
+    "keys": 0,
+    "output_bytes_limit": 67108864,
+    "pixel_samples": 512000,
+    "render_frames": 1,
+    "source_nodes": 58,
+    "timeline_frames": 8,
+    "triangles": 6504,
+    "unique_meshes": 31
+   },
+   "material_reports": {
+    "ark:accent": {
+     "class": "gold",
+     "equivalence": "NOT_CLAIMED",
+     "lost_channels": []
+    },
+    "ark:engine": {
+     "class": "steel",
+     "equivalence": "NOT_CLAIMED",
+     "lost_channels": []
+    },
+    "ark:hull": {
+     "class": "titanium",
+     "equivalence": "NOT_CLAIMED",
+     "lost_channels": []
+    },
+    "ark:light": {
+     "class": "panel",
+     "equivalence": "NOT_CLAIMED",
+     "lost_channels": []
+    },
+    "ark:panel": {
+     "class": "carbon_fibre",
+     "equivalence": "NOT_CLAIMED",
+     "lost_channels": []
+    },
+    "district:accent": {
+     "class": "aluminium",
+     "equivalence": "NOT_CLAIMED",
+     "lost_channels": []
+    },
+    "district:ground": {
+     "class": "asphalt",
+     "equivalence": "NOT_CLAIMED",
+     "lost_channels": []
+    },
+    "district:light": {
+     "class": "neon",
+     "equivalence": "NOT_CLAIMED",
+     "lost_channels": []
+    },
+    "district:structure": {
+     "class": "concrete",
+     "equivalence": "NOT_CLAIMED",
+     "lost_channels": []
+    },
+    "maglev:accent": {
+     "class": "aluminium",
+     "equivalence": "NOT_CLAIMED",
+     "lost_channels": []
+    },
+    "maglev:deck": {
+     "class": "concrete",
+     "equivalence": "NOT_CLAIMED",
+     "lost_channels": []
+    },
+    "maglev:light": {
+     "class": "neon",
+     "equivalence": "NOT_CLAIMED",
+     "lost_channels": []
+    },
+    "maglev:structure": {
+     "class": "steel",
+     "equivalence": "NOT_CLAIMED",
+     "lost_channels": []
+    },
+    "maglev:vehicle": {
+     "class": "paint_gloss",
+     "equivalence": "NOT_CLAIMED",
+     "lost_channels": []
+    }
+   },
+   "plan_sha256": "51ffd2e99958fd748f4f7427381f97454b74f8864944927705d5ba69b8fbafb8",
+   "render": "NOT_RUN",
+   "reproducible": true,
+   "scene_bytes": 19241,
+   "scene_sha256": "2ebccfbea1837c700cad9f7f6e349612bcdd03affd297fc0ea4da264185ad2e0",
+   "seed": 2099
+  }
+ ],
+ "kind": "structural",
+ "limitations": "Pure Python compile timings with tracemalloc overhead on the host that ran them. No renderer, GPU, visual-quality or competitor comparison.",
+ "schema": "musitu.studio.benchmark-suite.v1",
+ "world": {
+  "camera_move_ms": 69.3,
+  "camera_move_rebuilt_tiles": 4,
+  "camera_move_reused_tiles": 5,
+  "category": "reusable persistent worlds",
+  "first_lod_assignment_ms": 136.2,
+  "full_build_ms": 376.4,
+  "reconstruct_ms": 107.1,
+  "reconstruction_identical": true,
+  "render": "NOT_RUN",
+  "revision_id": "c49b9246264dde2b41e38ae83da800ee8e3595f1c6d3c2e6138062861846a4a2",
+  "scenario": "world_reuse",
+  "tiles": 9,
+  "totals_after_lod": {
+   "instances": 108,
+   "source_nodes": 99,
+   "tiles": 9,
+   "triangles": 1988,
+   "unique_meshes": 60
+  },
+  "totals_all_detail": {
+   "instances": 360,
+   "source_nodes": 279,
+   "tiles": 9,
+   "triangles": 11988,
+   "unique_meshes": 144
+  }
+ }
+}

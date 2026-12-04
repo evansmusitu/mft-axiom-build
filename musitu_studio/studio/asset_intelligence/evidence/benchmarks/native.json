@@ -1,0 +1,1139 @@
+{
+ "cases": [
+  {
+   "category": "GOD MODE - THE AWAKENING OF 2099",
+   "estimate": {
+    "instances": 104,
+    "keys": 0,
+    "output_bytes_limit": 67108864,
+    "pixel_samples": 512000,
+    "render_frames": 1,
+    "source_nodes": 61,
+    "timeline_frames": 8,
+    "triangles": 2100,
+    "unique_meshes": 22
+   },
+   "estimated_triangles": 2100,
+   "failure_code": null,
+   "glb_semantic_reproducible": true,
+   "glb_semantic_sha256": "cfc835ed07d829f3d39c54b43a65b66092318d4a617908b5478eeea2cda0c289",
+   "image_statistics": {
+    "channels": [
+     {
+      "max": 205,
+      "mean_numerator": 4829560,
+      "min": 37
+     },
+     {
+      "max": 231,
+      "mean_numerator": 5220244,
+      "min": 42
+     },
+     {
+      "max": 241,
+      "mean_numerator": 5584835,
+      "min": 47
+     }
+    ],
+    "differing_denominator": 64000,
+    "differing_numerator": 38359,
+    "most_common_count": 25641,
+    "most_common_pixel": [
+     58,
+     58,
+     58
+    ],
+    "pixel_count": 64000,
+    "uniform": false
+   },
+   "max_peak_rss_kib": 402072,
+   "median_execute_cpu_seconds": 5.111,
+   "median_execute_wall_seconds": 3.11,
+   "median_seconds": {
+    "apply": 0.1781,
+    "export_glb": 0.177,
+    "render": 2.192,
+    "save_blend": 0.0051,
+    "total": 2.5605
+   },
+   "native_triangles": 2096,
+   "pixel_sha256": "54c0134cb5f49a990ae707e15cc5877fc1464336dc14a1b94185e29af2edc443",
+   "plan_sha256": "c2c3520d7ac62fdc90bbe1b8610e2f851a04bef9a6f8c71fe194eb1e6565447c",
+   "preview_byte_reproducible": true,
+   "preview_bytes": 61034,
+   "preview_sha256": "d612b97ce24c884aaea8b7f29f763ed97ed92fa29eb05e745820b6f54aef78b3",
+   "qualification": "LOCAL_NATIVE_RENDER_VERIFIED",
+   "render": {
+    "adaptive_threshold": 0.009999999776482582,
+    "color_depth": "8",
+    "color_mode": "RGB",
+    "denoiser": "OPENIMAGEDENOISE",
+    "device": "CPU",
+    "display_device": "sRGB",
+    "engine": "CYCLES",
+    "exposure": 0.0,
+    "file_format": "PNG",
+    "film_transparent": false,
+    "gamma": 1.0,
+    "look": "None",
+    "resolution": [
+     320,
+     200,
+     100
+    ],
+    "samples": 8,
+    "seed": 2099,
+    "threads": 2,
+    "threads_mode": "FIXED",
+    "use_adaptive_sampling": true,
+    "use_denoising": true,
+    "view_transform": "AgX"
+   },
+   "run_to_run_difference": {
+    "differing_pixels": 0,
+    "max_channel_delta": 0,
+    "pixel_count": 64000
+   },
+   "runs": 3,
+   "scenario": "god_mode_2099",
+   "scene_sha256": "364f70a3db5cfdb28e14d9d5ed47ae8315075732217c481f69dca3c39b5bfc52",
+   "state": "VERIFIED"
+  },
+  {
+   "category": "architecture",
+   "estimate": {
+    "instances": 86,
+    "keys": 0,
+    "output_bytes_limit": 67108864,
+    "pixel_samples": 512000,
+    "render_frames": 1,
+    "source_nodes": 37,
+    "timeline_frames": 8,
+    "triangles": 1592,
+    "unique_meshes": 17
+   },
+   "estimated_triangles": 1592,
+   "failure_code": null,
+   "glb_semantic_reproducible": true,
+   "glb_semantic_sha256": "c94271a864d14c210e91a107473a317cef49fa442c255664a5d7661dd6c44136",
+   "image_statistics": {
+    "channels": [
+     {
+      "max": 228,
+      "mean_numerator": 4279742,
+      "min": 7
+     },
+     {
+      "max": 216,
+      "mean_numerator": 4522598,
+      "min": 25
+     },
+     {
+      "max": 203,
+      "mean_numerator": 4767837,
+      "min": 26
+     }
+    ],
+    "differing_denominator": 64000,
+    "differing_numerator": 36651,
+    "most_common_count": 27349,
+    "most_common_pixel": [
+     58,
+     58,
+     58
+    ],
+    "pixel_count": 64000,
+    "uniform": false
+   },
+   "max_peak_rss_kib": 399124,
+   "median_execute_cpu_seconds": 4.63,
+   "median_execute_wall_seconds": 2.847,
+   "median_seconds": {
+    "apply": 0.1483,
+    "export_glb": 0.1629,
+    "render": 1.9686,
+    "save_blend": 0.0045,
+    "total": 2.2943
+   },
+   "native_triangles": 1572,
+   "pixel_sha256": "affa00386435b0737edeed4e46704ef8292625089df145c4da7f76fd870f596d",
+   "plan_sha256": "890f873bc823549bf302c9677a56c22f5867fb669ecd1d645566d2f4008ad523",
+   "preview_byte_reproducible": true,
+   "preview_bytes": 55785,
+   "preview_sha256": "ab8c4784200705f5be722d5410d48d53e968222c03e215cec6247ae678bf1e35",
+   "qualification": "LOCAL_NATIVE_RENDER_VERIFIED",
+   "render": {
+    "adaptive_threshold": 0.009999999776482582,
+    "color_depth": "8",
+    "color_mode": "RGB",
+    "denoiser": "OPENIMAGEDENOISE",
+    "device": "CPU",
+    "display_device": "sRGB",
+    "engine": "CYCLES",
+    "exposure": 0.0,
+    "file_format": "PNG",
+    "film_transparent": false,
+    "gamma": 1.0,
+    "look": "None",
+    "resolution": [
+     320,
+     200,
+     100
+    ],
+    "samples": 8,
+    "seed": 2099,
+    "threads": 2,
+    "threads_mode": "FIXED",
+    "use_adaptive_sampling": true,
+    "use_denoising": true,
+    "view_transform": "AgX"
+   },
+   "run_to_run_difference": {
+    "differing_pixels": 0,
+    "max_channel_delta": 0,
+    "pixel_count": 64000
+   },
+   "runs": 3,
+   "scenario": "architecture_tower",
+   "scene_sha256": "aaa07a2dc341ea0be42a9f7c7cef86b4e8f719a70a81615dff501943bccd0a94",
+   "state": "VERIFIED"
+  },
+  {
+   "category": "architecture",
+   "estimate": {
+    "instances": 49,
+    "keys": 0,
+    "output_bytes_limit": 67108864,
+    "pixel_samples": 512000,
+    "render_frames": 1,
+    "source_nodes": 36,
+    "timeline_frames": 8,
+    "triangles": 4184,
+    "unique_meshes": 27
+   },
+   "estimated_triangles": 4184,
+   "failure_code": null,
+   "glb_semantic_reproducible": true,
+   "glb_semantic_sha256": "5d2aea7f931761e811ba84f51cd06b6d1aead5d5b65ddc243e9cc1d2f1d3b9ca",
+   "image_statistics": {
+    "channels": [
+     {
+      "max": 244,
+      "mean_numerator": 7523992,
+      "min": 33
+     },
+     {
+      "max": 241,
+      "mean_numerator": 7665507,
+      "min": 36
+     },
+     {
+      "max": 235,
+      "mean_numerator": 7845603,
+      "min": 41
+     }
+    ],
+    "differing_denominator": 64000,
+    "differing_numerator": 52914,
+    "most_common_count": 11086,
+    "most_common_pixel": [
+     58,
+     58,
+     58
+    ],
+    "pixel_count": 64000,
+    "uniform": false
+   },
+   "max_peak_rss_kib": 397800,
+   "median_execute_cpu_seconds": 6.304,
+   "median_execute_wall_seconds": 3.694,
+   "median_seconds": {
+    "apply": 0.1777,
+    "export_glb": 0.1723,
+    "render": 2.7859,
+    "save_blend": 0.0038,
+    "total": 3.1511
+   },
+   "native_triangles": 3972,
+   "pixel_sha256": "2eaa7c5211dbe1027de55f5c2debb31397cd311e0332e2b558b9f083e326dc46",
+   "plan_sha256": "5a290d367544bdb9ab750a429dde79c63448cdbdaa95a800d576fc595fb71e3b",
+   "preview_byte_reproducible": false,
+   "preview_bytes": 67402,
+   "preview_sha256": "925013caa0c0355c00b91890d7150ca396af170a011a0947e6b429d6647da4ca",
+   "qualification": "LOCAL_NATIVE_RENDER_VERIFIED",
+   "render": {
+    "adaptive_threshold": 0.009999999776482582,
+    "color_depth": "8",
+    "color_mode": "RGB",
+    "denoiser": "OPENIMAGEDENOISE",
+    "device": "CPU",
+    "display_device": "sRGB",
+    "engine": "CYCLES",
+    "exposure": 0.0,
+    "file_format": "PNG",
+    "film_transparent": false,
+    "gamma": 1.0,
+    "look": "None",
+    "resolution": [
+     320,
+     200,
+     100
+    ],
+    "samples": 8,
+    "seed": 2099,
+    "threads": 2,
+    "threads_mode": "FIXED",
+    "use_adaptive_sampling": true,
+    "use_denoising": true,
+    "view_transform": "AgX"
+   },
+   "run_to_run_difference": {
+    "differing_pixels": 1859,
+    "max_channel_delta": 10,
+    "pixel_count": 64000
+   },
+   "runs": 3,
+   "scenario": "architecture_interior",
+   "scene_sha256": "fdd3dd072c324c11786283fea1028de1e50d19cff2435af3b301c703a1f97399",
+   "state": "VERIFIED"
+  },
+  {
+   "category": "ecosystems",
+   "estimate": {
+    "instances": 35,
+    "keys": 0,
+    "output_bytes_limit": 67108864,
+    "pixel_samples": 512000,
+    "render_frames": 1,
+    "source_nodes": 36,
+    "timeline_frames": 8,
+    "triangles": 3426,
+    "unique_meshes": 35
+   },
+   "estimated_triangles": 3426,
+   "failure_code": null,
+   "glb_semantic_reproducible": true,
+   "glb_semantic_sha256": "7eade997daa74e55fa3ec8868c055cf87286972635a4d735c5ae9365ad1650d5",
+   "image_statistics": {
+    "channels": [
+     {
+      "max": 228,
+      "mean_numerator": 6844061,
+      "min": 14
+     },
+     {
+      "max": 226,
+      "mean_numerator": 7446571,
+      "min": 32
+     },
+     {
+      "max": 231,
+      "mean_numerator": 7896374,
+      "min": 34
+     }
+    ],
+    "differing_denominator": 64000,
+    "differing_numerator": 55274,
+    "most_common_count": 8726,
+    "most_common_pixel": [
+     58,
+     58,
+     58
+    ],
+    "pixel_count": 64000,
+    "uniform": false
+   },
+   "max_peak_rss_kib": 397436,
+   "median_execute_cpu_seconds": 5.702,
+   "median_execute_wall_seconds": 3.392,
+   "median_seconds": {
+    "apply": 0.2171,
+    "export_glb": 0.1801,
+    "render": 2.4559,
+    "save_blend": 0.0036,
+    "total": 2.8642
+   },
+   "native_triangles": 3234,
+   "pixel_sha256": "a3590596a12fe762757b3733a1f7816c6a1b2f9c01869d05ab7ccfeb7c4ef1d1",
+   "plan_sha256": "ce49290534687891e8c2dda6d3c8626b53259dbc267750cbeb6e3bbcf0e6b1cd",
+   "preview_byte_reproducible": true,
+   "preview_bytes": 71063,
+   "preview_sha256": "3aa93931c7b79ceb59ecca541852d8d0a3d883f41eea3729096c0f58ab173139",
+   "qualification": "LOCAL_NATIVE_RENDER_VERIFIED",
+   "render": {
+    "adaptive_threshold": 0.009999999776482582,
+    "color_depth": "8",
+    "color_mode": "RGB",
+    "denoiser": "OPENIMAGEDENOISE",
+    "device": "CPU",
+    "display_device": "sRGB",
+    "engine": "CYCLES",
+    "exposure": 0.0,
+    "file_format": "PNG",
+    "film_transparent": false,
+    "gamma": 1.0,
+    "look": "None",
+    "resolution": [
+     320,
+     200,
+     100
+    ],
+    "samples": 8,
+    "seed": 2099,
+    "threads": 2,
+    "threads_mode": "FIXED",
+    "use_adaptive_sampling": true,
+    "use_denoising": true,
+    "view_transform": "AgX"
+   },
+   "run_to_run_difference": {
+    "differing_pixels": 0,
+    "max_channel_delta": 0,
+    "pixel_count": 64000
+   },
+   "runs": 3,
+   "scenario": "ecosystem_terrain",
+   "scene_sha256": "cae06975e4e7e6415ba804ee8d3afb89ab50f356b4d0005050e58fcab9e6db60",
+   "state": "VERIFIED"
+  },
+  {
+   "category": "ecosystems",
+   "estimate": {
+    "instances": 73,
+    "keys": 0,
+    "output_bytes_limit": 67108864,
+    "pixel_samples": 512000,
+    "render_frames": 1,
+    "source_nodes": 28,
+    "timeline_frames": 8,
+    "triangles": 21520,
+    "unique_meshes": 13
+   },
+   "estimated_triangles": 21520,
+   "failure_code": null,
+   "glb_semantic_reproducible": true,
+   "glb_semantic_sha256": "72d394eb24ff4d905cdc903c8c40104e6d780da625d55c4a3f28e3e620bc335e",
+   "image_statistics": {
+    "channels": [
+     {
+      "max": 208,
+      "mean_numerator": 6334256,
+      "min": 30
+     },
+     {
+      "max": 220,
+      "mean_numerator": 7039807,
+      "min": 33
+     },
+     {
+      "max": 188,
+      "mean_numerator": 6928388,
+      "min": 20
+     }
+    ],
+    "differing_denominator": 64000,
+    "differing_numerator": 54850,
+    "most_common_count": 9150,
+    "most_common_pixel": [
+     58,
+     58,
+     58
+    ],
+    "pixel_count": 64000,
+    "uniform": false
+   },
+   "max_peak_rss_kib": 398900,
+   "median_execute_cpu_seconds": 5.656,
+   "median_execute_wall_seconds": 3.351,
+   "median_seconds": {
+    "apply": 0.1468,
+    "export_glb": 0.163,
+    "render": 2.4975,
+    "save_blend": 0.0043,
+    "total": 2.8196
+   },
+   "native_triangles": 20400,
+   "pixel_sha256": "7bf592176dc295ef8157e29df585f57de587bf8ca62f6474e9f801216e28c8ad",
+   "plan_sha256": "02d597b3f7778b4c0914fe8a6a6a25ccc2ff672d3cf97131aea44138e21ff93d",
+   "preview_byte_reproducible": true,
+   "preview_bytes": 70313,
+   "preview_sha256": "903b89d18d69144f37c1bd501e62ff3a8338452e170be28a8bb6106912900b95",
+   "qualification": "LOCAL_NATIVE_RENDER_VERIFIED",
+   "render": {
+    "adaptive_threshold": 0.009999999776482582,
+    "color_depth": "8",
+    "color_mode": "RGB",
+    "denoiser": "OPENIMAGEDENOISE",
+    "device": "CPU",
+    "display_device": "sRGB",
+    "engine": "CYCLES",
+    "exposure": 0.0,
+    "file_format": "PNG",
+    "film_transparent": false,
+    "gamma": 1.0,
+    "look": "None",
+    "resolution": [
+     320,
+     200,
+     100
+    ],
+    "samples": 8,
+    "seed": 2099,
+    "threads": 2,
+    "threads_mode": "FIXED",
+    "use_adaptive_sampling": true,
+    "use_denoising": true,
+    "view_transform": "AgX"
+   },
+   "run_to_run_difference": {
+    "differing_pixels": 0,
+    "max_channel_delta": 0,
+    "pixel_count": 64000
+   },
+   "runs": 3,
+   "scenario": "ecosystem_forest",
+   "scene_sha256": "ef98a9f8550e6a4c22a678f53696e3c6ca001b5c8e9e0154e39fb55fec2742da",
+   "state": "VERIFIED"
+  },
+  {
+   "category": "product visualization",
+   "estimate": {
+    "instances": 57,
+    "keys": 0,
+    "output_bytes_limit": 67108864,
+    "pixel_samples": 512000,
+    "render_frames": 1,
+    "source_nodes": 46,
+    "timeline_frames": 8,
+    "triangles": 7112,
+    "unique_meshes": 41
+   },
+   "estimated_triangles": 7112,
+   "failure_code": null,
+   "glb_semantic_reproducible": true,
+   "glb_semantic_sha256": "aa086bd02b4c6c54446d17c29663fef7d792124659280d4ed9db313b84eb1142",
+   "image_statistics": {
+    "channels": [
+     {
+      "max": 235,
+      "mean_numerator": 6449559,
+      "min": 0
+     },
+     {
+      "max": 244,
+      "mean_numerator": 6950675,
+      "min": 0
+     },
+     {
+      "max": 246,
+      "mean_numerator": 7582030,
+      "min": 0
+     }
+    ],
+    "differing_denominator": 64000,
+    "differing_numerator": 55357,
+    "most_common_count": 8643,
+    "most_common_pixel": [
+     58,
+     58,
+     58
+    ],
+    "pixel_count": 64000,
+    "uniform": false
+   },
+   "max_peak_rss_kib": 399112,
+   "median_execute_cpu_seconds": 6.553,
+   "median_execute_wall_seconds": 3.898,
+   "median_seconds": {
+    "apply": 0.2365,
+    "export_glb": 0.1886,
+    "render": 2.831,
+    "save_blend": 0.0042,
+    "total": 3.2691
+   },
+   "native_triangles": 7020,
+   "pixel_sha256": "4f7a142aea8b9ba264319e0047e6eaec5c416b543e7c0e5a487048bb900054e9",
+   "plan_sha256": "443189c4e217bd11a775174cac292f11da748a154a3f9ec2b301eb12695e5faf",
+   "preview_byte_reproducible": true,
+   "preview_bytes": 73640,
+   "preview_sha256": "2d3f91fe8223b26830ee599acd738d2db8b9ae3c6a2629e8263b523129cb5146",
+   "qualification": "LOCAL_NATIVE_RENDER_VERIFIED",
+   "render": {
+    "adaptive_threshold": 0.009999999776482582,
+    "color_depth": "8",
+    "color_mode": "RGB",
+    "denoiser": "OPENIMAGEDENOISE",
+    "device": "CPU",
+    "display_device": "sRGB",
+    "engine": "CYCLES",
+    "exposure": 0.0,
+    "file_format": "PNG",
+    "film_transparent": false,
+    "gamma": 1.0,
+    "look": "None",
+    "resolution": [
+     320,
+     200,
+     100
+    ],
+    "samples": 8,
+    "seed": 2099,
+    "threads": 2,
+    "threads_mode": "FIXED",
+    "use_adaptive_sampling": true,
+    "use_denoising": true,
+    "view_transform": "AgX"
+   },
+   "run_to_run_difference": {
+    "differing_pixels": 0,
+    "max_channel_delta": 0,
+    "pixel_count": 64000
+   },
+   "runs": 3,
+   "scenario": "product_machine",
+   "scene_sha256": "7f723c2be939910fe0ec511259f682efbfbae37c7b637b4e3e4633f10a300d9d",
+   "state": "VERIFIED"
+  },
+  {
+   "category": "product visualization",
+   "estimate": {
+    "instances": 44,
+    "keys": 0,
+    "output_bytes_limit": 67108864,
+    "pixel_samples": 512000,
+    "render_frames": 1,
+    "source_nodes": 26,
+    "timeline_frames": 8,
+    "triangles": 5270,
+    "unique_meshes": 14
+   },
+   "estimated_triangles": 5270,
+   "failure_code": null,
+   "glb_semantic_reproducible": true,
+   "glb_semantic_sha256": "816f516bff0ce361db5250a98b80085d91eab0804db3f9022a1920bbad718286",
+   "image_statistics": {
+    "channels": [
+     {
+      "max": 239,
+      "mean_numerator": 4334499,
+      "min": 38
+     },
+     {
+      "max": 229,
+      "mean_numerator": 4197826,
+      "min": 27
+     },
+     {
+      "max": 225,
+      "mean_numerator": 4103991,
+      "min": 11
+     }
+    ],
+    "differing_denominator": 64000,
+    "differing_numerator": 20031,
+    "most_common_count": 43969,
+    "most_common_pixel": [
+     58,
+     58,
+     58
+    ],
+    "pixel_count": 64000,
+    "uniform": false
+   },
+   "max_peak_rss_kib": 397192,
+   "median_execute_cpu_seconds": 3.781,
+   "median_execute_wall_seconds": 2.425,
+   "median_seconds": {
+    "apply": 0.1476,
+    "export_glb": 0.1566,
+    "render": 1.5558,
+    "save_blend": 0.0037,
+    "total": 1.8756
+   },
+   "native_triangles": 5074,
+   "pixel_sha256": "22d9d9ecf5fa9a4e7b513f95946b2b9b2b46fe1607ae2947cc8d85a685402e11",
+   "plan_sha256": "9d40337e20a99eac4e799f20db4045723326f2767f36a16307262559592c9f68",
+   "preview_byte_reproducible": true,
+   "preview_bytes": 52908,
+   "preview_sha256": "188497b5586d0f96b39cbd8d0c8d3c78b6937f8ea8a5fbc4121b1b4544ed139e",
+   "qualification": "LOCAL_NATIVE_RENDER_VERIFIED",
+   "render": {
+    "adaptive_threshold": 0.009999999776482582,
+    "color_depth": "8",
+    "color_mode": "RGB",
+    "denoiser": "OPENIMAGEDENOISE",
+    "device": "CPU",
+    "display_device": "sRGB",
+    "engine": "CYCLES",
+    "exposure": 0.0,
+    "file_format": "PNG",
+    "film_transparent": false,
+    "gamma": 1.0,
+    "look": "None",
+    "resolution": [
+     320,
+     200,
+     100
+    ],
+    "samples": 8,
+    "seed": 2099,
+    "threads": 2,
+    "threads_mode": "FIXED",
+    "use_adaptive_sampling": true,
+    "use_denoising": true,
+    "view_transform": "AgX"
+   },
+   "run_to_run_difference": {
+    "differing_pixels": 0,
+    "max_channel_delta": 0,
+    "pixel_count": 64000
+   },
+   "runs": 3,
+   "scenario": "product_spacecraft",
+   "scene_sha256": "17ceda4a156e65b6d67590a25dff585f3d368f077101be9de33d354001618bcc",
+   "state": "VERIFIED"
+  },
+  {
+   "category": "space",
+   "estimate": {
+    "instances": 16,
+    "keys": 0,
+    "output_bytes_limit": 67108864,
+    "pixel_samples": 512000,
+    "render_frames": 1,
+    "source_nodes": 21,
+    "timeline_frames": 8,
+    "triangles": 12546,
+    "unique_meshes": 16
+   },
+   "estimated_triangles": 12546,
+   "failure_code": null,
+   "glb_semantic_reproducible": true,
+   "glb_semantic_sha256": "2526684c30f88cacbf517ae53e094595631c8ac028273f38101eebdf8bf990f2",
+   "image_statistics": {
+    "channels": [
+     {
+      "max": 232,
+      "mean_numerator": 4174964,
+      "min": 48
+     },
+     {
+      "max": 239,
+      "mean_numerator": 4202056,
+      "min": 48
+     },
+     {
+      "max": 237,
+      "mean_numerator": 4217627,
+      "min": 47
+     }
+    ],
+    "differing_denominator": 64000,
+    "differing_numerator": 19259,
+    "most_common_count": 44741,
+    "most_common_pixel": [
+     58,
+     58,
+     58
+    ],
+    "pixel_count": 64000,
+    "uniform": false
+   },
+   "max_peak_rss_kib": 400648,
+   "median_execute_cpu_seconds": 3.764,
+   "median_execute_wall_seconds": 2.425,
+   "median_seconds": {
+    "apply": 0.1977,
+    "export_glb": 0.1709,
+    "render": 1.5093,
+    "save_blend": 0.0037,
+    "total": 1.8894
+   },
+   "native_triangles": 12290,
+   "pixel_sha256": "51b536de9b5365aeff81622f1ce54bdea6fa37b3ff37e2f42ad24396296a6ae6",
+   "plan_sha256": "ee03e168ec0bddb68db0d898a6d84f7e7c18ee707b741a26054a906c9c8b6f03",
+   "preview_byte_reproducible": true,
+   "preview_bytes": 53062,
+   "preview_sha256": "eb76a67787de57014f48726e17c969ba707fc2a357d029d6de46d499f0001dcc",
+   "qualification": "LOCAL_NATIVE_RENDER_VERIFIED",
+   "render": {
+    "adaptive_threshold": 0.009999999776482582,
+    "color_depth": "8",
+    "color_mode": "RGB",
+    "denoiser": "OPENIMAGEDENOISE",
+    "device": "CPU",
+    "display_device": "sRGB",
+    "engine": "CYCLES",
+    "exposure": 0.0,
+    "file_format": "PNG",
+    "film_transparent": false,
+    "gamma": 1.0,
+    "look": "None",
+    "resolution": [
+     320,
+     200,
+     100
+    ],
+    "samples": 8,
+    "seed": 2099,
+    "threads": 2,
+    "threads_mode": "FIXED",
+    "use_adaptive_sampling": true,
+    "use_denoising": true,
+    "view_transform": "AgX"
+   },
+   "run_to_run_difference": {
+    "differing_pixels": 0,
+    "max_channel_delta": 0,
+    "pixel_count": 64000
+   },
+   "runs": 3,
+   "scenario": "space_planet",
+   "scene_sha256": "f956737ff2139501359ff514765b760c7ae7cae27c368e2ecf1774d46c9fee15",
+   "state": "VERIFIED"
+  },
+  {
+   "category": "transport",
+   "estimate": {
+    "instances": 49,
+    "keys": 0,
+    "output_bytes_limit": 67108864,
+    "pixel_samples": 512000,
+    "render_frames": 1,
+    "source_nodes": 31,
+    "timeline_frames": 8,
+    "triangles": 8032,
+    "unique_meshes": 16
+   },
+   "estimated_triangles": 8032,
+   "failure_code": null,
+   "glb_semantic_reproducible": true,
+   "glb_semantic_sha256": "5c0f7f936d7d38ffc9b73b9184f8cfc952f909f5e1c9a30996f1b32dd5cf3638",
+   "image_statistics": {
+    "channels": [
+     {
+      "max": 237,
+      "mean_numerator": 6727450,
+      "min": 29
+     },
+     {
+      "max": 236,
+      "mean_numerator": 7220736,
+      "min": 32
+     },
+     {
+      "max": 238,
+      "mean_numerator": 7799115,
+      "min": 36
+     }
+    ],
+    "differing_denominator": 64000,
+    "differing_numerator": 57278,
+    "most_common_count": 6722,
+    "most_common_pixel": [
+     58,
+     58,
+     58
+    ],
+    "pixel_count": 64000,
+    "uniform": false
+   },
+   "max_peak_rss_kib": 397300,
+   "median_execute_cpu_seconds": 6.074,
+   "median_execute_wall_seconds": 3.575,
+   "median_seconds": {
+    "apply": 0.1455,
+    "export_glb": 0.1618,
+    "render": 2.7102,
+    "save_blend": 0.0037,
+    "total": 3.0285
+   },
+   "native_triangles": 7600,
+   "pixel_sha256": "72886f05708f8bb58900ac3a609befda9e627a30463d9761c2a5b918b8c06c23",
+   "plan_sha256": "d7a92622bb66d3c0fe08b36e6825860740b223d05100a67d30fabfd80cbef671",
+   "preview_byte_reproducible": false,
+   "preview_bytes": 64325,
+   "preview_sha256": "8f7b1e159cd1dca2d5fdcce9f322942b4034251278d8543a9b6060ebe159c4fd",
+   "qualification": "LOCAL_NATIVE_RENDER_VERIFIED",
+   "render": {
+    "adaptive_threshold": 0.009999999776482582,
+    "color_depth": "8",
+    "color_mode": "RGB",
+    "denoiser": "OPENIMAGEDENOISE",
+    "device": "CPU",
+    "display_device": "sRGB",
+    "engine": "CYCLES",
+    "exposure": 0.0,
+    "file_format": "PNG",
+    "film_transparent": false,
+    "gamma": 1.0,
+    "look": "None",
+    "resolution": [
+     320,
+     200,
+     100
+    ],
+    "samples": 8,
+    "seed": 2099,
+    "threads": 2,
+    "threads_mode": "FIXED",
+    "use_adaptive_sampling": true,
+    "use_denoising": true,
+    "view_transform": "AgX"
+   },
+   "run_to_run_difference": {
+    "differing_pixels": 9,
+    "max_channel_delta": 1,
+    "pixel_count": 64000
+   },
+   "runs": 3,
+   "scenario": "transport_corridor",
+   "scene_sha256": "8b274f9cc9f35cfc1efd2aae734666f3ca1dbfa18e603d619d9c4b946c4817b0",
+   "state": "VERIFIED"
+  },
+  {
+   "category": "characters",
+   "estimate": {
+    "instances": 31,
+    "keys": 0,
+    "output_bytes_limit": 67108864,
+    "pixel_samples": 512000,
+    "render_frames": 1,
+    "source_nodes": 49,
+    "timeline_frames": 8,
+    "triangles": 13624,
+    "unique_meshes": 31
+   },
+   "estimated_triangles": 13624,
+   "failure_code": null,
+   "glb_semantic_reproducible": true,
+   "glb_semantic_sha256": "3ef0e883f51c6e441a908d0836ead4cf2404f427bc8f4f104e7b129b995ee2b6",
+   "image_statistics": {
+    "channels": [
+     {
+      "max": 241,
+      "mean_numerator": 5145289,
+      "min": 20
+     },
+     {
+      "max": 233,
+      "mean_numerator": 5516917,
+      "min": 35
+     },
+     {
+      "max": 237,
+      "mean_numerator": 5937463,
+      "min": 34
+     }
+    ],
+    "differing_denominator": 64000,
+    "differing_numerator": 47786,
+    "most_common_count": 16214,
+    "most_common_pixel": [
+     58,
+     58,
+     58
+    ],
+    "pixel_count": 64000,
+    "uniform": false
+   },
+   "max_peak_rss_kib": 401980,
+   "median_execute_cpu_seconds": 5.258,
+   "median_execute_wall_seconds": 3.211,
+   "median_seconds": {
+    "apply": 0.2989,
+    "export_glb": 0.1964,
+    "render": 2.1573,
+    "save_blend": 0.0043,
+    "total": 2.6645
+   },
+   "native_triangles": 12788,
+   "pixel_sha256": "6467a993023dc70646e964db860053a2bc1484647acda1631f70fb7a7862638d",
+   "plan_sha256": "788d8f273619da557f6d80c9ac81395b27b8a9e5480255420374d524d9c5f82e",
+   "preview_byte_reproducible": true,
+   "preview_bytes": 59904,
+   "preview_sha256": "ce6bf3994996fc955164ca60ebfd23b04379da67c93f199789cbf74ca33fe271",
+   "qualification": "LOCAL_NATIVE_RENDER_VERIFIED",
+   "render": {
+    "adaptive_threshold": 0.009999999776482582,
+    "color_depth": "8",
+    "color_mode": "RGB",
+    "denoiser": "OPENIMAGEDENOISE",
+    "device": "CPU",
+    "display_device": "sRGB",
+    "engine": "CYCLES",
+    "exposure": 0.0,
+    "file_format": "PNG",
+    "film_transparent": false,
+    "gamma": 1.0,
+    "look": "None",
+    "resolution": [
+     320,
+     200,
+     100
+    ],
+    "samples": 8,
+    "seed": 2099,
+    "threads": 2,
+    "threads_mode": "FIXED",
+    "use_adaptive_sampling": true,
+    "use_denoising": true,
+    "view_transform": "AgX"
+   },
+   "run_to_run_difference": {
+    "differing_pixels": 0,
+    "max_channel_delta": 0,
+    "pixel_count": 64000
+   },
+   "runs": 3,
+   "scenario": "character_mannequin",
+   "scene_sha256": "1d325cc03353cf2efe556c70d5099c9bc70b1c7315b37e115779776bd6207070",
+   "state": "VERIFIED"
+  },
+  {
+   "category": "GOD MODE - THE AWAKENING OF 2099",
+   "estimate": {
+    "instances": 75,
+    "keys": 0,
+    "output_bytes_limit": 67108864,
+    "pixel_samples": 512000,
+    "render_frames": 1,
+    "source_nodes": 58,
+    "timeline_frames": 8,
+    "triangles": 6504,
+    "unique_meshes": 31
+   },
+   "estimated_triangles": 6504,
+   "failure_code": null,
+   "glb_semantic_reproducible": true,
+   "glb_semantic_sha256": "901ebd106a0bad1fc0bb6be22df30b9fc72fd53621fd555b8903d2ef5870ad05",
+   "image_statistics": {
+    "channels": [
+     {
+      "max": 239,
+      "mean_numerator": 4369634,
+      "min": 10
+     },
+     {
+      "max": 236,
+      "mean_numerator": 4684448,
+      "min": 19
+     },
+     {
+      "max": 240,
+      "mean_numerator": 4938403,
+      "min": 13
+     }
+    ],
+    "differing_denominator": 64000,
+    "differing_numerator": 37529,
+    "most_common_count": 26471,
+    "most_common_pixel": [
+     58,
+     58,
+     58
+    ],
+    "pixel_count": 64000,
+    "uniform": false
+   },
+   "max_peak_rss_kib": 402732,
+   "median_execute_cpu_seconds": 5.267,
+   "median_execute_wall_seconds": 4.126,
+   "median_seconds": {
+    "apply": 0.3137,
+    "export_glb": 0.2701,
+    "render": 2.7246,
+    "save_blend": 0.0052,
+    "total": 3.2668
+   },
+   "native_triangles": 6304,
+   "pixel_sha256": "150f876be88ccf0de20c765fdaa3dcb6566d6dfc4d85dd2c87640b88edcda802",
+   "plan_sha256": "51ffd2e99958fd748f4f7427381f97454b74f8864944927705d5ba69b8fbafb8",
+   "preview_byte_reproducible": true,
+   "preview_bytes": 59164,
+   "preview_sha256": "90cb37e7894adbb0c2462794a9dae8ff4abafde16f2c26a14adcda45c2af85ae",
+   "qualification": "LOCAL_NATIVE_RENDER_VERIFIED",
+   "render": {
+    "adaptive_threshold": 0.009999999776482582,
+    "color_depth": "8",
+    "color_mode": "RGB",
+    "denoiser": "OPENIMAGEDENOISE",
+    "device": "CPU",
+    "display_device": "sRGB",
+    "engine": "CYCLES",
+    "exposure": 0.0,
+    "file_format": "PNG",
+    "film_transparent": false,
+    "gamma": 1.0,
+    "look": "None",
+    "resolution": [
+     320,
+     200,
+     100
+    ],
+    "samples": 8,
+    "seed": 2099,
+    "threads": 2,
+    "threads_mode": "FIXED",
+    "use_adaptive_sampling": true,
+    "use_denoising": true,
+    "view_transform": "AgX"
+   },
+   "run_to_run_difference": {
+    "differing_pixels": 0,
+    "max_channel_delta": 0,
+    "pixel_count": 64000
+   },
+   "runs": 3,
+   "scenario": "god_mode_2099_awakening",
+   "scene_sha256": "2ebccfbea1837c700cad9f7f6e349612bcdd03affd297fc0ea4da264185ad2e0",
+   "state": "VERIFIED"
+  }
+ ],
+ "commercial_release": "NO_GO",
+ "environment": {
+  "blender": {
+   "archive_sha256": "b7d09d1aa7c346fed1e56390e815dbf1589d47324734fbad9e2007fe75ca0b8d",
+   "build_hash": "2f5ec98689b8",
+   "executable_sha256": "ea081285213e5e608131885fb35d2c5dbf986e7b1ed51c463f466639045a1355",
+   "executable_verified": true,
+   "release": "4.5.17 LTS",
+   "tree_verified": false,
+   "version": [
+    4,
+    5,
+    17
+   ]
+  },
+  "execution_mode": "CPU_ONLY",
+  "execution_scope": "OWNER_AUTHORIZED_LOCAL_SANDBOX_CPU",
+  "host": {
+   "logical_cpus": 2,
+   "machine": "x86_64",
+   "system": "Linux"
+  },
+  "load_average_after": [
+   2.05,
+   1.12,
+   0.97
+  ],
+  "load_average_before": [
+   0.33,
+   0.55,
+   0.79
+  ]
+ },
+ "gate5_accepted": false,
+ "gate6_accepted": false,
+ "independent_approvals": "0/12",
+ "kind": "native",
+ "limitations": "Measured on one shared 2-CPU sandbox with CPU Cycles at 320x200 and 8 samples through the fixed trusted backend. Renderer timings describe this host and this draft render profile only. Image statistics are descriptors, not quality scores. No GPU, no hosted worker, no competitor comparison.",
+ "reproducibility": {
+  "cases": 11,
+  "finding": "Two of eleven scenes (architecture_interior, transport_corridor) gave slightly different preview pixels on repeated runs of the same pinned binary and scene. An out-of-tree experiment on the interior scene showed the same with 1 or 2 threads and with the denoiser on or off, so neither setting is the cause; address-dependent ordering inside the renderer is a candidate that could not be tested here (personality(2) is not implemented in this sandbox). Preview digests are therefore never an acceptance criterion; structure is verified exactly and pixels with the tolerance in benchmark_suite.PREVIEW_TOLERANCE.",
+  "glb_semantic_reproducible_cases": 11,
+  "preview_byte_reproducible_cases": 9
+ },
+ "runs_per_case": 3,
+ "schema": "musitu.studio.benchmark-suite.v1"
+}
