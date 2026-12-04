@@ -1,0 +1,17 @@
+name: Store FORGE private R2 transport fixture qualification
+on:
+  push:
+    branches: [integration/musitu-store-forge-r2-transport-20261204]
+permissions:
+  contents: read
+jobs:
+  qualify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Test real Debian fixture and bounded storage transport with disposable provider boundary
+        working-directory: store/phase1/developer_portal/
+        run: python3 -m unittest -v test_forge_private_quarantine_transport.py
