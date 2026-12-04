@@ -9,7 +9,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   qualify:
-    if: github.repository == 'evansmusitu/mft-axiom-build' && github.ref == 'refs/heads/integration/musitu-store-forge-identity-20261201' && github.actor == 'evansmusitu' && github.actor_id == '285482095' && github.triggering_actor == 'evansmusitu' && github.run_attempt == 1 && github.event.head_commit.message == 'Qualify disabled FORGE deployment rollback and ingress'
+    if: github.repository == 'evansmusitu/mft-axiom-build' && github.ref == 'refs/heads/integration/musitu-store-forge-identity-20261201' && github.actor == 'evansmusitu' && github.actor_id == '285482095' && github.triggering_actor == 'evansmusitu' && github.run_attempt == 1 && github.event.head_commit.message == 'Qualify disabled FORGE deployment using established ingress probe'
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     environment: forge-private-credential-transfer
@@ -74,11 +74,15 @@ jobs:
           def ingress(v):
               cases=[('/', 'GET',None),('/__forge-owner-qualification','GET',None),('/v1/forge/token','POST',b'{"assertion":"invalid"}'),('/v1/forge/admissions','POST',b'{}'),('/v1/forge/admissions/12345678-1234-4234-9234-123456789abc','GET',None),('/v1/forge/admissions/12345678-1234-4234-9234-123456789abc/artifact','PUT',b'{}')]
               for path,method,data in cases:
-                  q=urllib.request.Request('https://'+host+path,method=method,data=data,headers={'Content-Type':'application/json','Accept':'application/json'})
-                  try:
-                      with opener.open(q,timeout=10) as r:s,raw,h=r.status,r.read(4096),r.headers
-                  except urllib.error.HTTPError as e:s,raw,h=e.code,e.read(4096),e.headers
-                  exact=s==503 and raw==b'{"error":"ingress_denied"}' and h.get('cache-control')=='no-store' and h.get('x-content-type-options')=='nosniff'
+                  q=urllib.request.Request('https://'+host+path,method=method,data=data,headers={'Content-Type':'application/json','Accept':'application/json','User-Agent':'MUSITU-FORGE-Qualification/1.0'})
+                  for attempt in range(3):
+                      try:
+                          with opener.open(q,timeout=10) as r:s,raw,h=r.status,r.read(4096),r.headers
+                      except urllib.error.HTTPError as e:s,raw,h=e.code,e.read(4096),e.headers
+                      exact=s==503 and raw==b'{"error":"ingress_denied"}' and h.get('cache-control')=='no-store' and h.get('x-content-type-options')=='nosniff'
+                      if exact or s==403:break
+                      time.sleep(2)
+                  if not exact:print(json.dumps({'ingress_status':s,'edge_challenge':h.get('cf-mitigated')=='challenge','is_json':str(h.get('content-type','')).startswith('application/json'),'body_sha256':hashlib.sha256(raw).hexdigest()}))
                   print(json.dumps({'version':v,'path':path,'method':method,'status':s,'exact_denial':exact}))
                   assert exact
           def switch(before,target):
