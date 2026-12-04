@@ -80,6 +80,25 @@ class LocalPrivateArtifactsTests(unittest.TestCase):
 
 
 class IsolatedBlenderBridgeTests(unittest.TestCase):
+    def test_cpu_bridge_rejects_mismatched_gpu_ticket_without_execution(self):
+        class WrongTicket:
+            provider_guard=object()
+            def __init__(self): self.calls=[];self.quarantined=False
+            def claim(self,**kw):
+                self.calls.append(kw)
+                return {"job":{"tenant":"tenantA","id":"job1","device":"GPU","gpu_type":"T4"},"fence":"offline"}
+            def mark_dispatch_uncertain(self,**kw):self.quarantined=True
+        with tempfile.TemporaryDirectory() as p:
+            root=Path(p); fake=root/"never-run";fake.write_text("not an executable script");fake.chmod(0o700)
+            ledger=WrongTicket()
+            def no_input(_): raise AssertionError("MUST_NOT_READ_INPUT_OR_START_RENDER")
+            bridge=IsolatedBlenderBridge(ledger=ledger,blender=fake,input_resolver=no_input,
+                isolation_guard=lambda:True,artifact_store=None,work_root=root,repo_root=root)
+            with self.assertRaisesRegex(GateClosed,"CPU_BRIDGE_DEVICE_MISMATCH"):
+                bridge.run_one()
+            self.assertEqual((ledger.calls[0]["device"],ledger.calls[0]["gpu_type"]),("CPU",None))
+            self.assertTrue(ledger.quarantined)
+
     def test_external_sandbox_required_before_any_ledger_claim(self):
         class NoClaim:
             def claim(self,**kw):

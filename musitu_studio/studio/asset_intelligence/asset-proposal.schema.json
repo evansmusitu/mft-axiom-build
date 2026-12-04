@@ -1,0 +1,16 @@
+{
+  "$schema":"https://json-schema.org/draft/2020-12/schema",
+  "$id":"urn:musitu:studio:asset-proposal:v1",
+  "type":"object","additionalProperties":false,
+  "required":["schema","base_revision_digest","generator_asset","instance_id","material_assets","rows","columns","spacing_m","seed","lod","origin_m"],
+  "properties":{
+    "schema":{"const":"musitu.studio.asset-proposal.v1"},
+    "base_revision_digest":{"type":"string","pattern":"^[0-9a-f]{64}$","maxLength":64},
+    "generator_asset":{"type":"string","pattern":"^[0-9a-f]{64}$","maxLength":64},
+    "instance_id":{"type":"string","pattern":"^[A-Za-z][A-Za-z0-9_-]{0,47}$","maxLength":48},
+    "material_assets":{"type":"array","minItems":2,"maxItems":2,"items":{"type":"string","pattern":"^[0-9a-f]{64}$","maxLength":64}},
+    "rows":{"type":"integer","minimum":1,"maximum":6},"columns":{"type":"integer","minimum":1,"maximum":8},
+    "spacing_m":{"type":"integer","minimum":4,"maximum":20},"seed":{"type":"integer","minimum":0,"maximum":4294967295},
+    "lod":{"enum":["proxy","detail"]},"origin_m":{"type":"array","minItems":3,"maxItems":3,"items":{"type":"number","minimum":-1000,"maximum":1000}}
+  }
+}

@@ -1,0 +1,227 @@
+{
+  "schema": "musitu.blender.scene.v2",
+  "version": "2.0.0",
+  "scene_id": "orbit_reveal",
+  "seed": 2099,
+  "fps": {
+    "num": 24,
+    "den": 1
+  },
+  "end_tick": 8,
+  "materials": [
+    {
+      "id": "alloy",
+      "op": "principled.v1",
+      "base_color": [
+        0.04,
+        0.08,
+        0.12
+      ],
+      "metallic": 0.8,
+      "roughness": 0.3,
+      "emission_color": [
+        0,
+        0,
+        0
+      ],
+      "emission_strength": 0
+    },
+    {
+      "id": "glow",
+      "op": "principled.v1",
+      "base_color": [
+        0.04,
+        0.4,
+        0.6
+      ],
+      "metallic": 0,
+      "roughness": 0.4,
+      "emission_color": [
+        0.01,
+        0.4,
+        0.8
+      ],
+      "emission_strength": 2
+    }
+  ],
+  "nodes": [
+    {
+      "id": "root",
+      "op": "group.v1",
+      "parent": null,
+      "translation_m": [
+        0,
+        0,
+        0
+      ],
+      "rotation_xyzw": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "id": "tower",
+      "op": "box.v1",
+      "parent": "root",
+      "translation_m": [
+        0,
+        0,
+        1
+      ],
+      "rotation_xyzw": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "dimensions_m": [
+        1,
+        1,
+        2
+      ],
+      "material": "alloy"
+    },
+    {
+      "id": "district",
+      "op": "grid_instances.v1",
+      "parent": "root",
+      "translation_m": [
+        -3,
+        -3,
+        0
+      ],
+      "rotation_xyzw": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "prototype": "tower",
+      "count_x": 3,
+      "count_y": 3,
+      "spacing_m": [
+        3,
+        3
+      ]
+    },
+    {
+      "id": "ring",
+      "op": "torus.v1",
+      "parent": "root",
+      "translation_m": [
+        0,
+        0,
+        3
+      ],
+      "rotation_xyzw": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "major_radius_m": 1.8,
+      "minor_radius_m": 0.12,
+      "material": "glow"
+    }
+  ],
+  "lights": [
+    {
+      "id": "key",
+      "op": "area.v1",
+      "location_m": [
+        4,
+        -5,
+        8
+      ],
+      "target_m": [
+        0,
+        0,
+        1
+      ],
+      "power_w": 900,
+      "size_m": 4,
+      "color": [
+        0.7,
+        0.85,
+        1
+      ]
+    }
+  ],
+  "cameras": [
+    {
+      "id": "camera_a",
+      "op": "perspective.v1",
+      "location_m": [
+        8,
+        -10,
+        6
+      ],
+      "target_m": [
+        0,
+        0,
+        1
+      ],
+      "lens_mm": 35
+    }
+  ],
+  "tracks": [
+    {
+      "target": "ring",
+      "property": "translation_m",
+      "interpolation": "LINEAR",
+      "keys": [
+        {
+          "tick": 0,
+          "value": [
+            0,
+            0,
+            3
+          ]
+        },
+        {
+          "tick": 7,
+          "value": [
+            0,
+            0,
+            3.2
+          ]
+        }
+      ]
+    }
+  ],
+  "shots": [
+    {
+      "id": "reveal",
+      "camera": "camera_a",
+      "start_tick": 0,
+      "end_tick": 8
+    }
+  ],
+  "output_requests": [
+    "blend",
+    "glb",
+    "preview_png"
+  ]
+}

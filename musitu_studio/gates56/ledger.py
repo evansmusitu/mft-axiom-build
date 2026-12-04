@@ -19,6 +19,7 @@ ACTIVE = frozenset(("QUEUED", "RUNNING", "CANCEL_REQUESTED", "NEEDS_REVIEW"))
 TERMINAL = frozenset(("COMPLETED", "FAILED", "CANCELED"))
 ALLOWED = ACTIVE | TERMINAL
 MAX_ATTEMPTS = 2
+_MISSING = object()
 
 
 class GateClosed(RuntimeError):
@@ -42,6 +43,7 @@ class VerifiedProviderCap:
     remaining_cents: int
     checked_unix: int
     hard_enforced: bool
+    workspace: str | None = None
 
 
 class StudioG56Ledger:
@@ -53,9 +55,10 @@ class StudioG56Ledger:
 
     def __init__(self, db_path, *, provider_guard=None, authorization=None, now=None,
                  cost_verifier=None, termination_verifier=None, artifact_verifier=None,
-                 quote_verifier=None):
+                 quote_verifier=None, expected_workspace=None):
         self.db_path = Path(db_path)
         self.provider_guard = provider_guard
+        self.expected_workspace = expected_workspace
         self.authorization = authorization
         self.cost_verifier = cost_verifier
         self.termination_verifier = termination_verifier
@@ -65,6 +68,9 @@ class StudioG56Ledger:
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         with self._connection() as db:
             db.execute("PRAGMA journal_mode=WAL")
+            existing = {row[1] for row in db.execute("PRAGMA table_info(g56_jobs)")}
+            if existing and not {"device", "gpu_type"} <= existing:
+                raise GateClosed("EXPLICIT_HARDWARE_SCHEMA_MIGRATION_REQUIRED")
             db.executescript("""
                 CREATE TABLE IF NOT EXISTS g56_control (
                   id INTEGER PRIMARY KEY CHECK(id=1),
@@ -85,6 +91,9 @@ class StudioG56Ledger:
                   project TEXT NOT NULL,
                   submission_key TEXT NOT NULL,
                   payload_sha256 TEXT NOT NULL CHECK(length(payload_sha256)=64),
+                  device TEXT NOT NULL CHECK(device IN ('CPU','GPU')),
+                  gpu_type TEXT CHECK((device='CPU' AND gpu_type IS NULL) OR
+                                      (device='GPU' AND gpu_type IS 'T4')),
                   state TEXT NOT NULL CHECK(state IN
                     ('QUEUED','RUNNING','CANCEL_REQUESTED','NEEDS_REVIEW',
                      'COMPLETED','FAILED','CANCELED')),
@@ -161,8 +170,13 @@ class StudioG56Ledger:
         if self.provider_guard is None:
             raise GateClosed("PROVIDER_HARD_BUDGET_NOT_VERIFIED")
         cap = self.provider_guard()
-        if not isinstance(cap, VerifiedProviderCap) or not cap.hard_enforced:
+        if not isinstance(cap, VerifiedProviderCap) or cap.hard_enforced is not True:
             raise GateClosed("PROVIDER_HARD_BUDGET_NOT_VERIFIED")
+        if (not isinstance(self.expected_workspace, str) or
+                not 1 <= len(self.expected_workspace) <= 128 or
+                self.expected_workspace.strip() != self.expected_workspace or
+                cap.workspace != self.expected_workspace):
+            raise GateClosed("PROVIDER_WORKSPACE_NOT_VERIFIED")
         if (cap.provider != "MODAL" or not cap.control_id or
                 isinstance(cap.monthly_cap_cents, bool) or
                 isinstance(cap.remaining_cents, bool) or
@@ -170,7 +184,9 @@ class StudioG56Ledger:
                 not isinstance(cap.remaining_cents, int) or
                 cap.monthly_cap_cents <= 0 or
                 cap.remaining_cents < minimum_cents or
-                abs(self.now() - cap.checked_unix) > 60):
+                cap.remaining_cents > cap.monthly_cap_cents or
+                type(cap.checked_unix) is not int or
+                not 0 <= self.now() - cap.checked_unix <= 60):
             raise GateClosed("PROVIDER_BUDGET_STALE_OR_INSUFFICIENT")
         return cap
 
@@ -230,7 +246,9 @@ class StudioG56Ledger:
           COALESCE(SUM(CASE WHEN state IN ('QUEUED','RUNNING','CANCEL_REQUESTED',
                     'NEEDS_REVIEW') THEN reserved_cents
             ELSE COALESCE(charged_cents,0) END),0) AS cents
-          FROM g56_jobs WHERE tenant=? AND created>=?""",(tenant,since)).fetchone()
+          FROM g56_jobs WHERE tenant=? AND (
+            state IN ('QUEUED','RUNNING','CANCEL_REQUESTED','NEEDS_REVIEW')
+            OR updated>=?)""",(tenant,since)).fetchone()
         return row["cents"]
 
     def _credit_usage(self, db, tenant):
@@ -253,9 +271,17 @@ class StudioG56Ledger:
         if not isinstance(text,str) or len(text)!=64 or any(c not in "0123456789abcdef" for c in text):
             raise ValueError("INVALID_SHA256")
 
+    @staticmethod
+    def _validate_device(device, gpu_type):
+        if not ((device == "CPU" and gpu_type is None) or
+                (device == "GPU" and gpu_type == "T4")):
+            raise GateClosed("INVALID_MODAL_RENDER_DEVICE")
+
     def submit(self, *, tenant, project, submission_key, payload_sha256,
-               max_cost_cents, credit_units, max_attempts=1):
+               max_cost_cents, credit_units, max_attempts=1,
+               device=None, gpu_type=_MISSING):
         """Atomic reservation. Idempotency key scoped to tenant and payload."""
+        self._validate_device(device, gpu_type)
         self._validate_sha(payload_sha256)
         if not all(isinstance(s,str) and 1<=len(s)<=128 for s in (tenant,project,submission_key)):
             raise ValueError("INVALID_IDENTITY_OR_KEY")
@@ -271,6 +297,7 @@ class StudioG56Ledger:
             if old:
                 if any((old[k]!=v for k,v in (
                     ("project",project),("payload_sha256",payload_sha256),
+                    ("device",device),("gpu_type",gpu_type),
                     ("reserved_cents",max_cost_cents),("credit_hold",credit_units),
                     ("max_attempts",max_attempts)))):
                     raise Conflict("IDEMPOTENCY_KEY_PAYLOAD_CONFLICT")
@@ -279,7 +306,7 @@ class StudioG56Ledger:
             # Quote verifier must independently bound ALL attempts + retries.
             if (self.quote_verifier is None or
                 self.quote_verifier(tenant,project,payload_sha256,
-                                    max_cost_cents,max_attempts) is not True):
+                                    max_cost_cents,max_attempts,device,gpu_type) is not True):
                 raise GateClosed('PROVIDER_WORST_CASE_QUOTE_REQUIRED')
             cap=self._admit_open(db,max_cost_cents)
             if (self._provider_outstanding_reservations(db)+max_cost_cents>
@@ -300,10 +327,10 @@ class StudioG56Ledger:
                 raise GateClosed("INSUFFICIENT_VERIFIED_CREDITS")
             jid="G56_"+secrets.token_hex(16)
             db.execute("""INSERT INTO g56_jobs(
-              id,tenant,project,submission_key,payload_sha256,state,reserved_cents,
+              id,tenant,project,submission_key,payload_sha256,device,gpu_type,state,reserved_cents,
               credit_hold,max_attempts,created,updated)
-              VALUES(?,?,?,?,?,'QUEUED',?,?,?,?,?)""",
-              (jid,tenant,project,submission_key,payload_sha256,max_cost_cents,
+              VALUES(?,?,?,?,?,?,?,'QUEUED',?,?,?,?,?)""",
+              (jid,tenant,project,submission_key,payload_sha256,device,gpu_type,max_cost_cents,
                credit_units,max_attempts,now,now))
             self._event(db,jid,"RESERVED",f"cap_ref={cap.control_id[:64]}")
             return dict(db.execute("SELECT * FROM g56_jobs WHERE id=?",(jid,)).fetchone())
@@ -319,16 +346,17 @@ class StudioG56Ledger:
             if not row:raise GateClosed("JOB_NOT_IN_TENANT")
             return dict(row)
 
-    def claim(self, *, worker, lease_seconds=120):
+    def claim(self, *, worker, lease_seconds=120, device=None, gpu_type=_MISSING):
         """Fenced claim. A lost worker becomes NEEDS_REVIEW, never auto-retried."""
+        self._validate_device(device, gpu_type)
         if not isinstance(worker,str) or not 1<=len(worker)<=100:
             raise ValueError("INVALID_WORKER")
         if not isinstance(lease_seconds,int) or not 10<=lease_seconds<=600:
             raise ValueError("INVALID_LEASE")
         with self._write() as db:
             self._admit_open(db)
-            row=db.execute("""SELECT * FROM g56_jobs WHERE state='QUEUED'
-                           ORDER BY created,id LIMIT 1""").fetchone()
+            row=db.execute("""SELECT * FROM g56_jobs WHERE state='QUEUED' AND device=? AND gpu_type IS ?
+                           ORDER BY created,id LIMIT 1""", (device,gpu_type)).fetchone()
             if not row:return None
             # Require a fresh provider cap before each chargeable attempt.
             cap=self._cap(row["reserved_cents"])

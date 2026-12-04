@@ -70,10 +70,10 @@ function fixture({ budget = false, quote = false, binding = false } = {}) {
                   project = 'projectA', state = 'QUEUED', attempts = 0, fence = null,
                   lease = null, provider = null, progress = 0 } = {}) {
     db.prepare(`INSERT INTO g56_do_jobs
-      (id,tenant,project,submission_key,payload_sha256,state,reserved_cents,
+      (id,tenant,project,submission_key,payload_sha256,device,gpu_type,state,reserved_cents,
        credit_hold,max_attempts,attempts,current_fence,lease_until,
        provider_call_id,progress,created,updated)
-      VALUES(?,?, ?, ?, ?, ?,60,3,2,?,?,?,?,?,900,900)`)
+      VALUES(?,?, ?, ?, ?,'GPU','T4',?,60,3,2,?,?,?,?,?,900,900)`)
       .run(jid,tenant,project,key,'a'.repeat(64),state,attempts,fence,lease,provider,progress);
   }
   const user = (tenant = 'tenantA', project = 'projectA', role='owner') => ({ tenant, project, role, signed: true });
@@ -259,7 +259,7 @@ function submitArgs({ principal = {tenant:'tenantA',project:'projectA',role:'own
                       tenant='tenantA', key='key1', cost=60, credits=3,
                       hash='a'.repeat(64), attempts=2 } = {}) {
   return {principal,tenant,project:'projectA',submissionKey:key,
-          payloadSha256:hash,maxCostCents:cost,creditUnits:credits,maxAttempts:attempts};
+          payloadSha256:hash,maxCostCents:cost,creditUnits:credits,maxAttempts:attempts,device:'GPU',gpuType:'T4'};
 }
 
 test('admission fails closed without budget, workspace binding or quote proof', () => {
@@ -391,16 +391,16 @@ test('fenced claim requires authenticated worker, budget, and denies repeat clai
   const f=fixture({budget:true,binding:true,quote:true});
   approveAdmission(f.db);
   const job=f.controller.submit(submitArgs());
-  assert.throws(() => f.controller.claim({proof:null,workerId:'workerCPU'}),
+  assert.throws(() => f.controller.claim({proof:null,workerId:'workerCPU',device:'GPU',gpuType:'T4'}),
                 /WORKER_CLAIM_NOT_VERIFIED/);
-  const first=f.controller.claim({proof:'local-private-worker',workerId:'workerCPU',leaseSeconds:30});
+  const first=f.controller.claim({proof:'local-private-worker',workerId:'workerCPU',leaseSeconds:30,device:'GPU',gpuType:'T4'});
   assert.equal(first.job_id,job.job_id);
   assert.match(first.fence,/^[A-Fa-f0-9-]{30,}$/);
   assert.equal(f.row(job.job_id).state,'RUNNING');
   assert.equal(f.row(job.job_id).attempts,1);
-  assert.equal(f.controller.claim({proof:'local-private-worker',workerId:'workerCPU'}),null);
+  assert.equal(f.controller.claim({proof:'local-private-worker',workerId:'workerCPU',device:'GPU',gpuType:'T4'}),null);
   f.controller.emergencyStop({proof:'approved-private-maintainer'});
-  assert.throws(() => f.controller.claim({proof:'local-private-worker',workerId:'workerCPU'}),
+  assert.throws(() => f.controller.claim({proof:'local-private-worker',workerId:'workerCPU',device:'GPU',gpuType:'T4'}),
                 /STUDIO_COMPUTE_KILL_SWITCH_ON/);
   assert.equal(f.row(job.job_id).credit_charge,null);
 });
@@ -411,7 +411,7 @@ test('a second tenant cannot claim while another provider attempt may still be l
   f.seed({jid:'G56_ACTIVE',tenant:'tenantA',key:'busy',state:'RUNNING',
           attempts:1,fence:'liveFence',lease:1100,provider:'fc-provider-active'});
   f.seed({jid:'G56_NEXT',tenant:'tenantB',key:'queuedNext'});
-  const next=f.controller.claim({proof:'local-private-worker',workerId:'workerCPU'});
+  const next=f.controller.claim({proof:'local-private-worker',workerId:'workerCPU',device:'GPU',gpuType:'T4'});
   assert.equal(next,null);
   assert.equal(f.row('G56_NEXT').state,'QUEUED');
   assert.equal(f.row('G56_NEXT').attempts,0);
@@ -427,7 +427,7 @@ test('expired and cancellation-uncertain prior work blocks fresh claims globally
             state:uncertainState,attempts:1,fence:'priorFence',
             lease:999,provider:'fc-ambiguous'});
     f.seed({jid:'G56_NEXT',tenant:'tenantB',key:'queuedNext'});
-    assert.equal(f.controller.claim({proof:'local-private-worker',workerId:'workerCPU'}),null);
+    assert.equal(f.controller.claim({proof:'local-private-worker',workerId:'workerCPU',device:'GPU',gpuType:'T4'}),null);
     assert.equal(f.row('G56_NEXT').state,'QUEUED');
     assert.equal(f.row('G56_NEXT').attempts,0);
     assert.equal(f.row('G56_UNCERTAIN').charged_cents,null);
@@ -435,7 +435,7 @@ test('expired and cancellation-uncertain prior work blocks fresh claims globally
     // Recovery is review, not an implicit provider-cancel or refund.
     if(uncertainState!=='NEEDS_REVIEW')
       f.controller.quarantineStale({proof:'approved-private-maintainer'});
-    assert.equal(f.controller.claim({proof:'local-private-worker',workerId:'workerCPU'}),null);
+    assert.equal(f.controller.claim({proof:'local-private-worker',workerId:'workerCPU',device:'GPU',gpuType:'T4'}),null);
     assert.equal(f.row('G56_NEXT').state,'QUEUED');
   }
 });
@@ -444,7 +444,7 @@ test('potential prior attempt is quarantined; never silently autoreties', () => 
   const f=fixture({budget:true,binding:true,quote:true});
   approveAdmission(f.db);
   f.seed({attempts:1, key:'retry-uncertain'});
-  assert.equal(f.controller.claim({proof:'local-private-worker',workerId:'workerCPU'}),null);
+  assert.equal(f.controller.claim({proof:'local-private-worker',workerId:'workerCPU',device:'GPU',gpuType:'T4'}),null);
   assert.equal(f.row().state,'NEEDS_REVIEW');
   assert.equal(f.row().reserved_cents,60);
   assert.equal(f.row().charged_cents,null);
@@ -462,4 +462,56 @@ test('fail closed without independent identity, worker and maintenance adapters'
   assert.throws(() => untrusted.status({principal:f.user(),tenant:'tenantA',jid:'G56_A'}), /IDENTITY_NOT_VERIFIED/);
   assert.throws(() => untrusted.cancel({principal:f.user(),tenant:'tenantA',jid:'G56_A'}), /IDENTITY_NOT_VERIFIED/);
   assert.throws(() => untrusted.quarantineStale({proof:'approved-private-maintainer'}), /MAINTENANCE_AUTHORIZATION_REQUIRED/);
+});
+
+test('explicit hardware is required at submission: missing selection never reserves GPU', () => {
+  const f=fixture({budget:true,binding:true,quote:true});
+  approveAdmission(f.db);
+  const {device, gpuType, ...args}=submitArgs();
+  for (const missing of [{}, {device:'GPU'}, {gpuType:'T4'}, {device:'CPU'}]) {
+    assert.throws(()=>f.controller.submit({...args,...missing}), /INVALID_MODAL_RENDER_DEVICE/);
+    assert.equal(f.db.prepare('SELECT count(*) n FROM g56_do_jobs').get().n,0);
+    assert.equal(f.db.prepare('SELECT count(*) n FROM g56_do_events').get().n,0);
+  }
+});
+
+test('explicit hardware is required at claim: missing selection never claims a GPU job', () => {
+  const f=fixture({budget:true,binding:true,quote:true});
+  approveAdmission(f.db);
+  const job=f.controller.submit({...submitArgs(),device:'GPU',gpuType:'T4'});
+  for (const missing of [{}, {device:'GPU'}, {gpuType:'T4'}, {device:'CPU'}]) {
+    assert.throws(()=>f.controller.claim({proof:'local-private-worker',workerId:'workerCPU',...missing}), /INVALID_MODAL_RENDER_DEVICE/);
+    assert.equal(f.row(job.job_id).state,'QUEUED');
+    assert.equal(f.row(job.job_id).attempts,0);
+    assert.equal(f.db.prepare('SELECT count(*) n FROM g56_do_attempts').get().n,0);
+  }
+});
+
+test('unsettled holds survive UTC daily and monthly rollover', () => {
+  const f=fixture({budget:true,binding:true,quote:true});
+  approveAdmission(f.db);
+  f.setNow(Date.UTC(2026,10,30,23,59,59)/1000);
+  f.controller.submit(submitArgs({key:'old',cost:100,credits:0}));
+  f.setNow(Date.UTC(2026,11,1,0,0,1)/1000);
+  assert.throws(() => f.controller.submit(submitArgs({key:'new',cost:60,credits:0})), /TENANT_COST_CAP/);
+  assert.equal(f.db.prepare('SELECT count(*) n FROM g56_do_jobs').get().n,1);
+});
+
+test('late terminal settlement counts toward current-period tenant budget', () => {
+  const f=fixture({budget:true,binding:true,quote:true});
+  approveAdmission(f.db);
+  f.setNow(Date.UTC(2026,10,30,23,59,59)/1000);
+  const old=f.controller.submit(submitArgs({key:'old',cost:100,credits:0}));
+  f.setNow(Date.UTC(2026,11,1,0,0,1)/1000);
+  // Simulate independently reconciled terminal data only in disposable SQLite.
+  f.db.prepare("UPDATE g56_do_jobs SET state='FAILED',charged_cents=100,credit_charge=0,updated=? WHERE id=?").run(Date.UTC(2026,11,1,0,0,1)/1000,old.job_id);
+  assert.throws(() => f.controller.submit(submitArgs({key:'new',cost:60,credits:0})), /TENANT_COST_CAP/);
+});
+
+test('provider cap receipt cannot claim remaining balance above enforced cap', () => {
+  const f=fixture({budget:true,binding:true,quote:true});
+  approveAdmission(f.db);
+  f.setProviderRemaining(1001);
+  assert.throws(() => f.controller.submit(submitArgs()), /PROVIDER_HARD_BUDGET_NOT_VERIFIED/);
+  assert.equal(f.db.prepare('SELECT count(*) n FROM g56_do_jobs').get().n,0);
 });

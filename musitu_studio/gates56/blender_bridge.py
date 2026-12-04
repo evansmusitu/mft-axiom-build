@@ -149,12 +149,14 @@ class IsolatedBlenderBridge:
         authenticated provider billing and credit reconciliation occur.
         """
         self._preflight()
-        ticket=self.ledger.claim(worker=worker_id,lease_seconds=60)
+        ticket=self.ledger.claim(worker=worker_id,lease_seconds=60,device="CPU",gpu_type=None)
         if ticket is None:return None
         job=ticket["job"];fence=ticket["fence"]
         tenant=job["tenant"];jid=job["id"]
         proc=None
         try:
+            if job.get("device") != "CPU" or job.get("gpu_type") is not None or "gpu_type" not in job:
+                raise GateClosed("CPU_BRIDGE_DEVICE_MISMATCH")
             input_path=Path(self.input_resolver(job))
             if input_path.is_symlink() or not input_path.is_file():
                 raise GateClosed("IMMUTABLE_INPUT_NOT_FOUND")

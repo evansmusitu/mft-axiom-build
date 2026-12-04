@@ -1,0 +1,25 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {readFileSync,existsSync} from 'node:fs';
+import {AllInCoverageQueueController} from './all_in_coverage_queue.mjs';
+// The fallback allows the RED run to exercise the actual C10 public seam.
+import {UnifiedC11OfflineController as Controller} from './c11_unified_offline.mjs';
+const NOW=1796288400;
+function fixture(t){
+ const db=new DatabaseSync(':memory:');t.after(()=>db.close());db.exec(readFileSync(new URL('./durable_queue_schema.sql',import.meta.url),'utf8'));
+ const schema=new URL('./reconciliation_schema.sql',import.meta.url);if(existsSync(schema))db.exec(readFileSync(schema,'utf8'));
+ db.exec("INSERT INTO g56_do_tenants VALUES('tenantA',150,450,2,10); UPDATE g56_do_control SET killed=0");
+ const storage={sql:{exec(sql,...args){const s=db.prepare(sql);if(/^\s*(SELECT|PRAGMA)\b/i.test(sql))return s.all(...args);s.run(...args);return [];}},transactionSync(fn){db.exec('BEGIN IMMEDIATE');try{const x=fn();db.exec('COMMIT');return x;}catch(e){db.exec('ROLLBACK');throw e;}}};
+ const cap={provider:'MODAL',workspace:'offline-workspace',controlId:'synthetic-control',hardEnforced:true,monthlyCapCents:1000,remainingCents:1000,checkedUnix:NOW,payableCapCents:0,payableHardEnforced:true,coveredComputeOnly:true,coveredComputeHardEnforced:true,coverageExpiresUnix:NOW+3600,allInHardEnforced:true,storageCovered:true,delayedUsageCovered:true,cancellationCovered:true,providerRuntimeHardBounded:true,allInRemainingCents:1000,maxLiabilitySeconds:600};
+ let verified=true, privateVerified=true, now=NOW, readerReceipt;
+ const q=new Controller(storage,{authorizeUser:()=>true,authorizeProject:()=>true,authorizeClaim:()=>true,authorizeMaintenance:p=>p==='maintenance',readProviderCap:()=>({...cap,checkedUnix:now}),verifyWorstCaseQuote:()=>true,expectedWorkspace:'offline-workspace',now:()=>now,verifyFinalReceipt:(r)=>verified&&r.evidenceSha256==='e'.repeat(64),verifyPrivateArtifacts:()=>privateVerified,readFinalUsageV2:()=>readerReceipt});
+ let key=0;const submit=(device='CPU',gpuType=null)=>q.submit({principal:{},tenant:'tenantA',project:'projectA',submissionKey:'key'+(++key),payloadSha256:'a'.repeat(64),maxCostCents:60,creditUnits:2,device,gpuType});
+ const claim=(device='CPU',gpuType=null)=>q.claim({proof:{},workerId:'workerA',device,gpuType});
+ const start=(device='CPU',gpuType=null)=>{const job=submit(device,gpuType);const c=claim(device,gpuType);return {job,claim:c,receipt:{receiptId:'receipt'+key,provider:'MODAL',workspace:'offline-workspace',tenant:'tenantA',project:'projectA',jobId:job.job_id,fence:c.fence,attempt:1,payloadSha256:'a'.repeat(64),device,gpuType,providerCallId:'call'+key,terminalState:'FAILED',finalUsage:true,providerTerminated:true,allLiabilitiesSettled:true,payableCents:0,coveredCostCents:12,creditCharge:1,checkedUnix:now,evidenceSha256:'e'.repeat(64),artifacts:[]}}};
+ const settle=(receipt,proof='maintenance')=>q.reconcile({proof,receipt});
+ return {db,q,start,submit,claim,settle,setReader:r=>readerReceipt=r,setVerified:v=>verified=v,setPrivate:v=>privateVerified=v,advance:s=>now+=s,row:id=>db.prepare('SELECT * FROM g56_do_jobs WHERE id=?').get(id)};
+}
+test('trusted reader and canonical entry converge on one immutable settlement',t=>{const f=fixture(t);const {job,receipt}=f.start();f.setReader(receipt);const args={proof:'maintenance',tenant:receipt.tenant,jid:job.job_id,receiptId:receipt.receiptId};const first=f.q.reconcileFinalUsage(args);assert.equal(first.state,'FAILED');assert.deepEqual(f.settle(receipt),first);assert.deepEqual(f.q.reconcileFinalUsage(args),first);assert.equal(f.db.prepare('SELECT count(*) AS n FROM g56_do_settlements').get().n,1);f.setReader({...receipt,coveredCostCents:13});assert.throws(()=>f.q.reconcileFinalUsage(args),/CONFLICT/);});
+test('legacy shape, spoofed reader, payable proof and maintenance veto fail closed',t=>{const f=fixture(t);const {job,receipt}=f.start();const args={proof:'maintenance',tenant:receipt.tenant,jid:job.job_id,receiptId:receipt.receiptId};for(const r of [undefined,{terminal:'FAILED',receiptId:receipt.receiptId}, {...receipt,tenant:'tenantB'}, {...receipt,payableCents:1},{...receipt,terminalState:'COMPLETED'},{...receipt,evidenceSha256:'b'.repeat(64)}]){f.setReader(r);assert.throws(()=>f.q.reconcileFinalUsage(args));assert.equal(f.row(job.job_id).state,'RUNNING');}f.setReader(receipt);assert.throws(()=>f.q.reconcileFinalUsage({...args,proof:'bad'}),/MAINTENANCE/);assert.equal(f.db.prepare('SELECT count(*) AS n FROM g56_do_settlements').get().n,0);});
+test('reader settlement rolls back on persistence fault',t=>{const f=fixture(t);const {job,receipt}=f.start();f.setReader(receipt);f.db.exec("CREATE TRIGGER fail_settlement BEFORE INSERT ON g56_do_settlements BEGIN SELECT RAISE(ABORT,'injected fault'); END");assert.throws(()=>f.q.reconcileFinalUsage({proof:'maintenance',tenant:receipt.tenant,jid:job.job_id,receiptId:receipt.receiptId}),/injected fault/);assert.equal(f.row(job.job_id).state,'RUNNING');assert.equal(f.row(job.job_id).charged_cents,null);});

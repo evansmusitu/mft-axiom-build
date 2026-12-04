@@ -26,9 +26,9 @@ class DurableQueueSchemaTests(unittest.TestCase):
 
     def new_job(self, jid="G56_A", tenant="tenantA", key="submissionA"):
         self.db.execute("""INSERT INTO g56_do_jobs
-          (id,tenant,project,submission_key,payload_sha256,state,
+          (id,tenant,project,submission_key,payload_sha256,device,gpu_type,state,
            reserved_cents,credit_hold,max_attempts,created,updated)
-          VALUES(?,?,?,?,?,'QUEUED',60,3,2,1000,1000)""",
+          VALUES(?,?,?,?,?,'GPU','T4','QUEUED',60,3,2,1000,1000)""",
           (jid,tenant,"projectA",key,"a"*64))
 
     def test_separate_default_on_emergency_stop(self):
@@ -58,9 +58,30 @@ class DurableQueueSchemaTests(unittest.TestCase):
               (job_id,attempt_no,fence,worker_id,started)
               VALUES('G56_B',1,'fenceA','cpuB',1002)""")
 
+    def test_uncertain_terminal_transition_cannot_release_financial_holds(self):
+        for state in ("FAILED","CANCELED"):
+            with self.subTest(state=state):
+                jid="G56_"+state
+                self.new_job(jid=jid,key=state)
+                self.db.execute("UPDATE g56_do_jobs SET state='RUNNING' WHERE id=?", (jid,))
+                with self.assertRaises(sqlite3.IntegrityError):
+                    self.db.execute("UPDATE g56_do_jobs SET state=? WHERE id=?", (state,jid))
+                self.assertEqual(self.db.execute("SELECT state,charged_cents,credit_charge FROM g56_do_jobs WHERE id=?",(jid,)).fetchone(),("RUNNING",None,None))
+
+    def test_new_terminal_row_cannot_bypass_reservation_and_reconciliation(self):
+        for state in ("FAILED","CANCELED","COMPLETED"):
+            with self.subTest(state=state):
+                jid="G56_"+state
+                with self.assertRaises(sqlite3.IntegrityError):
+                    self.db.execute("""INSERT INTO g56_do_jobs
+                      (id,tenant,project,submission_key,payload_sha256,device,gpu_type,state,
+                       reserved_cents,credit_hold,max_attempts,created,updated)
+                      VALUES(?,'tenantA','projectA',?,?,'CPU',NULL,?,60,3,1,1000,1000)""",(jid,state,"a"*64,state))
+                self.assertIsNone(self.db.execute("SELECT state FROM g56_do_jobs WHERE id=?",(jid,)).fetchone())
+
     def test_terminal_states_are_not_reopened(self):
         self.new_job()
-        self.db.execute("UPDATE g56_do_jobs SET state='CANCELED' WHERE id='G56_A'")
+        self.db.execute("UPDATE g56_do_jobs SET state='CANCELED',charged_cents=0,credit_charge=0 WHERE id='G56_A'")
         with self.assertRaises(sqlite3.IntegrityError):
             self.db.execute("UPDATE g56_do_jobs SET state='QUEUED' WHERE id='G56_A'")
 
@@ -191,6 +212,16 @@ class DurableQueueSchemaTests(unittest.TestCase):
                       ("BAD_"+str(gpu_type), "tenantB",
                        "bad-"+str(device)+str(gpu_type), "b"*64,
                        device,gpu_type))
+
+    def test_schema_never_defaults_missing_hardware_to_gpu(self):
+        prefix = "INSERT INTO g56_do_jobs (id,tenant,project,submission_key,payload_sha256,state,reserved_cents,credit_hold,max_attempts,created,updated"
+        values = "VALUES(?,'tenantA','projectA',?,?,'QUEUED',60,3,2,1000,1000"
+        # Deliberately omit both fields, the GPU type, or the device.
+        for columns, extra_values in (("", ""), (",device", ",'GPU'"), (",gpu_type", ",'T4'")):
+            with self.subTest(columns=columns):
+                with self.assertRaises(sqlite3.IntegrityError):
+                    self.db.execute(prefix+columns+") "+values+extra_values+")", ("OMITTED"+columns,"omitted"+columns,"a"*64))
+        self.assertEqual(self.db.execute("SELECT count(*) FROM g56_do_jobs").fetchone()[0],0)
 
     def test_single_writer_lock_serializes_claims(self):
         other=sqlite3.connect(str(Path(self.work.name)/"queue.db"),

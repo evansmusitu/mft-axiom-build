@@ -130,6 +130,7 @@ export class G56DurableQueueController {
         !Number.isSafeInteger(cap.remainingCents) ||
         !Number.isSafeInteger(cap.checkedUnix) ||
         cap.monthlyCapCents <= 0 || cap.remainingCents < 0 ||
+        cap.remainingCents > cap.monthlyCapCents ||
         cap.checkedUnix > at || at-cap.checkedUnix > 60)
       throw new QueueGateClosed('PROVIDER_HARD_BUDGET_NOT_VERIFIED');
     return cap;
@@ -152,7 +153,9 @@ export class G56DurableQueueController {
     return this._row(`SELECT COALESCE(SUM(
       CASE WHEN state IN ('QUEUED','RUNNING','CANCEL_REQUESTED','NEEDS_REVIEW')
         THEN reserved_cents ELSE COALESCE(charged_cents,0) END),0) AS spent
-      FROM g56_do_jobs WHERE tenant=? AND created>=?`,tenant,since)?.spent ?? 0;
+      FROM g56_do_jobs WHERE tenant=? AND (
+        state IN ('QUEUED','RUNNING','CANCEL_REQUESTED','NEEDS_REVIEW')
+        OR updated>=?)`,tenant,since)?.spent ?? 0;
   }
 
   _tenantCredits(tenant) {
@@ -164,7 +167,7 @@ export class G56DurableQueueController {
 
   submit({ principal, tenant, project, submissionKey, payloadSha256,
            maxCostCents, creditUnits, maxAttempts=1,
-           device='GPU',gpuType='T4' } = {}) {
+           device,gpuType } = {}) {
     this._selector(tenant, project);
     this._identity(principal,tenant);
     this._project(principal,tenant,project,'write');
@@ -233,7 +236,7 @@ export class G56DurableQueueController {
     });
   }
 
-  claim({ proof,workerId,leaseSeconds=60,device='GPU',gpuType='T4' } = {}) {
+  claim({ proof,workerId,leaseSeconds=60,device,gpuType } = {}) {
     if (!((device==='CPU' && gpuType===null) ||
           (device==='GPU' && gpuType==='T4')))
       throw new QueueGateClosed('INVALID_MODAL_RENDER_DEVICE');

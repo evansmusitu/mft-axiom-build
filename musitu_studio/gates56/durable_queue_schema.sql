@@ -29,8 +29,8 @@ CREATE TABLE IF NOT EXISTS g56_do_jobs(
   payload_sha256 TEXT NOT NULL CHECK(length(payload_sha256)=64),
   -- The user chooses Modal CPU or Modal GPU per job. There is no fallback.
   -- For CPU gpu_type is NULL; currently GPU is restricted to T4.
-  device TEXT NOT NULL DEFAULT 'GPU' CHECK(device IN ('CPU','GPU')),
-  gpu_type TEXT DEFAULT 'T4' CHECK(
+  device TEXT NOT NULL CHECK(device IN ('CPU','GPU')),
+  gpu_type TEXT CHECK(
     (device='CPU' AND gpu_type IS NULL)
     OR (device='GPU' AND gpu_type IS 'T4')),
   state TEXT NOT NULL CHECK(state IN (
@@ -147,3 +147,18 @@ CREATE TRIGGER IF NOT EXISTS g56_do_terminal_economics_immutable
  BEFORE UPDATE ON g56_do_jobs
  WHEN OLD.state IN ('COMPLETED','FAILED','CANCELED')
  BEGIN SELECT RAISE(ABORT,'G56_TERMINAL_ECONOMICS_IMMUTABLE'); END;
+
+-- Terminal transitions must include both reconciled amounts; a missing cost
+-- is not zero. Only the reviewed backend may attest actual provider usage.
+CREATE TRIGGER IF NOT EXISTS g56_do_terminal_requires_reconciled_amounts
+ BEFORE UPDATE OF state ON g56_do_jobs
+ WHEN NEW.state IN ('COMPLETED','FAILED','CANCELED')
+      AND (NEW.charged_cents IS NULL OR NEW.credit_charge IS NULL)
+ BEGIN SELECT RAISE(ABORT,'G56_TERMINAL_AMOUNTS_UNRECONCILED'); END;
+
+-- All new admissions must precede settlement. Do not import terminal rows
+-- through the normal queue namespace; migration needs separate review.
+CREATE TRIGGER IF NOT EXISTS g56_do_no_direct_terminal_insert
+ BEFORE INSERT ON g56_do_jobs
+ WHEN NEW.state IN ('COMPLETED','FAILED','CANCELED')
+ BEGIN SELECT RAISE(ABORT,'G56_DIRECT_TERMINAL_INSERT_FORBIDDEN'); END;

@@ -1,0 +1,24 @@
+# MSL V2.0 offline foundation — not a release or render authorization
+
+This is a Studio-only additive source candidate over the byte-verified December 1 parent, both C11 successors and the December 4 MIX source. V1 files, live workers, production routes, existing queue code and other products are not modified. Do not install or deploy this package. Run only offline tests in an isolated fresh directory recovered using `recover.py` at the package root.
+
+## Contract
+- `registry.py` is the single closed structural contract and `scene.schema.json` its Draft 2020-12 serialization. The runtime uses only stdlib. `jsonschema` 4.26.0 is already present for offline parity tests; it is not a new runtime dependency. Numeric canonicalization is Python sorted compact JSON, integral numbers normalized, non-finite rejected, negative zero normalized. No cross-language digest claim.
+- `parse.py` bounds bytes/depth before decode; checks UTF-8, duplicate keys, numeric sizes and invalid Unicode. `semantic.py` checks global IDs, group-only parent DAG, references, timelines and transform limits. `estimate.py` rejects cumulative expansion before creating plan instances. `compile_plan.py` builds stable operation IDs, ordered immutable-by-convention data and SHA-256; the plan is a draft, not an authorization token.
+- Geometry is visible primitives, group, linked mesh grid copies, and fixed tessellation. Grid copies the prototype's local rotation/scale and mesh, not its translation or animation. Groups and grids require uniform scale to avoid sheared parent transforms. Grid prototypes cannot be animated in this slice. Static triangle counts are conservative design bounds, not measured Blender counts. Frame t maps to t+1. Tracks require first key at tick 0, LINEAR/STEP, translation/scale only; Blender extrapolation is not yet qualified. Shots must cover the complete timeline without gaps; hard cuts only. FPS rational 1–60. Fixed CPU profile is a design constant, not a compute authorization. No asset references, code, paths, network, provider or job controls in scene data.
+- `proposal.py` accepts a full synthetic MIX proposal tied to independently supplied expected revision and scene identity; no provider calls, auto-approval, mutation or inference. MIX itself is unchanged.
+- `legacy_v1.py` is offline inspection routing only. Existing V1 loader/worker remain unchanged, and V2 input is rejected by the original V1 worker. No implicit V1 conversion.
+- `execute_v2.py` maps fixed reviewed-source opcodes to Blender primitives and native data. Mock backend tests prove dispatch order and argument mapping; the BpyBackend is source only and has NOT been executed. The native renderer/export CLI is deliberately not enabled: no approved Blender binary or external isolation. The exact 4.5.14 API, OCIO config, evaluated geometry, native keyframes and exporter conformance remain to be tested on an authorized isolated CPU host. Existing Blender engine is reused, not reimplemented. Do not instantiate BpyBackend outside a separately approved environment. No new dependency downloads or redistribution/license approval.
+- `verify_v2.py` performs bounded offline structural checks for the exact three-file profile, PNG decode, GLB container/accessor/graph/triangle/animation reference checks and BLEND magic only. It explicitly returns `native_render_verified=False`. It is not Khronos full conformance, does not decode mesh attributes/indices or compare real native IDs, and cannot prove a BLEND is genuine. Extensions (including exporter extensions) are not qualified. Synthetic byte fixtures exist only in tests; no render is packaged. Native reopen, actual artifact bytes, independent plan-to-native semantic comparison, export and private storage verification are blocked.
+- `capabilities.json` enumerates the contract-only profile. Optional MP4, advanced simulation, characters, asset importing, procedural nodes, audio, full USD/MaterialX/OTIO and hosted dispatch are disabled. No renderer or worker is armed.
+
+## Test commands (from recovered workspace root)
+```
+python -B -m unittest discover -s musitu_studio/studio/msl_v2/tests -v
+python -B -m unittest discover -s musitu_studio/gates56 -p 'test_*.py'
+node --experimental-sqlite --test musitu_studio/gates56/test_*.mjs
+python -B -m unittest musitu_studio.mix.test_engine
+node --experimental-sqlite --test musitu_studio/neon/tests/*.test.mjs
+node --test musitu_studio/edge/tests/*.test.mjs
+```
+Environment: Python 3.13.5 / Node 22.16.0. Five legacy edge test files cannot load missing `jose`; no unreviewed downloads or lockfile changes. SQLite resource/experimental warnings persist. Test results and red/green for GLB hardening are archived. The other new cases were run after implementation; not claimed as full TDD. No real runtime, provider or gate qualification is certified.
