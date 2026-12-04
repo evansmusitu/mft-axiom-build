@@ -1,0 +1,75 @@
+name: Studio MIX readonly model ID reconciliation
+on:
+  push:
+    branches: [experiments/studio-mix-gemini-readonly-20261204]
+    paths: ['.github/workflows/studio-mix-model-id-reconcile-20261204.yml']
+permissions: {contents: read}
+jobs:
+  reconcile-metadata:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    env:
+      STUDIO_GEMINI_API_KEY: ${{ secrets.STUDIO_GEMINI_API_KEY }}
+    steps:
+      - name: GET-only model name reconciliation
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, os, re, sys, urllib.request, urllib.error, urllib.parse
+          ui_labels = [
+            'Gemini 4 Hydrogen', 'Gemini Decision 1',
+            'Gemini 3.8 Flash Lite TTS', 'Gemini 3.8 Flash TTS',
+            'Antigravity', 'Gemini 3.8 Flash',
+            'Gemini 3.5 Transcribe', 'Gemini Robotics ER 2 Preview',
+            'Gemini 3.5 Flash Lite', 'Gemini 3.6 Flash',
+            'Gemini 3.1 Flash Lite', 'Gemini 3.1 Flash TTS',
+            'Gemma 4 26B', 'Gemma 4 31B',
+            'Gemini 3 Flash', 'Gemini 2.5 Flash Lite',
+            'Gemini 2.5 Flash TTS', 'Gemini Embedding 1',
+            'Gemini Embedding 2'
+          ]
+          normal = lambda s: re.sub('[^a-z0-9]+','',s.lower())
+          expected = {normal(s):s for s in ui_labels}
+          key = os.environ.get('STUDIO_GEMINI_API_KEY')
+          if not key:
+              print('MIX_MODEL_RECONCILIATION='+json.dumps({'secret_present':False,'status':'NO_KEY'}))
+              sys.exit(1)
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*args,**kwargs):return None
+          opener=urllib.request.build_opener(NoRedirect())
+          pages=0; count=0; match={}
+          next_page=None
+          while pages<10:
+              params={'pageSize':'100'}
+              if next_page:params['pageToken']=next_page
+              req=urllib.request.Request('https://generativelanguage.googleapis.com/v1beta/models?'+urllib.parse.urlencode(params),headers={'x-goog-api-key':key,'Accept':'application/json'},method='GET')
+              try:
+                  with opener.open(req,timeout=12) as response:
+                      if response.status!=200: raise RuntimeError('http status')
+                      data=json.loads(response.read(4_194_305))
+              except Exception:
+                  print('MIX_MODEL_RECONCILIATION='+json.dumps({'status':'GET_FAILED','pages':pages}))
+                  sys.exit(1)
+              pages+=1
+              for m in data.get('models',[]):
+                  if not isinstance(m,dict):continue
+                  count+=1
+                  name=m.get('name','')
+                  display=m.get('displayName','')
+                  k=normal(display)
+                  if k in expected and isinstance(name,str) and name.startswith('models/') and k not in match:
+                      methods=m.get('supportedGenerationMethods',[])
+                      match[k]={'ui_label':expected[k],'api_name':name,'provider_display_name':display,'supports_generate_content':'generateContent' in methods}
+              next_page=data.get('nextPageToken')
+              if not next_page:break
+              if not isinstance(next_page,str) or len(next_page)>1024:
+                  sys.exit(1)
+          report={'status':'READONLY_METADATA_ONLY','pages':pages,'api_records':count,
+            'ui_candidates':len(expected),'exact_normalized_matches':len(match),
+            'matches':sorted(match.values(),key=lambda m:m['ui_label']),
+            'unmatched_ui_labels':sorted(set(ui_labels)-{m['ui_label'] for m in match.values()}),
+            'provider_writes':False,'generation_invoked':False,
+            'billing_and_quotas_verified':False,'dispatch_authorized':False}
+          print('MIX_MODEL_RECONCILIATION='+json.dumps(report,sort_keys=True))
+          if next_page:sys.exit(1)
+          PY
