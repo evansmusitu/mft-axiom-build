@@ -192,6 +192,9 @@ def bind_native_evidence(draft_record, receipt, *, run_directory=None, trace=Non
             and receipt.get('plan_sha256') == draft_record['plan_sha256'], 'native receipt is for another plan')
     require(receipt.get('execution_mode') == 'CPU_ONLY' and receipt.get('gate5_accepted') is False
             and receipt.get('gate6_accepted') is False, 'native receipt scope')
+    # A run with mesh bindings built other geometry than the plain plan. Drafts do not declare bindings yet,
+    # so such a receipt is never evidence for a draft, although scene and plan digests are the same.
+    require(receipt.get('mesh_binding_sha256') is None, 'native receipt executed a mesh binding the draft does not declare')
     verification = receipt.get('verification')
     if run_directory is not None:
         try:

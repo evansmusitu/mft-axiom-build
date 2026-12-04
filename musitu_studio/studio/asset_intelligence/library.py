@@ -58,7 +58,24 @@ def typed_validators():
         table['material'] = material_recipe
     except ImportError:
         pass
+    table['model'] = mesh_recipe
     return table
+
+
+def mesh_recipe(data):
+    """A canonical mesh record as a typed recipe: curated synthetic fixture meshes only (at most 64 KiB).
+
+    External model bytes never take this path: they stay QUARANTINED with a conversion receipt.
+    """
+    require(type(data) is dict and data.get('schema') == mesh_convert.SCHEMA, 'mesh recipe')
+    try:
+        mesh_convert.verify_mesh(data)
+    except mesh_convert.MeshRejected as rejected:
+        raise ValueError('mesh recipe: ' + rejected.code) from None
+    return data
+
+
+mesh_recipe.VERSION = 'mesh-recipe/1.0.0'
 
 
 class AssetLibrary(Registry):

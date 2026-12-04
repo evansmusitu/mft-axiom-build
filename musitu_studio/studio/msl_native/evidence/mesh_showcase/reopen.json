@@ -1,0 +1,695 @@
+{
+ "blend_sha256": "9ac51321ba9ead479253945158df5e5dd0859e13ff1496388325532bf481e1c2",
+ "blender": {
+  "background": true,
+  "build_hash": "2f5ec98689b8",
+  "factory_startup": true,
+  "scripts_auto_execute": false,
+  "version": [
+   4,
+   5,
+   17
+  ]
+ },
+ "counts": {
+  "actions": 0,
+  "cameras": 1,
+  "collections": 0,
+  "images": 0,
+  "libraries": 0,
+  "lights": 1,
+  "materials": 5,
+  "meshes": 6,
+  "node_groups": 0,
+  "objects": 8,
+  "scene_objects": 8,
+  "scenes": 1,
+  "texts": 0,
+  "worlds": 1
+ },
+ "markers": [
+  {
+   "camera": "stage_camera",
+   "frame": 1,
+   "name": "stage_shot"
+  }
+ ],
+ "materials": [
+  {
+   "links": 1,
+   "name": "showcase_cyan",
+   "node_types": [
+    "ShaderNodeBsdfPrincipled",
+    "ShaderNodeOutputMaterial"
+   ],
+   "principled": {
+    "base_color": [
+     0.05000000074505806,
+     0.6000000238418579,
+     1.0
+    ],
+    "emission_color": [
+     0.05000000074505806,
+     0.6000000238418579,
+     1.0
+    ],
+    "emission_strength": 4.0,
+    "linked_inputs": [],
+    "metallic": 0.0,
+    "roughness": 0.4000000059604645
+   },
+   "use_nodes": true,
+   "users": 2
+  },
+  {
+   "links": 1,
+   "name": "showcase_gold",
+   "node_types": [
+    "ShaderNodeBsdfPrincipled",
+    "ShaderNodeOutputMaterial"
+   ],
+   "principled": {
+    "base_color": [
+     1.0,
+     0.7699999809265137,
+     0.3400000035762787
+    ],
+    "emission_color": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "emission_strength": 0.0,
+    "linked_inputs": [],
+    "metallic": 1.0,
+    "roughness": 0.25
+   },
+   "use_nodes": true,
+   "users": 1
+  },
+  {
+   "links": 1,
+   "name": "showcase_stone",
+   "node_types": [
+    "ShaderNodeBsdfPrincipled",
+    "ShaderNodeOutputMaterial"
+   ],
+   "principled": {
+    "base_color": [
+     0.5,
+     0.5,
+     0.5199999809265137
+    ],
+    "emission_color": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "emission_strength": 0.0,
+    "linked_inputs": [],
+    "metallic": 0.0,
+    "roughness": 0.800000011920929
+   },
+   "use_nodes": true,
+   "users": 1
+  },
+  {
+   "links": 1,
+   "name": "stage_floor_matte",
+   "node_types": [
+    "ShaderNodeBsdfPrincipled",
+    "ShaderNodeOutputMaterial"
+   ],
+   "principled": {
+    "base_color": [
+     0.03500000014901161,
+     0.03999999910593033,
+     0.05000000074505806
+    ],
+    "emission_color": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "emission_strength": 0.0,
+    "linked_inputs": [],
+    "metallic": 0.0,
+    "roughness": 0.8500000238418579
+   },
+   "use_nodes": true,
+   "users": 1
+  },
+  {
+   "links": 1,
+   "name": "stage_softbox_light",
+   "node_types": [
+    "ShaderNodeBsdfPrincipled",
+    "ShaderNodeOutputMaterial"
+   ],
+   "principled": {
+    "base_color": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "emission_color": [
+     0.8199999928474426,
+     0.8999999761581421,
+     1.0
+    ],
+    "emission_strength": 8.0,
+    "linked_inputs": [],
+    "metallic": 0.0,
+    "roughness": 1.0
+   },
+   "use_nodes": true,
+   "users": 1
+  }
+ ],
+ "network_interfaces": [
+  "lo"
+ ],
+ "objects": [
+  {
+   "constraints": 0,
+   "data": "Cube",
+   "hide_render": false,
+   "library": false,
+   "location": [
+    0.0,
+    0.0,
+    0.20000000298023224
+   ],
+   "mesh": {
+    "bounds_max": [
+     0.800000011920929,
+     0.5,
+     0.20000000298023224
+    ],
+    "bounds_min": [
+     -0.800000011920929,
+     -0.5,
+     -0.20000000298023224
+    ],
+    "materials": [
+     "showcase_stone"
+    ],
+    "polygons": 6,
+    "triangles": 12,
+    "users": 1,
+    "vertices": 8
+   },
+   "modifiers": 0,
+   "msl_id": "pedestal",
+   "name": "pedestal",
+   "parent": null,
+   "parent_name": null,
+   "rotation_euler": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rotation_mode": "QUATERNION",
+   "rotation_quaternion": [
+    1.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "type": "MESH",
+   "world_location": [
+    0.0,
+    0.0,
+    0.20000000298023224
+   ],
+   "world_minus_z": [
+    0.0,
+    0.0,
+    -1.0
+   ]
+  },
+  {
+   "camera": {
+    "clip_end": 20000.0,
+    "clip_start": 0.009999999776482582,
+    "lens": 35.0,
+    "ortho_scale": 6.0,
+    "type": "PERSP"
+   },
+   "constraints": 0,
+   "data": "stage_camera",
+   "hide_render": false,
+   "library": false,
+   "location": [
+    6.497000217437744,
+    -5.076000213623047,
+    3.002000093460083
+   ],
+   "modifiers": 0,
+   "msl_id": "stage_camera",
+   "name": "stage_camera",
+   "parent": null,
+   "parent_name": null,
+   "rotation_euler": [
+    1.3614133596420288,
+    1.37439641889614e-07,
+    0.9075725078582764
+   ],
+   "rotation_mode": "XYZ",
+   "rotation_quaternion": [
+    1.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "type": "CAMERA",
+   "world_location": [
+    6.497000217437744,
+    -5.076000213623047,
+    3.002000093460083
+   ],
+   "world_minus_z": [
+    -0.7708008885383606,
+    0.6022140383720398,
+    -0.20785638689994812
+   ]
+  },
+  {
+   "constraints": 0,
+   "data": "Plane",
+   "hide_render": false,
+   "library": false,
+   "location": [
+    0.0,
+    0.0,
+    -0.019999999552965164
+   ],
+   "mesh": {
+    "bounds_max": [
+     9.125499725341797,
+     9.125499725341797,
+     0.0
+    ],
+    "bounds_min": [
+     -9.125499725341797,
+     -9.125499725341797,
+     0.0
+    ],
+    "materials": [
+     "stage_floor_matte"
+    ],
+    "polygons": 1,
+    "triangles": 2,
+    "users": 1,
+    "vertices": 4
+   },
+   "modifiers": 0,
+   "msl_id": "stage_floor",
+   "name": "stage_floor",
+   "parent": null,
+   "parent_name": null,
+   "rotation_euler": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rotation_mode": "QUATERNION",
+   "rotation_quaternion": [
+    1.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "type": "MESH",
+   "world_location": [
+    0.0,
+    0.0,
+    -0.019999999552965164
+   ],
+   "world_minus_z": [
+    0.0,
+    0.0,
+    -1.0
+   ]
+  },
+  {
+   "constraints": 0,
+   "data": "stage_key",
+   "hide_render": false,
+   "library": false,
+   "light": {
+    "color": [
+     1.0,
+     0.9300000071525574,
+     0.8399999737739563
+    ],
+    "energy": 655.4580078125,
+    "shape": "DISK",
+    "size": 2.433000087738037,
+    "type": "AREA"
+   },
+   "location": [
+    -2.73799991607666,
+    -3.9539999961853027,
+    6.117000102996826
+   ],
+   "modifiers": 0,
+   "msl_id": "stage_key",
+   "name": "stage_key",
+   "parent": null,
+   "parent_name": null,
+   "rotation_euler": [
+    0.7794502973556519,
+    -3.523239655578436e-08,
+    -0.6056497693061829
+   ],
+   "rotation_mode": "XYZ",
+   "rotation_quaternion": [
+    1.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "type": "LIGHT",
+   "world_location": [
+    -2.73799991607666,
+    -3.9539999961853027,
+    6.117000102996826
+   ],
+   "world_minus_z": [
+    0.40015190839767456,
+    0.5778673887252808,
+    -0.7113000154495239
+   ]
+  },
+  {
+   "constraints": 0,
+   "data": "Plane.001",
+   "hide_render": false,
+   "library": false,
+   "location": [
+    0.0,
+    0.0,
+    6.758999824523926
+   ],
+   "mesh": {
+    "bounds_max": [
+     4.867000102996826,
+     4.867000102996826,
+     0.0
+    ],
+    "bounds_min": [
+     -4.867000102996826,
+     -4.867000102996826,
+     0.0
+    ],
+    "materials": [
+     "stage_softbox_light"
+    ],
+    "polygons": 1,
+    "triangles": 2,
+    "users": 1,
+    "vertices": 4
+   },
+   "modifiers": 0,
+   "msl_id": "stage_softbox",
+   "name": "stage_softbox",
+   "parent": null,
+   "parent_name": null,
+   "rotation_euler": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rotation_mode": "QUATERNION",
+   "rotation_quaternion": [
+    1.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "type": "MESH",
+   "world_location": [
+    0.0,
+    0.0,
+    6.758999824523926
+   ],
+   "world_minus_z": [
+    0.0,
+    0.0,
+    -1.0
+   ]
+  },
+  {
+   "constraints": 0,
+   "data": "star",
+   "hide_render": false,
+   "library": false,
+   "location": [
+    0.0,
+    0.0,
+    1.399999976158142
+   ],
+   "mesh": {
+    "bounds_max": [
+     1.0,
+     0.26286500692367554,
+     0.9510560035705566
+    ],
+    "bounds_min": [
+     -1.0,
+     -0.26286500692367554,
+     -0.9510560035705566
+    ],
+    "materials": [
+     "showcase_gold"
+    ],
+    "polygons": 40,
+    "triangles": 40,
+    "users": 1,
+    "vertices": 22
+   },
+   "modifiers": 0,
+   "msl_id": "star",
+   "name": "star",
+   "parent": null,
+   "parent_name": null,
+   "rotation_euler": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rotation_mode": "QUATERNION",
+   "rotation_quaternion": [
+    1.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "type": "MESH",
+   "world_location": [
+    0.0,
+    0.0,
+    1.399999976158142
+   ],
+   "world_minus_z": [
+    0.0,
+    0.0,
+    -1.0
+   ]
+  },
+  {
+   "constraints": 0,
+   "data": "star_left",
+   "hide_render": false,
+   "library": false,
+   "location": [
+    -1.899999976158142,
+    0.0,
+    0.44999998807907104
+   ],
+   "mesh": {
+    "bounds_max": [
+     0.44999998807907104,
+     0.11828900128602982,
+     0.42797499895095825
+    ],
+    "bounds_min": [
+     -0.44999998807907104,
+     -0.11828900128602982,
+     -0.42797499895095825
+    ],
+    "materials": [
+     "showcase_cyan"
+    ],
+    "polygons": 40,
+    "triangles": 40,
+    "users": 1,
+    "vertices": 22
+   },
+   "modifiers": 0,
+   "msl_id": "star_left",
+   "name": "star_left",
+   "parent": null,
+   "parent_name": null,
+   "rotation_euler": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rotation_mode": "QUATERNION",
+   "rotation_quaternion": [
+    0.9659258127212524,
+    0.0,
+    0.0,
+    0.258819043636322
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "type": "MESH",
+   "world_location": [
+    -1.899999976158142,
+    0.0,
+    0.44999998807907104
+   ],
+   "world_minus_z": [
+    0.0,
+    0.0,
+    -1.0
+   ]
+  },
+  {
+   "constraints": 0,
+   "data": "star_right",
+   "hide_render": false,
+   "library": false,
+   "location": [
+    1.899999976158142,
+    0.0,
+    0.44999998807907104
+   ],
+   "mesh": {
+    "bounds_max": [
+     0.44999998807907104,
+     0.11828900128602982,
+     0.42797499895095825
+    ],
+    "bounds_min": [
+     -0.44999998807907104,
+     -0.11828900128602982,
+     -0.42797499895095825
+    ],
+    "materials": [
+     "showcase_cyan"
+    ],
+    "polygons": 40,
+    "triangles": 40,
+    "users": 1,
+    "vertices": 22
+   },
+   "modifiers": 0,
+   "msl_id": "star_right",
+   "name": "star_right",
+   "parent": null,
+   "parent_name": null,
+   "rotation_euler": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rotation_mode": "QUATERNION",
+   "rotation_quaternion": [
+    0.9659258127212524,
+    0.0,
+    0.0,
+    -0.258819043636322
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "type": "MESH",
+   "world_location": [
+    1.899999976158142,
+    0.0,
+    0.44999998807907104
+   ],
+   "world_minus_z": [
+    0.0,
+    0.0,
+    -1.0
+   ]
+  }
+ ],
+ "render": {
+  "color_depth": "8",
+  "color_mode": "RGB",
+  "device": "CPU",
+  "display_device": "sRGB",
+  "engine": "CYCLES",
+  "file_format": "PNG",
+  "look": "None",
+  "resolution": [
+   320,
+   200,
+   100
+  ],
+  "samples": 8,
+  "threads": 2,
+  "threads_mode": "FIXED",
+  "view_transform": "AgX"
+ },
+ "scene": {
+  "camera": "stage_camera",
+  "fps": 24,
+  "fps_base": 1.0,
+  "frame_current": 1,
+  "frame_end": 8,
+  "frame_start": 1,
+  "msl_plan_sha256": "0ff7e11b85cc34fabd375d4e9f64c566d1b4c271e6bba0952f90e85374c158fc",
+  "name": "Scene",
+  "unit_scale": 1.0,
+  "unit_system": "METRIC",
+  "world_color": [
+   0.05000000074505806,
+   0.05000000074505806,
+   0.05000000074505806
+  ],
+  "world_use_nodes": false
+ },
+ "schema": "musitu.blender.reopen.v2"
+}

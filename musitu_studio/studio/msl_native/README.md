@@ -133,3 +133,31 @@ python -B -m unittest discover -s musitu_studio/studio/msl_native/tests -p 'test
 ```
 
 Without both variables the native tests report SKIPPED, never PASS.
+
+## Mesh bindings (added 2026-12-04)
+
+MSL V2 has no mesh operation and its closed schema is unchanged. A scene can still carry real
+geometry: a `box.v1` node marks where a mesh goes and how large it may be, and a separate
+binding document (`asset_intelligence/mesh_binding.py`, schema `musitu.blender.mesh-binding.v1`)
+names the verified canonical mesh for that node, already centred and uniformly fitted inside the
+box. `worker.execute(..., mesh_binding=document)` re-derives the binding from its own arrays
+before anything starts, writes it next to the scene, and the approved backend builds the
+geometry with `from_pydata` from those typed arrays. No Blender importer, file reference or
+modifier is involved, and the asset bytes never reach Blender.
+
+Verification is the same independent chain with the bound numbers: evaluated triangles per
+object, bounds and shared mesh data in the reopened `.blend`, and the decoded GLB geometry
+(triangle count, bounds, signed volume, closed outward topology, genus). The evidence and the
+receipt carry the binding digest; a run verifies only with exactly the binding it executed.
+
+Rules: only closed, outward-oriented, single-component solids; at most four bound nodes; the
+effective triangle estimate (every instance of a bound prototype counted) stays within the
+plan limit; only curated typed mesh recipes of the library can be bound
+(`AssetLibrary.add_recipe('model', canonical record)`, at most 64 KiB, offline fixture scope).
+External model bytes stay QUARANTINED and cannot be bound, whatever receipts they carry;
+a qualification path for external assets is an owner decision that this code does not make.
+
+`evidence/mesh_showcase/` is the genuine run of `benchmark_suite.mesh_showcase()` (a star prism
+bound to three placeholders, VERIFIED). `asset_intelligence/tests/test_mesh_binding.py` replays
+it offline and covers the tamper matrix.
+

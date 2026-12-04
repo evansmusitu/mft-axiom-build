@@ -38,13 +38,29 @@ def parse_args(argv):
     return Path(args[1]), args[3], Path(args[5])
 
 
-def approved_backend():
+def approved_backend(bound=None):
     """The transferred handlers, admitted for the owner-verified 4.5.17 LTS binary only."""
     import bpy
     from mathutils import Vector
     from musitu_studio.studio.msl_v2.execute_v2 import BpyBackend
 
+    meshes = dict(bound or {})
+
     class Blender4517Backend(BpyBackend):
+        def primitive(self, n):
+            data = meshes.get(n['id'])
+            if data is None:
+                return super().primitive(n)
+            # A bound placeholder: geometry comes from the verified typed arrays of the binding
+            # (already centred and fitted inside the box). No importer, no file, no modifier.
+            mesh = bpy.data.meshes.new(n['id'])
+            mesh.from_pydata([tuple(v) for v in data['vertices']], [], [tuple(t) for t in data['triangles']])
+            mesh.update()
+            o = bpy.data.objects.new(n['id'], mesh)
+            self.s.collection.objects.link(o)
+            o.data.materials.append(self.materials[n['material']])
+            self._transform(o, n, n['parent'])
+
         def __init__(self):
             if tuple(bpy.app.version) != APPROVED_VERSION:
                 raise RuntimeError('unapproved Blender version')
@@ -122,6 +138,14 @@ def main(argv):
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
     import bpy
     from musitu_studio.studio.msl_v2.execute_v2 import apply_scene
+    bound, binding_sha256 = {}, None
+    binding_path = outdir.parent / 'mesh_binding.json'
+    if binding_path.is_file() and not binding_path.is_symlink():
+        from musitu_studio.studio.asset_intelligence import mesh_binding
+        document = mesh_binding.load(binding_path.read_bytes())
+        mesh_binding.check(raw, document)             # recomputed here too; the host's check is not trusted
+        bound = {item['node']: item for item in document['nodes']}
+        binding_sha256 = document['binding_sha256']
 
     evidence = {'schema': EVIDENCE_SCHEMA, 'result': 'FAIL', 'input_sha256': expected,
                 'blender': {'version': list(bpy.app.version), 'version_string': bpy.app.version_string,
@@ -134,7 +158,9 @@ def main(argv):
                 'environment_keys': sorted(os.environ), 'execution_authorized_by_this_file': False}
     try:
         t0 = time.monotonic()
-        plan = apply_scene(raw, approved_backend())
+        if binding_sha256 is not None:
+            evidence['mesh_binding_sha256'] = binding_sha256
+        plan = apply_scene(raw, approved_backend(bound))
         t1 = time.monotonic()
         scene = bpy.context.scene
         if scene.get('msl_plan_sha256') != plan['plan_sha256']:

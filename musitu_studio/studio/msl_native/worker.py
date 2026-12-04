@@ -149,7 +149,7 @@ def _run(argv, *, env, cwd, log, timeout, limits):
 
 
 def execute(scene_path, expected_sha256, output_root, blender_root, *, authorization, verify_tree=False,
-            timeout_seconds=None):
+            timeout_seconds=None, mesh_binding=None):
     """Run one approved scene natively and verify it independently. Returns the receipt.
 
     Raises NativeClosed if a precondition fails (nothing is started). After a
@@ -174,6 +174,16 @@ def execute(scene_path, expected_sha256, output_root, blender_root, *, authoriza
         raise NativeClosed('SCENE_NOT_VALID_MSL') from None
     if verify.fractional_animated(plan):
         raise NativeClosed('NATIVE_FRACTIONAL_FPS_ANIMATION_UNSUPPORTED')
+    binding_bytes = None
+    if mesh_binding is not None:
+        # Optional mesh bindings are re-derived from their own arrays before anything starts.
+        from ..asset_intelligence import mesh_binding as binding_rules
+        from ..msl_v2.normalize import canonical
+        try:
+            binding_rules.check(raw, mesh_binding)
+            binding_bytes = canonical(mesh_binding)
+        except (ValueError, TypeError):
+            raise NativeClosed('MESH_BINDING_INVALID') from None
 
     blender_root = Path(blender_root).absolute()
     binary = blender_root / 'blender'
@@ -211,6 +221,8 @@ def execute(scene_path, expected_sha256, output_root, blender_root, *, authoriza
         work.mkdir(mode=0o700, exist_ok=False)
     except FileExistsError:
         raise NativeClosed('RUN_DIRECTORY_EXISTS') from None
+    if binding_bytes is not None:
+        (work / 'mesh_binding.json').write_bytes(binding_bytes)
     artifacts = work / 'artifacts'
     home = work / 'home'
     artifacts.mkdir(mode=0o700)
@@ -235,6 +247,8 @@ def execute(scene_path, expected_sha256, output_root, blender_root, *, authoriza
         'qualification': 'FAILED', 'native_render_verified': False,
         'gate5_accepted': False, 'gate6_accepted': False, 'independent_approvals': '0/12', 'commercial_release': 'NO_GO',
     }
+    if binding_bytes is not None:
+        receipt['mesh_binding_sha256'] = mesh_binding['binding_sha256']
     try:
         code, wall, cpu, rss = _run(isolation + blender + ['--python', str(HERE / 'entry.py'), '--', '--scene', str(scene_path),
                                                             '--expected-sha256', expected_sha256, '--outdir', str(artifacts)],
@@ -254,7 +268,7 @@ def execute(scene_path, expected_sha256, output_root, blender_root, *, authoriza
             receipt['failure'] = 'REOPEN_TIMEOUT' if code is None else 'REOPEN_FAILED'
             return receipt
         try:
-            verification = verify.verify_run(work, raw, profile)
+            verification = verify.verify_run(work, raw, profile, binding=mesh_binding)
         except verify.NativeMismatch as mismatch:
             receipt['failure'] = 'VERIFICATION_FAILED'
             receipt['failure_code'] = mismatch.code

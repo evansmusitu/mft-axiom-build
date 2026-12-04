@@ -114,7 +114,7 @@ def track_value(track, tick):
     return list(previous['value'])
 
 
-def expectations(plan):
+def expectations(plan, bound=None):
     """Every native object the fixed handlers must create for this plan, keyed by MSL id."""
     nodes = {}
     for op in plan['operations']:
@@ -126,6 +126,11 @@ def expectations(plan):
             nodes[op['id']] = {**base, 'type': 'MESH', 'op': op['op'], 'material': op['material'],
                                'half': _half_extents(op), 'triangles': NATIVE_TRIANGLES[op['op']],
                                'volume': tessellated_volume(op['op'], op), 'mesh_owner': op['id']}
+    # Mesh bindings: a bound box placeholder is expected to carry the bound mesh instead of a cube.
+    extra = 0
+    for name, facts in sorted((bound or {}).items()):
+        require(name in nodes and nodes[name].get('op') == 'box.v1', 'MESH_BINDING_NODE', name)
+        nodes[name].update(triangles=facts['triangles'], half=list(facts['half']), volume=facts['volume'], genus=facts['genus'])
     for op in plan['operations']:
         if op['op'] != 'grid_instances.v1':
             continue
@@ -149,6 +154,7 @@ def expectations(plan):
         'used_materials': sorted({n['material'] for n in meshes}),
         'mesh_objects': len(meshes), 'unique_meshes': len({n['mesh_owner'] for n in meshes}),
         'triangles': sum(n['triangles'] for n in meshes),
+        'bound_extra_triangles': sum(n['triangles'] - NATIVE_TRIANGLES['box.v1'] for n in meshes if n['mesh_owner'] in (bound or {})),
         'object_count': len(nodes) + len(plan['lights']) + len(plan['cameras']),
     }
 
@@ -166,8 +172,9 @@ def fractional_animated(plan):
 
 # ---- renderer evidence -------------------------------------------------------
 
-def check_evidence(plan, scene_file_sha256, evidence, profile):
-    expected = expectations(plan)
+def check_evidence(plan, scene_file_sha256, evidence, profile, bound=None, binding_sha256=None):
+    expected = expectations(plan, bound)
+    require(type(evidence) is dict and evidence.get('mesh_binding_sha256') == binding_sha256, 'EVIDENCE_MESH_BINDING')
     require(type(evidence) is dict and evidence.get('schema') == 'musitu.blender.scene-evidence.v2'
             and evidence.get('result') == 'PASS', 'EVIDENCE_RESULT')
     require(evidence.get('input_sha256') == scene_file_sha256 and evidence.get('plan_sha256') == plan['plan_sha256']
@@ -189,8 +196,8 @@ def check_evidence(plan, scene_file_sha256, evidence, profile):
             'EVIDENCE_MESH_OBJECTS')
     require(measured.get('unique_mesh_datablocks') == expected['unique_meshes'] == plan['estimate']['unique_meshes'],
             'EVIDENCE_UNIQUE_MESHES')
-    require(measured.get('evaluated_triangles') == expected['triangles'] <= plan['estimate']['triangles'],
-            'EVIDENCE_TRIANGLES')
+    require(measured.get('evaluated_triangles') == expected['triangles']
+            <= plan['estimate']['triangles'] + expected['bound_extra_triangles'], 'EVIDENCE_TRIANGLES')
     require(measured.get('text_datablocks') == 0, 'EVIDENCE_TEXT_DATABLOCKS')
     fps, fps_base = native_rate(plan)
     require(not fractional_animated(plan), 'NATIVE_FRACTIONAL_FPS_ANIMATION_UNSUPPORTED')
@@ -206,7 +213,8 @@ def check_evidence(plan, scene_file_sha256, evidence, profile):
             and render.get('color_depth') == want['color_depth'] and render.get('threads_mode') == 'FIXED'
             and render.get('threads') == profile['threads'] and render.get('film_transparent') is False,
             'EVIDENCE_RENDER_PROFILE')
-    return {'native_triangles': measured['evaluated_triangles'], 'estimated_triangles': plan['estimate']['triangles'],
+    return {'native_triangles': measured['evaluated_triangles'],
+            'estimated_triangles': plan['estimate']['triangles'] + expected['bound_extra_triangles'],
             'mesh_objects': measured['mesh_objects'], 'unique_meshes': measured['unique_mesh_datablocks'],
             'seconds': evidence.get('seconds'), 'render': render}
 
@@ -218,8 +226,8 @@ def _rotation_matches(wxyz, xyzw):
     return near_vec(wxyz, want) or near_vec(wxyz, [-v for v in want])
 
 
-def check_reopen(plan, reopen, blend_sha256, profile):
-    expected = expectations(plan)
+def check_reopen(plan, reopen, blend_sha256, profile, bound=None):
+    expected = expectations(plan, bound)
     require(type(reopen) is dict and reopen.get('schema') == 'musitu.blender.reopen.v2', 'REOPEN_SCHEMA')
     require(reopen.get('blend_sha256') == blend_sha256, 'REOPEN_FILE_BINDING')
     blender = reopen.get('blender') or {}
@@ -462,7 +470,7 @@ def _check_geometry(key, want, record):
         hx, hy, _ = want['half']
         require(near(topology['surface_area_m2'], 4 * hx * hy), 'GLB_GEOMETRY_AREA', key)
     else:
-        require(topology['watertight'] and topology['genus'] == GENUS[want['op']]
+        require(topology['watertight'] and topology['genus'] == want.get('genus', GENUS[want['op']])
                 and topology['orientation'] == 'outward', 'GLB_GEOMETRY_TOPOLOGY', key)
         require(near(topology['signed_volume_m3'], want['volume'], 2e-4), 'GLB_GEOMETRY_VOLUME', key)
     hx, hy, hz = want['half']
@@ -472,8 +480,8 @@ def _check_geometry(key, want, record):
         require(record['normal_report']['follow_winding'], 'GLB_GEOMETRY_NORMALS', key)
 
 
-def check_glb(plan, glb):
-    expected = expectations(plan)
+def check_glb(plan, glb, bound=None):
+    expected = expectations(plan, bound)
     normalized, strengths = qualify_glb_extensions(glb)
     try:
         structural = verify_v2.glb_check(normalized)
@@ -651,10 +659,22 @@ def read_artifacts(directory):
     return out
 
 
-def verify_run(run_directory, scene_bytes, profile):
-    """Verify one finished native run directory. Raises NativeMismatch on the first disagreement."""
+def verify_run(run_directory, scene_bytes, profile, binding=None):
+    """Verify one finished native run directory. Raises NativeMismatch on the first disagreement.
+
+    ``binding`` is the mesh-binding document the run was authorized with (or None). It is recomputed
+    from its own arrays here; nothing it claims is trusted.
+    """
     run = Path(run_directory)
     plan = compile_scene(scene_bytes)
+    bound, binding_sha256 = None, None
+    if binding is not None:
+        from ..asset_intelligence import mesh_binding
+        try:
+            bound, _ = mesh_binding.check(scene_bytes, binding)
+        except mesh_binding.BindingRejected as rejected:
+            raise NativeMismatch('MESH_BINDING_INVALID', rejected.code) from None
+        binding_sha256 = binding['binding_sha256']
     scene_sha = hashlib.sha256(scene_bytes).hexdigest()
     files = read_artifacts(run / 'artifacts')
     digests = {name: {'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest()} for name, data in files.items()}
@@ -669,14 +689,17 @@ def verify_run(run_directory, scene_bytes, profile):
 
     evidence = load('evidence.json')
     require(evidence.get('files') == digests, 'EVIDENCE_FILE_DIGESTS')
-    checks = {'evidence': check_evidence(plan, scene_sha, evidence, profile)}
+    checks = {'evidence': check_evidence(plan, scene_sha, evidence, profile, bound, binding_sha256)}
     require(len(files['scene.blend']) >= 12 and files['scene.blend'][:7] == b'BLENDER', 'BLEND_MAGIC')
     try:
         checks['png'] = verify_v2.png_check(files['preview.png'])
     except ValueError as exc:
         raise NativeMismatch('PNG_STRUCTURE', str(exc)) from None
-    checks['glb'] = check_glb(plan, files['scene.glb'])
-    checks['reopen'] = check_reopen(plan, load('reopen.json'), digests['scene.blend']['sha256'], profile)
+    checks['glb'] = check_glb(plan, files['scene.glb'], bound)
+    checks['reopen'] = check_reopen(plan, load('reopen.json'), digests['scene.blend']['sha256'], profile, bound)
+    if bound:
+        checks['mesh_binding'] = {'binding_sha256': binding_sha256,
+                                  'bound_nodes': {name: facts['mesh_sha256'] for name, facts in sorted(bound.items())}}
     return {'schema': VERIFICATION_SCHEMA, 'result': 'PASS', 'scene_id': plan['scene_id'], 'scene_file_sha256': scene_sha,
             'plan_sha256': plan['plan_sha256'], 'artifacts': digests, 'checks': checks,
             'native_render_verified': True, 'qualification': 'LOCAL_NATIVE_RENDER_VERIFIED',

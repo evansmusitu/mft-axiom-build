@@ -11,6 +11,7 @@ be reproduced. Nothing here dispatches work, contacts a provider or approves
 anything; a scenario scene is a draft like any other.
 """
 import json
+import math
 import statistics
 import tempfile
 import time
@@ -339,6 +340,51 @@ def showcase_world():
                     'per_scene_caps': {'nodes': 64, 'instances': 128}}
         finally:
             library.close()
+
+
+def star_mesh():
+    """The synthetic fixture mesh of the mesh showcase: a closed 40-triangle star prism (canonical record)."""
+    from . import mesh_convert
+    ring = [(round(r * math.cos(math.radians(90 + 36 * k)), 6), round(r * math.sin(math.radians(90 + 36 * k)), 6))
+            for k, r in ((k, 1.0 if k % 2 == 0 else 0.45) for k in range(10))]
+    positions = [(0, 0, 0.25), (0, 0, -0.25)] + [(x, y, 0.25) for x, y in ring] + [(x, y, -0.25) for x, y in ring]
+    indices = []
+    for k in range(10):
+        a, b, c, d = 2 + k, 2 + (k + 1) % 10, 12 + k, 12 + (k + 1) % 10
+        indices += [0, a, b, 1, d, c, a, c, d, a, d, b]
+    return mesh_convert.canonical_mesh(positions, indices, source_sha256=sha(b'musitu synthetic star prism fixture v1'))
+
+
+def mesh_showcase():
+    """A scene whose three box placeholders are bound to a curated mesh recipe. Returns scene, binding and assets."""
+    from . import mesh_binding
+    scene = json.loads(stage.build('mesh_showcase', 2099, ((-2.5, -1.2, 0.0), (2.5, 1.2, 2.5)), view='hero', softbox_strength=8, floor=True))
+    def material(name, color, metallic, roughness, emission=0):
+        return {'id': name, 'op': 'principled.v1', 'base_color': color, 'metallic': metallic, 'roughness': roughness,
+                'emission_color': color if emission else [0, 0, 0], 'emission_strength': emission}
+    scene['materials'] += [material('showcase_gold', [1, 0.77, 0.34], 1, 0.25), material('showcase_stone', [0.5, 0.5, 0.52], 0, 0.8),
+                           material('showcase_cyan', [0.05, 0.6, 1], 0, 0.4, 4)]
+    def box(name, dims, at, mat, turn=0):
+        half = math.radians(turn) / 2
+        return {'id': name, 'op': 'box.v1', 'parent': None, 'translation_m': at,
+                'rotation_xyzw': [0, 0, round(math.sin(half), 9), round(math.cos(half), 9)], 'scale': [1, 1, 1],
+                'dimensions_m': dims, 'material': mat}
+    scene['nodes'] += [box('pedestal', [1.6, 1, 0.4], [0, 0, 0.2], 'showcase_stone'),
+                       box('star', [2, 0.6, 2], [0, 0, 1.4], 'showcase_gold'),
+                       box('star_left', [0.9, 0.3, 0.9], [-1.9, 0, 0.45], 'showcase_cyan', 30),
+                       box('star_right', [0.9, 0.3, 0.9], [1.9, 0, 0.45], 'showcase_cyan', -30)]
+    scene_bytes = canonical(scene)
+    with tempfile.TemporaryDirectory() as tmp:
+        library = AssetLibrary(Path(tmp) / 'mesh.db', 'bench')
+        try:
+            asset = library.add_recipe('model', star_mesh(), tags=['star', 'fixture'], dependencies=[], curator_authorized=True)['asset_id']
+            bound = mesh_binding.bind_assets(library, scene_bytes, {'star': asset, 'star_left': asset, 'star_right': asset})
+            status = library.status(asset)
+        finally:
+            library.close()
+    plan = compile_scene(scene_bytes)
+    return {'scene_bytes': scene_bytes, 'plan_sha256': plan['plan_sha256'], 'plan_estimate': plan['estimate'], 'binding': bound['binding'],
+            'asset_ids': bound['asset_ids'], 'asset_status': status}
 
 
 def run_structural():
