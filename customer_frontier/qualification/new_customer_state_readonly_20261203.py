@@ -10,7 +10,7 @@ import deploy_new_customer_stage_20261203 as deployed
 BASE=deployed.BASE
 STAGE=deployed.STAGE
 ACCOUNT=deployed.prior.CUSTOMER_DB
-PUBLIC_VERSION='7be1fb26-cd60-4eac-abaa-033412bb970f'
+PUBLIC_VERSION='b6492a0a-f56e-4915-a62d-6e2d0efee9be'
 PRIVATE_VERSION='a8f3a5e6-4671-4e94-b222-a8a74e0f225d'
 NOW="(CAST(strftime('%s','now') AS INTEGER)*1000+CAST(substr(strftime('%f','now'),4,3) AS INTEGER))"
 QUERIES={
