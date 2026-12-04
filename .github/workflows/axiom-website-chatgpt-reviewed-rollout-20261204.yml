@@ -27,7 +27,7 @@ jobs:
           test -z "${CLOUDFLARE_API_TOKEN:-}"
           test "$(git hash-object customer_frontier/qualification/deploy_website_chatgpt_continuity_20261204.py)" = 'd3cf96108b10ba78a82e5ce27081b1e2bee71aa9'
           test "$(git hash-object customer_frontier/qualification/test_deploy_website_chatgpt_continuity_20261204.py)" = 'ee02825ed1f30136895b7d70436cfa2f12dd2cc7'
-          test "$(git hash-object customer_frontier/docs/WEBSITE_CHATGPT_REVIEWED_ROLLOUT_20261204.md)" = 'c0bd1bf1bd404040d574624bd283274e0d624fcd'
+          test "$(git hash-object customer_frontier/docs/WEBSITE_CHATGPT_REVIEWED_ROLLOUT_20261204.md)" = 'cd4b502824e0c31f290c65317fed13f17f9b9a53'
           test "$(git hash-object customer_frontier/qualification/website_chatgpt_source_manifest_20261204.json)" = '71454599a8d69b98e15bc8e1a5d5325f997467dd'
           test "$(git hash-object customer_frontier/qualification/deploy_owner_login_stage_20261129.py)" = '6f1ef0717a882c33119bbe147f184296b2de27c4'
           test "$(git hash-object customer_frontier/qualification/website_chatgpt_continuity_readonly_20261204.py)" = 'b87893b311478ee38360213e3525329db8e83786'
@@ -50,6 +50,25 @@ jobs:
           set -euo pipefail
           python3 -m unittest discover -s customer_frontier/qualification -p test_deploy_website_chatgpt_continuity_20261204.py -v
           python3 -m unittest discover -s customer_frontier/qualification -p test_website_chatgpt_migrations_20261204.py -v
+      - name: Reproduce all four reviewed bundles before provider credential access
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --prefix /tmp/axiom-continuity-builder --ignore-scripts --no-audit --no-fund esbuild@0.25.5
+          mkdir website-chatgpt-continuity-build
+          node - <<'JS'
+          const esbuild=require('/tmp/axiom-continuity-builder/node_modules/esbuild');
+          const entries={oauth:'auth/new_signup_oauth_router_candidate.mjs',handoff:'auth/new_signup_handoff_worker_candidate.mjs',public:'customer_frontier/qualification/new_customer_frontdoor_candidate.mjs',signup:'customer_frontier/qualification/new_customer_worker_candidate.mjs'};
+          for(const [name,path] of Object.entries(entries))esbuild.buildSync({entryPoints:[path],bundle:true,format:'esm',platform:'browser',target:'es2022',external:['cloudflare:workers'],outfile:'website-chatgpt-continuity-build/'+name+'.mjs'});
+          JS
+          python3 - <<'PYCODE'
+          from pathlib import Path
+          import hashlib,sys
+          sys.path.insert(0,'customer_frontier/qualification')
+          import deploy_website_chatgpt_continuity_20261204 as d
+          for name,sha in d.BUNDLES.items():assert hashlib.sha256((Path('website-chatgpt-continuity-build')/name).read_bytes()).hexdigest()==sha,name
+          print('ALL_REVIEWED_BUNDLES_REPRODUCED_BYTE_FOR_BYTE')
+          PYCODE
       - name: Verify retained runtime and current-date issuer behavior without provider credentials
         shell: bash
         run: |
@@ -72,30 +91,17 @@ jobs:
           s=s.replace(importOld,'import {Miniflare,convertV4MiniflareOptions} from '+JSON.stringify(resolved)+';');
           if(s.split('new Miniflare(options)').length!==2)throw Error('RUNTIME_CONSTRUCTOR_CHANGED');
           s=s.replace('new Miniflare(options)','new Miniflare(convertV4MiniflareOptions(options))');
+          const bundlePaths={'auth/new_signup_handoff_worker_candidate.mjs':'handoff','customer_frontier/qualification/new_customer_worker_candidate.mjs':'signup','customer_frontier/qualification/new_customer_frontdoor_candidate.mjs':'public','auth/new_signup_oauth_router_candidate.mjs':'oauth'};
+          for(const [entry,name] of Object.entries(bundlePaths)){
+            const sourcePath="source('"+entry+"')";
+            if(s.split(sourcePath).length!==2)throw Error('BUNDLE_ENTRY_TARGET_CHANGED');
+            s=s.replace(sourcePath,"source('website-chatgpt-continuity-build/"+name+".mjs')");
+          }
           fs.writeFileSync('customer_frontier/runtime_acceptance/website_chatgpt_issuer_current_runtime.test.mjs',s);
           console.log('CURRENT_DATE_TEST_SIMULATOR_PIN=miniflare@5.20261129.0-beta');
           JS
           cd customer_frontier/runtime_acceptance
           timeout --signal=TERM --kill-after=5s 90s node --test --test-concurrency=1 website_chatgpt_issuer_current_runtime.test.mjs
-      - name: Reproduce all four reviewed bundles before provider credential access
-        shell: bash
-        run: |
-          set -euo pipefail
-          npm install --prefix /tmp/axiom-continuity-builder --ignore-scripts --no-audit --no-fund esbuild@0.25.5
-          mkdir website-chatgpt-continuity-build
-          node - <<'JS'
-          const esbuild=require('/tmp/axiom-continuity-builder/node_modules/esbuild');
-          const entries={oauth:'auth/new_signup_oauth_router_candidate.mjs',handoff:'auth/new_signup_handoff_worker_candidate.mjs',public:'customer_frontier/qualification/new_customer_frontdoor_candidate.mjs',signup:'customer_frontier/qualification/new_customer_worker_candidate.mjs'};
-          for(const [name,path] of Object.entries(entries))esbuild.buildSync({entryPoints:[path],bundle:true,format:'esm',platform:'browser',target:'es2022',external:['cloudflare:workers'],outfile:'website-chatgpt-continuity-build/'+name+'.mjs'});
-          JS
-          python3 - <<'PYCODE'
-          from pathlib import Path
-          import hashlib,sys
-          sys.path.insert(0,'customer_frontier/qualification')
-          import deploy_website_chatgpt_continuity_20261204 as d
-          for name,sha in d.BUNDLES.items():assert hashlib.sha256((Path('website-chatgpt-continuity-build')/name).read_bytes()).hexdigest()==sha,name
-          print('ALL_REVIEWED_BUNDLES_REPRODUCED_BYTE_FOR_BYTE')
-          PYCODE
       - name: Apply only the owner-confirmed reviewed source with live drift and recovery gates
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

@@ -77,3 +77,13 @@ copy rejected v4-shaped constructor options with ERR_VALIDATION. The fixture
 now uses Cloudflare's documented convertV4MiniflareOptions adapter for that
 copy, including its persistence conversion. This does not alter any reviewed
 application file or relax a failed application assertion.
+
+
+Run 47331233187 at 073f43d776d3794e1747f5f9bf75c76a849e3d94 again passed
+the original eight checks and stopped before credentials. The v5 converter
+accepted options, but did not collect the raw entrypoint imports; workerd
+reported missing imported modules at startup. The extra fixture now loads the
+four byte-reproduced reviewed bundles used for deployment. This directly tests
+the actual upload artifacts and leaves the original source fixture unchanged.
+The build/digest check runs before the bundle runtime check, and any failure
+continues to block the provider step. The timed-out diagnostic run is retained.
