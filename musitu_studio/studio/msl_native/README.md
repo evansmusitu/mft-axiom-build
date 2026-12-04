@@ -84,7 +84,11 @@ or any Gate 5/6 acceptance.
    `fps_base = 1`; fractional animated rates are refused before Blender starts.
 3. **Host metadata in the preview.** Blender stamps file path, date and render
    time into PNG text chunks. Stamps are disabled, which also makes
-   `preview.png` byte-reproducible.
+   `preview.png` byte-reproducible for the two fixtures here. That does NOT
+   hold for every scene: in the benchmark runs 2 of 11 scenes gave slightly
+   different pixels on repeated runs (cause not established; see
+   `asset_intelligence/evidence/benchmarks/README.md`). A preview digest is
+   therefore never an acceptance criterion.
 4. **GLB bytes are not a stable identity.** For the UV-sphere mesh the
    exporter's triangle order changes between runs (same oriented triangles,
    identical vertex data). Reproducibility is therefore asserted on

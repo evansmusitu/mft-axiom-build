@@ -32,8 +32,12 @@ def main(argv=None):
     try:
         receipt = worker.execute(scene, hashlib.sha256(scene.read_bytes()).hexdigest(), args.output_root, args.blender_root,
                                  authorization=worker.authorization(args.authorization_sha256), verify_tree=args.verify_tree)
-    except (worker.NativeClosed, OSError) as refused:
+    except worker.NativeClosed as refused:
         print(str(refused) or type(refused).__name__, file=sys.stderr)
+        return 2
+    except OSError as refused:
+        # Operating-system messages contain paths; report only the kind of failure.
+        print('NATIVE_IO_FAILURE:' + type(refused).__name__, file=sys.stderr)
         return 2
     print(json.dumps({key: receipt.get(key) for key in ('state', 'scene_id', 'plan_sha256', 'qualification', 'failure',
                                                          'failure_code', 'artifacts', 'processes')}, indent=2, sort_keys=True))

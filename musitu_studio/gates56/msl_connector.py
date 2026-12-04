@@ -214,6 +214,14 @@ class StudioMslGate56Connector(StudioMixGate56Connector):
             raise ConnectionClosed('STUDIO_ZERO_PAYABLE_LEGACY_HOLD_QUARANTINED')
         if binding[5] != PAYLOAD_CONTRACT or row[3] != expected_scene_sha256 or binding[0] != expected_scene_sha256:
             raise ConnectionClosed('PAYLOAD_DIGEST_OR_SCENE_MISMATCH')
+        # The connector database alone is not a trust anchor: the binding must be backed by a real
+        # zero-payable hold in the planner's own ledger, for the same division, model and tokens.
+        try:
+            hold = self.mix.reservation(row[6])
+        except Exception:
+            raise ConnectionClosed('MIX_RESERVATION_MISSING_OR_MISMATCH') from None
+        if hold is None or (hold['division'], hold['model'], hold['tokens_held']) != (row[7], row[9], row[10]):
+            raise ConnectionClosed('MIX_RESERVATION_MISSING_OR_MISMATCH')
         # Recompile the exact bytes and re-check approval at queue time: an approval can be withdrawn.
         plan = self._plan(scene_bytes, expected_scene_sha256, binding[2])
         if plan['scene_id'] != binding[1] or json.dumps(plan['estimate'], sort_keys=True, separators=(',', ':')) != binding[4]:

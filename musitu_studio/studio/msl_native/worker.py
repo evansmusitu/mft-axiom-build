@@ -193,6 +193,10 @@ def execute(scene_path, expected_sha256, output_root, blender_root, *, authoriza
     root = Path(output_root).absolute()
     if root.is_symlink() or not root.is_dir():
         raise NativeClosed('OUTPUT_ROOT_INVALID')
+    # Native output never lands in the source checkout (nor in a directory that contains it).
+    resolved, checkout = root.resolve(), REPOSITORY.resolve()
+    if resolved == checkout or checkout in resolved.parents or resolved in checkout.parents:
+        raise NativeClosed('OUTPUT_ROOT_INSIDE_REPOSITORY')
     isolation = list(profile['isolation_argv'])
     try:
         probe = subprocess.run(isolation + ['true'], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
