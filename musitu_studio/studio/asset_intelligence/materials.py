@@ -96,9 +96,16 @@ def srgb8_to_linear(value):
     return round(_LIN_MICRO[value] / MICRO, 6)
 
 
+def _within(value, low, high):
+    """A finite int or float inside [low, high]; never converts a huge integer to float."""
+    if type(value) is int:
+        return low <= value <= high
+    return type(value) is float and math.isfinite(value) and low <= value <= high
+
+
 def linear_to_srgb8(value):
     """Scene-linear float 0..1 -> nearest sRGB 8-bit code (inverse IEC 61966-2-1 piecewise)."""
-    require(type(value) in (int, float) and math.isfinite(value) and 0 <= value <= 1, 'MAT_COLOR')
+    require(_within(value, 0, 1), 'MAT_COLOR')
     x = float(value)
     encoded = 12.92 * x if x <= 0.0031308 else 1.055 * math.pow(x, 1 / 2.4) - 0.055
     return min(255, max(0, int(math.floor(encoded * 255 + 0.5))))
@@ -360,10 +367,9 @@ def _check_principled(p):
     require(type(p) is dict and set(p) == {'base_color', 'metallic', 'roughness', 'emission_color', 'emission_strength'},
             'MAT_COMPILED')
     for key in ('base_color', 'emission_color'):
-        require(type(p[key]) is list and len(p[key]) == 3
-                and all(type(v) in (int, float) and math.isfinite(v) and 0 <= v <= 1 for v in p[key]), 'MAT_COMPILED')
+        require(type(p[key]) is list and len(p[key]) == 3 and all(_within(v, 0, 1) for v in p[key]), 'MAT_COMPILED')
     for key, (lo, hi) in _PRINCIPLED_RANGES.items():
-        require(type(p[key]) in (int, float) and math.isfinite(p[key]) and lo <= p[key] <= hi, 'MAT_COMPILED')
+        require(_within(p[key], lo, hi), 'MAT_COMPILED')
 
 
 # ---------------------------------------------------------------- MaterialX / OpenPBR export
@@ -378,7 +384,17 @@ def materialx_document(name, compiled):
 
     Equivalence with the Principled implementation is NOT claimed, and
     ``emission_luminance`` is a documented placeholder unit conversion.
+    Raises only MaterialRejected, whatever ``compiled`` contains.
     """
+    try:
+        return _materialx_document(name, compiled)
+    except MaterialRejected:
+        raise
+    except (ValueError, TypeError, KeyError, IndexError, AttributeError, ArithmeticError, RecursionError):
+        raise MaterialRejected('MAT_COMPILED') from None
+
+
+def _materialx_document(name, compiled):
     require(type(name) is str and NAME.fullmatch(name) is not None, 'MAT_NAME')
     require(type(compiled) is dict and set(compiled) == {'principled', 'report'}, 'MAT_COMPILED')
     p, report = compiled['principled'], compiled['report']

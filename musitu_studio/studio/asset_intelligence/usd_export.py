@@ -319,7 +319,19 @@ def world_matrices(plan):
 
 
 def check_oracle(scene_bytes, oracle):
-    """Compare what an OpenUSD library reported about the exported text with the MSL plan. Raises UsdRejected."""
+    """Compare what an OpenUSD library reported about the exported text with the MSL plan.
+
+    Raises only UsdRejected, whatever the report contains.
+    """
+    try:
+        return _check_oracle(scene_bytes, oracle)
+    except UsdRejected:
+        raise
+    except (ValueError, TypeError, KeyError, IndexError, AttributeError, ArithmeticError, RecursionError):
+        raise UsdRejected('USD_ORACLE_SHAPE') from None
+
+
+def _check_oracle(scene_bytes, oracle):
     plan = compile_scene(scene_bytes)
     exported = export_usda(scene_bytes)
     require(oracle.get('schema') == ORACLE and oracle.get('imported') is True, 'USD_ORACLE_IMPORT')
@@ -358,6 +370,14 @@ def check_oracle(scene_bytes, oracle):
     require(oracle['prototype_count'] == len(unique), 'USD_ORACLE_PROTOTYPES')
     expected_nodes = {p for p in prims if p.startswith('/MSL/Nodes/')}
     require(expected_nodes == set(paths.values()), 'USD_ORACLE_NODE_SET')
+    # The whole stage is exactly what the projection authors: no prim may appear anywhere else either.
+    everything = ({'/MSL', '/MSL/Materials', '/MSL/Prototypes', '/MSL/Nodes', '/MSL/Lights', '/MSL/Cameras'}
+                  | set(paths.values())
+                  | {'/MSL/Materials/' + m['id'] for m in plan['materials']}
+                  | {'/MSL/Materials/%s/surface' % m['id'] for m in plan['materials']}
+                  | {'/MSL/Lights/' + l['id'] for l in plan['lights']} | {'/MSL/Cameras/' + c['id'] for c in plan['cameras']})
+    require(set(prims) == everything and len(oracle['prims']) == len(prims), 'USD_ORACLE_PRIM_SET')
+    require(set(oracle['shaders']) == {'/MSL/Materials/%s/surface' % m['id'] for m in plan['materials']}, 'USD_ORACLE_PRIM_SET')
     for track in plan['tracks']:
         prim = prims[paths[track['target']]]
         attribute = 'xformOp:translate' if track['property'] == 'translation_m' else 'xformOp:scale'
@@ -365,8 +385,14 @@ def check_oracle(scene_bytes, oracle):
         require(samples, 'USD_ORACLE_TRACK_MISSING', track['target'])
         for frame, value in prim['evaluated'][attribute]:
             want = track_value(track, int(frame))
-            require(all(abs(a - b) <= TOLERANCE for a, b in zip(value, want)), 'USD_ORACLE_TRACK_VALUE', track['target'])
+            require(len(value) == 3 and all(abs(a - b) <= TOLERANCE for a, b in zip(value, want)), 'USD_ORACLE_TRACK_VALUE', track['target'])
         require(len(prim['evaluated'][attribute]) == plan['end_tick'], 'USD_ORACLE_TRACK_RANGE', track['target'])
+        # The authored samples themselves, not only what they evaluate to.
+        authored = _samples(track)
+        require(sorted(samples) == [frame for frame, _ in authored], 'USD_ORACLE_TRACK_SAMPLES', track['target'])
+        for frame, want in authored:
+            require(len(samples[frame]) == 3 and all(abs(a - b) <= TOLERANCE for a, b in zip(samples[frame], want)),
+                    'USD_ORACLE_TRACK_SAMPLES', track['target'])
     for group, scope, kinds in (('lights', 'Lights', {'area.v1': 'DiskLight', 'point.v1': 'SphereLight'}),
                                 ('cameras', 'Cameras', {'perspective.v1': 'Camera', 'ortho.v1': 'Camera'})):
         for item in plan[group]:
@@ -380,9 +406,16 @@ def check_oracle(scene_bytes, oracle):
     for material in plan['materials']:
         shader = oracle['shaders'].get('/MSL/Materials/%s/surface' % material['id'])
         require(shader is not None and shader['id'] == 'UsdPreviewSurface', 'USD_ORACLE_MATERIAL', material['id'])
-        require(all(abs(a - b) <= 1e-6 for a, b in zip(shader['inputs']['diffuseColor'], material['base_color']))
-                and abs(shader['inputs']['metallic'] - material['metallic']) <= 1e-6
-                and abs(shader['inputs']['roughness'] - material['roughness']) <= 1e-6, 'USD_ORACLE_MATERIAL_VALUE', material['id'])
+        inputs = shader['inputs']
+        emissive = [c * material['emission_strength'] for c in material['emission_color']]
+        require(set(inputs) == {'diffuseColor', 'emissiveColor', 'metallic', 'roughness', 'useSpecularWorkflow'}
+                and len(inputs['diffuseColor']) == 3 and len(inputs['emissiveColor']) == 3
+                and all(abs(a - b) <= 1e-6 for a, b in zip(inputs['diffuseColor'], material['base_color']))
+                and all(abs(a - b) <= 1e-5 * max(1, abs(b)) for a, b in zip(inputs['emissiveColor'], emissive))
+                and abs(inputs['metallic'] - material['metallic']) <= 1e-6
+                and abs(inputs['roughness'] - material['roughness']) <= 1e-6
+                and type(inputs['useSpecularWorkflow']) is int and inputs['useSpecularWorkflow'] == 0,
+                'USD_ORACLE_MATERIAL_VALUE', material['id'])
     return {'profile': PROFILE, 'oracle': ORACLE, 'usd_version': oracle['usd_version'], 'usda_sha256': exported['report']['usda_sha256'],
             'plan_sha256': plan['plan_sha256'], 'nodes_checked': len(world), 'prototypes': len(unique), 'tracks_checked': len(plan['tracks']),
             'status': 'USD_PROJECTION_STRUCTURALLY_VERIFIED', 'equivalence': 'NOT_CLAIMED'}

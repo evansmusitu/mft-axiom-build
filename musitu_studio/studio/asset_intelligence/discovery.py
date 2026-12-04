@@ -383,7 +383,19 @@ def rank(library, query):
 
 
 def explain(result):
-    """Short deterministic plain text for logs and reviews: one line per candidate with its components."""
+    """Short deterministic plain text for logs and reviews: one line per candidate with its components.
+
+    Raises only DiscoveryRejected, whatever ``result`` contains.
+    """
+    try:
+        return _explain(result)
+    except DiscoveryRejected:
+        raise
+    except (ValueError, TypeError, KeyError, IndexError, AttributeError, ArithmeticError, RecursionError):
+        _require(False, 'EXPLAIN_RESULT', 'not a discovery result')
+
+
+def _explain(result):
     _require(type(result) is dict and result.get('schema') == SCHEMA and type(result.get('candidates')) is list
              and type(result.get('excluded_counts')) is dict, 'EXPLAIN_RESULT', 'not a discovery result')
     lines = ['discovery tenant=%s query=%s kind=%s considered=%d matched=%d shown=%d advisory=%s'
@@ -463,6 +475,24 @@ def resolve_dependencies(library, asset_id, *, max_depth=8, max_assets=64):
         state[key] = 2
 
     visit(asset_id, 0, None)
+    if not errors:
+        # The walk above memoises finished nodes, so it sees each node at the depth of its FIRST visit only.
+        # The bound is on the longest path, independent of visiting order: recompute it over the whole graph.
+        parents = {}
+        for key, deps in edges.items():
+            for dep in deps:
+                parents.setdefault(dep, []).append(key)
+        longest = {}
+
+        def distance(key):
+            if key not in longest:
+                longest[key] = 0 if key == asset_id else 1 + max(distance(parent) for parent in parents[key])
+            return longest[key]
+
+        deep = sorted(key for key in info if distance(key) > max_depth)
+        if deep:
+            via = min(parent for parent in parents[deep[0]] if distance(parent) + 1 == distance(deep[0]))
+            error('DEPTH_EXCEEDED', deep[0], via)
     errors.sort(key=lambda e: (e['code'], e['asset_id'], e['via'] or ''))
     order = []
     if not errors:

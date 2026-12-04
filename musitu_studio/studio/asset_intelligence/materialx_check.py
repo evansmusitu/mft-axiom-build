@@ -40,6 +40,16 @@ def starter_pack_documents():
 
 
 def check_oracle(documents, oracle):
+    """Check a MaterialX oracle report against the regenerated documents. Raises only MaterialXMismatch."""
+    try:
+        return _check_oracle(documents, oracle)
+    except MaterialXMismatch:
+        raise
+    except (ValueError, TypeError, KeyError, IndexError, AttributeError, ArithmeticError, RecursionError):
+        raise MaterialXMismatch('MATERIALX_ORACLE_SHAPE') from None
+
+
+def _check_oracle(documents, oracle):
     require(oracle.get('schema') == ORACLE and oracle.get('open_pbr_nodedef') is True, 'MATERIALX_ORACLE_LIBRARY')
     require(str(oracle.get('materialx_version', '')).startswith('1.39.'), 'MATERIALX_ORACLE_VERSION')
     require(set(oracle['documents']) == set(documents), 'MATERIALX_ORACLE_DOCUMENT_SET')
