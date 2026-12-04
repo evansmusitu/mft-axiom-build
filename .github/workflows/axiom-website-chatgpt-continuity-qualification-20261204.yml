@@ -1,11 +1,11 @@
-name: AXIOM website ChatGPT continuity qualification 20261204 (NOT RELEASE)
+name: AXIOM published ChatGPT locale correction qualification 20261204 (NOT RELEASE)
 on:
   push:
-    branches: [fix/axiom-website-chatgpt-continuity-20261204]
+    branches: [fix/axiom-chatgpt-ui-locales-20261204]
 permissions:
   contents: read
 concurrency:
-  group: axiom-website-chatgpt-source-qualification-20261204
+  group: axiom-chatgpt-ui-locales-qualification-20261204
   cancel-in-progress: false
 jobs:
   qualify-without-hosted-credentials-or-deployment:
@@ -14,7 +14,7 @@ jobs:
     timeout-minutes: 18
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with: {persist-credentials: false}
+        with: {persist-credentials: false, fetch-depth: 8}
       - uses: actions/setup-node@v4
         with: {node-version: '22'}
       - uses: actions/setup-python@v5
@@ -30,7 +30,7 @@ jobs:
           test "$(git hash-object auth/new_signup_oauth_authority_candidate.mjs)" = '2e468c6594895d9efa62af746247ac0fc2503db7'
           test "$(git hash-object auth/new_signup_handoff_candidate.sql)" = '589484aeeaa458a39cc670c116b1fe838d0b5cff'
           test "$(git hash-object auth/new_signup_handoff_worker_candidate.mjs)" = '690e2ed4ae4f06b8009df452cead6afff0f47063'
-          test "$(git hash-object auth/new_signup_oauth_router_candidate.mjs)" = '36c8357e869ee2b56a8b63f35e63f111c5526d63'
+          test "$(git hash-object auth/new_signup_oauth_router_candidate.mjs)" = '74344037dec3e364deff36b1e035f9419cfc21d5'
           test "$(git hash-object auth/new_signup_oauth_routes_candidate.sql)" = 'e49980381c69c68638ff12d27bf4874632e8bba2'
           test "$(git hash-object auth/published_oidc_contract_candidate.mjs)" = '5fe8b14e5906716271916b0cedb478e0419539e0'
           test "$(git hash-object auth/continuity/published_oauth_20260909.mjs)" = '8ba0dbc1b6dd1533c6c26bff23991429e03a71a5'
@@ -40,11 +40,30 @@ jobs:
           test "$(git hash-object customer_frontier/qualification/website_chatgpt_continuity.test.mjs)" = '40c2689dedc90677dc50d5353c9df4eb01d68ed4'
           test "$(git hash-object customer_frontier/qualification/website_chatgpt_ingress.test.mjs)" = '849d613c22560ff396e54771467f3afb0ff44ff6'
           test "$(git hash-object customer_frontier/qualification/website_chatgpt_oidc.test.mjs)" = 'd7722db4b71082b05236ea7d903fb9636bb261bb'
-          test "$(git hash-object customer_frontier/qualification/website_chatgpt_router.test.mjs)" = '48636600c95a0fddd2998ce0d3fe38c00586ea68'
+          test "$(git hash-object customer_frontier/qualification/website_chatgpt_router.test.mjs)" = '5172595635b21873ebcd4b7521f05c40bee1a172'
           test "$(git hash-object customer_frontier/qualification/test_website_chatgpt_migrations_20261204.py)" = 'e7a8f258ffe161cf0494bcc28dc5fd2fbf02aa14'
           test "$(git hash-object customer_frontier/qualification/fixtures/website_chatgpt_oauth_observed_20261204.sql)" = 'b37c1f8070688860d0dc9ceceda687dd6e99acc3'
-          test "$(git hash-object customer_frontier/runtime_acceptance/website_chatgpt_continuity_runtime.test.mjs)" = '62656ed8baa9e9a8d2ab96a385d6a20a49404648'
+          test "$(git hash-object customer_frontier/runtime_acceptance/website_chatgpt_continuity_runtime.test.mjs)" = '3e4c38a4e4eef46706224f6755a5ae4a23621142'
           test "$(git hash-object customer_frontier/docs/WEBSITE_CHATGPT_CONTINUITY_20261204_NOT_RELEASE.md)" = '299f0c0e3aa896c4939fd526d6baac1f7e12597a'
+          test "$(git hash-object customer_frontier/docs/CHATGPT_UI_LOCALES_COMPATIBILITY_20261204_NOT_RELEASE.md)" = '7eb49eab59b7905a73635e827f28b0e95a3a79c8'
+      - name: Reproduce the deployed locale failure before testing the correction
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PYCODE'
+          import subprocess,re,hashlib
+          from pathlib import Path
+          path=Path('auth/new_signup_oauth_router_candidate.mjs');fixed=path.read_bytes()
+          original=subprocess.check_output(['git','show','20fd1eca6407d269ef40c9b9b3d74ffdd99110be:auth/new_signup_oauth_router_candidate.mjs'])
+          try:
+              path.write_bytes(original)
+              p=subprocess.run(['node','--test','--test-name-pattern=ui_locales','customer_frontier/qualification/website_chatgpt_router.test.mjs'],capture_output=True,text=True)
+              log=p.stdout+p.stderr
+              assert p.returncode==1 and 'Invalid OAuth authorization request.' in log and re.search(r'(?:#|ℹ) fail 2',log),log
+              print('DEPLOYED_SOURCE_LOCALE_REGRESSIONS_REPRODUCED: 2 expected failures; 6 denial checks pass')
+          finally:path.write_bytes(fixed)
+          assert path.read_bytes()==fixed
+          PYCODE
       - name: Verify existing and new identity, OAuth, refresh, ingress and schema behavior
         shell: bash
         run: |
@@ -59,8 +78,8 @@ jobs:
           set -euo pipefail
           npm ci --prefix customer_frontier/runtime_acceptance --ignore-scripts --no-audit --no-fund
           cd customer_frontier/runtime_acceptance
-          npm test
-          node --test new_customer_runtime.test.mjs website_chatgpt_continuity_runtime.test.mjs
+          timeout --signal=TERM --kill-after=5s 120s npm test
+          timeout --signal=TERM --kill-after=5s 120s node --test --test-concurrency=1 new_customer_runtime.test.mjs website_chatgpt_continuity_runtime.test.mjs
       - name: Bundle exact tested candidates without provider credentials
         shell: bash
         run: |
@@ -80,8 +99,37 @@ jobs:
           (root/'manifest.json').write_text(json.dumps(result,indent=2)+'\n')
           print(json.dumps(result))
           PYCODE
+      - name: Verify exact bundles under the deployed September issuer date
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --prefix /tmp/axiom-current-runtime --ignore-scripts --no-audit --no-fund miniflare@5.20261129.0-beta
+          node - <<'JS'
+          const fs=require('node:fs');
+          const p='customer_frontier/runtime_acceptance/website_chatgpt_continuity_runtime.test.mjs';
+          const resolved=require.resolve('miniflare',{paths:['/tmp/axiom-current-runtime']});
+          let s=fs.readFileSync(p,'utf8');
+          const old="scriptPath:source('auth/new_signup_oauth_router_candidate.mjs'),compatibilityDate:'2026-07-01'";
+          if(s.split(old).length!==2)throw Error('RUNTIME_DATE_TARGET_CHANGED');
+          s=s.replace(old,old.replace('2026-07-01','2026-09-05'));
+          const importOld="import {Miniflare} from 'miniflare';";
+          if(s.split(importOld).length!==2)throw Error('RUNTIME_IMPORT_CHANGED');
+          s=s.replace(importOld,'import {Miniflare,convertV4MiniflareOptions} from '+JSON.stringify(resolved)+';');
+          if(s.split('new Miniflare(options)').length!==2)throw Error('RUNTIME_CONSTRUCTOR_CHANGED');
+          s=s.replace('new Miniflare(options)','new Miniflare({...convertV4MiniflareOptions(options),resourcePersistencePath:persist})');
+          const bundlePaths={'auth/new_signup_handoff_worker_candidate.mjs':'handoff','customer_frontier/qualification/new_customer_worker_candidate.mjs':'signup','customer_frontier/qualification/new_customer_frontdoor_candidate.mjs':'public','auth/new_signup_oauth_router_candidate.mjs':'oauth'};
+          for(const [entry,name] of Object.entries(bundlePaths)){
+            const sourcePath="source('"+entry+"')";
+            if(s.split(sourcePath).length!==2)throw Error('BUNDLE_ENTRY_TARGET_CHANGED');
+            s=s.replace(sourcePath,"source('website-chatgpt-continuity-build/"+name+".mjs')");
+          }
+          fs.writeFileSync('customer_frontier/runtime_acceptance/website_chatgpt_issuer_current_runtime.test.mjs',s);
+          console.log('CURRENT_DATE_TEST_SIMULATOR_PIN=miniflare@5.20261129.0-beta');
+          JS
+          cd customer_frontier/runtime_acceptance
+          timeout --signal=TERM --kill-after=5s 90s node --test --test-concurrency=1 website_chatgpt_issuer_current_runtime.test.mjs
       - uses: actions/upload-artifact@v4
         with:
-          name: axiom-website-chatgpt-continuity-source-qualified
+          name: axiom-chatgpt-ui-locales-source-qualified
           path: website-chatgpt-continuity-build/
           retention-days: 7
