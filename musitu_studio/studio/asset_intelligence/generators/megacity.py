@@ -25,6 +25,13 @@ PARAMS = {
 }
 FLOOR_MM = 4000
 SLAB_MM = 500
+# Preview-only principled.v1 fields per role (benchmarks and visual checks). Not a material library.
+PREVIEW_PALETTE = {
+    'structure': {'base_color': [0.36, 0.42, 0.5], 'metallic': 0.2, 'roughness': 0.5, 'emission_color': [0, 0, 0], 'emission_strength': 0},
+    'accent': {'base_color': [0.75, 0.77, 0.8], 'metallic': 0.5, 'roughness': 0.3, 'emission_color': [0, 0, 0], 'emission_strength': 0},
+    'light': {'base_color': [0.02, 0.2, 0.3], 'metallic': 0, 'roughness': 0.4, 'emission_color': [0.05, 0.6, 1], 'emission_strength': 8},
+    'ground': {'base_color': [0.1, 0.11, 0.13], 'metallic': 0.1, 'roughness': 0.75, 'emission_color': [0, 0, 0], 'emission_strength': 0},
+}
 _PARTS_BY_RING = {'detail': {0: 3, 1: 3, 2: 2}, 'proxy': {}, 'impostor': {}}  # default 1 part (shaft)
 
 

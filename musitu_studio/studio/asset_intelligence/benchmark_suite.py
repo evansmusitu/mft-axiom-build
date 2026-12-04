@@ -1,0 +1,240 @@
+"""Reproducible Studio benchmark paths. Three different kinds of numbers, kept apart:
+
+* ``structural``  compiler-side facts and timings (pure Python, offline, always runnable);
+* ``native``      actual renderer measurements from the pinned Blender binary on a local
+                  CPU, only where the owner has authorized such runs (explicit call);
+* visual quality  is NOT measured here. Image statistics are objective descriptors
+                  (coverage, uniformity), never a quality or superiority score.
+
+Scenarios are a closed, versioned table with fixed seeds so that any result can
+be reproduced. Nothing here dispatches work, contacts a provider or approves
+anything; a scenario scene is a draft like any other.
+"""
+import json
+import statistics
+import tempfile
+import time
+import tracemalloc
+from pathlib import Path
+
+from . import generators, production_v2, stage, world_tiles
+from .generators.core import LODS, Builder
+from .library import AssetLibrary
+from .registry import LICENSE, sha
+from ..msl_v2.compile_plan import compile_scene
+from ..msl_v2.normalize import canonical
+
+SUITE = 'musitu.studio.benchmark-suite.v1'
+SCENARIOS = {
+    # id: (category, generator, params, view, presentation scale, seed)
+    'god_mode_2099': ('GOD MODE - THE AWAKENING OF 2099', 'megacity_district.v1',
+                      {'towers_per_side': 7, 'pitch_m': 30, 'tower_width_m': 14, 'floors_core': 34, 'floors_rim': 6,
+                       'landmark': True, 'streets': True}, 'hero', 50, 2099),
+    'architecture_tower': ('architecture', 'facade_tower.v1',
+                           {'floors': 40, 'floor_height_m': 4, 'bays_wide': 4, 'bays_deep': 4, 'bay_m': 6,
+                            'style': 'curtain_wall', 'setback': True, 'lit_windows': 'sparse'}, 'hero', 100, 2099),
+    'architecture_interior': ('architecture', 'interior_room.v1',
+                              {'width_m': 12, 'depth_m': 10, 'height_m': 4, 'seats': 8, 'columns': 2, 'lamps': 3,
+                               'style': 'office', 'opening': 'window'}, 'reveal', 1000, 2099),
+    'ecosystem_terrain': ('ecosystems', 'terrain_tile.v1',
+                          {'landform': 'island', 'cells': 12, 'cell_m': 16, 'levels': 5, 'step_m': 6, 'water_level': 2,
+                           'boulders': 3}, 'reveal', 250, 2099),
+    'ecosystem_forest': ('ecosystems', 'forest_stand.v1',
+                         {'stand_m': 80, 'density': 2, 'clearing_m': 20, 'conifer_zones': 2}, 'reveal', 250, 2099),
+    'product_machine': ('product visualization', 'machine_assembly.v1',
+                        {'gear_count': 3, 'piston_count': 5, 'piston_height_dm': 25, 'layout': 'zigzag', 'guards': True},
+                        'reveal', 1000, 2099),
+    'product_spacecraft': ('product visualization', 'spacecraft.v1',
+                           {'ship_class': 'explorer', 'hull_segments': 4, 'segment_length_m': 20, 'beam_m': 12,
+                            'engine_rows': 2, 'engine_cols': 3, 'panel_pairs': 2, 'habitat': True, 'antenna': True},
+                           'hero', 50, 2099),
+    'space_planet': ('space', 'planet_system.v1',
+                     {'planet_radius_m': 40, 'style': 'gas', 'ring': 'double', 'moon_count': 3, 'axial_tilt_deg': 25,
+                      'glow': 'polar', 'orbit_paths': True}, 'reveal', 100, 2099),
+    'transport_corridor': ('transport', 'transport_corridor.v1',
+                           {'spans': 5, 'span_m': 40, 'deck_height_m': 12, 'vehicles': 3, 'cars': 2, 'mode': 'maglev',
+                            'station': True}, 'reveal', 100, 2099),
+    'character_mannequin': ('characters', 'character_mannequin.v1', None, 'front', 1000, 2099),
+}
+REPEATS = 5
+
+
+def available():
+    """Scenarios whose generator is present and has fixed parameters."""
+    return [name for name, spec in SCENARIOS.items() if spec[1] in generators.GENERATORS and _params(name) is not None]
+
+
+def _params(name):
+    params = SCENARIOS[name][2]
+    if params is None:
+        module = generators.GENERATORS.get(SCENARIOS[name][1])
+        params = getattr(module, 'BENCHMARK_PARAMS', None)
+    return params
+
+
+class Workbench:
+    """A temporary single-tenant library holding the fixture materials and recipe of one scenario."""
+
+    def __init__(self, name):
+        self.name = name
+        self.category, self.op, _, self.view, self.scale, self.seed = SCENARIOS[name]
+        self.params = _params(name)
+        self.module = generators.GENERATORS[self.op]
+        self._tmp = tempfile.TemporaryDirectory()
+        self.library = AssetLibrary(Path(self._tmp.name) / 'bench.db', 'bench')
+        palette = getattr(self.module, 'PREVIEW_PALETTE', {})
+        self.materials = {}
+        for index, role in enumerate(self.module.ROLES):
+            fields = palette.get(role) or {'base_color': [0.4, 0.42, 0.45], 'metallic': 0.1, 'roughness': round(0.4 + 0.02 * index, 2),
+                                           'emission_color': [0, 0, 0], 'emission_strength': 0}
+            self.materials[role] = self.library.add(
+                'material', canonical(fields), source='synthetic benchmark fixture', license_id=LICENSE,
+                license_evidence=b'Non-commercial benchmark fixture only', tags=[role.replace('_', '-')], dependencies=[],
+                synthetic=True)['asset_id']
+        self.generator = self.library.add_recipe('generator', generators.recipe(self.op), tags=['benchmark'], dependencies=[],
+                                                 curator_authorized=True)['asset_id']
+
+    def close(self):
+        self.library.close()
+        self._tmp.cleanup()
+
+    def base(self, lod):
+        dry = Builder(instance_id=self.name, seed=self.seed, lod=lod, materials={r: 'M_' + r for r in self.module.ROLES},
+                      origin_mm=(0, 0, 0), scale_permille=self.scale)
+        self.module.generate(dry, self.module.check(self.params))
+        return stage.build(self.name, self.seed, dry.bounds(), view=self.view, softbox_strength=8,
+                           floor=getattr(self.module, 'STAGE_FLOOR', True))
+
+    def request(self, base, lod):
+        return canonical({'schema': production_v2.SCHEMA, 'base_revision_digest': sha(base), 'generator_asset': self.generator,
+                          'instance_id': self.name, 'seed': self.seed, 'lod': lod, 'origin_mm': [0, 0, 0],
+                          'yaw_quarter_turns': 0, 'scale_permille': self.scale, 'params': self.params,
+                          'materials': dict(self.materials)})
+
+    def review(self, lod='detail'):
+        base = self.base(lod)
+        return production_v2.compile_request_v2(self.library, self.request(base, lod), base_scene=base,
+                                                expected_base_revision=sha(base))
+
+
+def scene_bytes(name, lod='detail'):
+    """Canonical scene of one scenario: the exact bytes a native run executes."""
+    bench = Workbench(name)
+    try:
+        return bench.review(lod)['scene_bytes']
+    finally:
+        bench.close()
+
+
+def structural(name):
+    """Compiler-side benchmark of one scenario. Timings include tracemalloc overhead."""
+    bench = Workbench(name)
+    try:
+        base = bench.base('detail')
+        request = bench.request(base, 'detail')
+        times = []
+        digests = set()
+        tracemalloc.start()
+        for _ in range(REPEATS):
+            started = time.perf_counter()
+            review = production_v2.compile_request_v2(bench.library, request, base_scene=base, expected_base_revision=sha(base))
+            times.append(time.perf_counter() - started)
+            digests.add(review['plan']['plan_sha256'])
+        _, peak = tracemalloc.get_traced_memory()
+        tracemalloc.stop()
+        levels = {}
+        for lod in LODS:
+            estimate = bench.review(lod)['plan']['estimate']
+            levels[lod] = {key: estimate[key] for key in ('source_nodes', 'instances', 'triangles', 'unique_meshes')}
+        return {'scenario': name, 'category': bench.category, 'generator': bench.op, 'seed': bench.seed,
+                'presentation_scale_permille': bench.scale, 'view': bench.view,
+                'plan_sha256': review['plan']['plan_sha256'], 'scene_sha256': sha(review['scene_bytes']),
+                'reproducible': len(digests) == 1, 'proposal_bytes': len(request), 'scene_bytes': len(review['scene_bytes']),
+                'median_compile_ms': round(statistics.median(times) * 1000, 3), 'python_traced_peak_bytes': peak,
+                'estimate': review['plan']['estimate'], 'estimate_by_lod': levels, 'render': 'NOT_RUN'}
+    finally:
+        bench.close()
+
+
+def world_reuse():
+    """Persistent-world benchmark: full build versus incremental change versus exact reconstruction."""
+    bench = Workbench('god_mode_2099')
+    try:
+        small = {'towers_per_side': 3, 'pitch_m': 20, 'tower_width_m': 10, 'floors_core': 20, 'floors_rim': 6,
+                 'landmark': True, 'streets': True}
+
+        def spec(name, origin):
+            return {'generator_asset': bench.generator, 'instance_id': name, 'seed': 2099, 'lod': 'detail',
+                    'origin_mm': list(origin), 'yaw_quarter_turns': 0, 'scale_permille': 1000, 'params': small,
+                    'materials': dict(bench.materials)}
+
+        started = time.perf_counter()
+        head = world_tiles.create(bench.library, 'awakening', seed=2099, tile_size_mm=100_000)['revision_id']
+        for index in range(9):
+            origin = (50_000 + 100_000 * (index % 3), 50_000 + 100_000 * (index // 3), 0)
+            head = world_tiles.place(bench.library, 'awakening', spec('district_%d' % index, origin), expected_head=head)['revision']['revision_id']
+        full_seconds = time.perf_counter() - started
+        record = world_tiles.read(bench.library, head)
+        started = time.perf_counter()
+        lods = world_tiles.lod_policy(record, (150_000, 150_000, 0), detail_within_mm=60_000, proxy_within_mm=120_000)
+        change = world_tiles.apply_lod(bench.library, 'awakening', lods, expected_head=head)
+        lod_seconds = time.perf_counter() - started
+        started = time.perf_counter()
+        moved = world_tiles.lod_policy(change['revision'], (50_000, 50_000, 0), detail_within_mm=60_000, proxy_within_mm=120_000)
+        second = world_tiles.apply_lod(bench.library, 'awakening', moved, expected_head=change['revision']['revision_id'])
+        move_seconds = time.perf_counter() - started
+        started = time.perf_counter()
+        report = world_tiles.reconstruct(bench.library, second['revision']['revision_id'])
+        return {'scenario': 'world_reuse', 'category': 'reusable persistent worlds', 'tiles': record['totals']['tiles'],
+                'totals_all_detail': record['totals'], 'totals_after_lod': change['revision']['totals'],
+                'full_build_ms': round(full_seconds * 1000, 1), 'first_lod_assignment_ms': round(lod_seconds * 1000, 1),
+                'camera_move_ms': round(move_seconds * 1000, 1), 'camera_move_rebuilt_tiles': len(second['rebuilt_tiles']),
+                'camera_move_reused_tiles': len(second['reused_tiles']),
+                'reconstruct_ms': round((time.perf_counter() - started) * 1000, 1), 'reconstruction_identical': report['identical'],
+                'revision_id': second['revision']['revision_id'], 'render': 'NOT_RUN'}
+    finally:
+        bench.close()
+
+
+def run_structural():
+    cases = [structural(name) for name in available()]
+    return {'schema': SUITE, 'kind': 'structural', 'cases': cases, 'world': world_reuse(),
+            'limitations': 'Pure Python compile timings with tracemalloc overhead on the host that ran them. '
+                           'No renderer, GPU, visual-quality or competitor comparison.'}
+
+
+def run_native(name, *, blender_root, authorization, output_root):
+    """One genuine local CPU run of a scenario. Explicit, authorized call only; see studio/msl_native."""
+    from ..msl_native import worker
+    scene = scene_bytes(name)
+    output_root = Path(output_root)
+    scene_file = output_root / (name + '.scene.json')
+    scene_file.write_bytes(scene)
+    receipt = worker.execute(scene_file, sha(scene), output_root, blender_root, authorization=authorization)
+    result = {'scenario': name, 'category': SCENARIOS[name][0], 'state': receipt['state'], 'failure': receipt.get('failure'),
+              'failure_code': receipt.get('failure_code'), 'scene_sha256': sha(scene), 'plan_sha256': receipt['plan_sha256'],
+              'estimate': receipt['estimate'], 'processes': receipt.get('processes'), 'qualification': receipt['qualification']}
+    if receipt['state'] == 'VERIFIED':
+        checks = receipt['verification']['checks']
+        result.update(native_triangles=checks['evidence']['native_triangles'],
+                      estimated_triangles=checks['evidence']['estimated_triangles'],
+                      render_seconds=checks['evidence']['seconds']['render'],
+                      apply_seconds=checks['evidence']['seconds']['apply'],
+                      export_glb_seconds=checks['evidence']['seconds']['export_glb'],
+                      artifacts=receipt['artifacts'], glb_semantic_sha256=checks['glb']['semantic_sha256'])
+        try:
+            from . import textures
+            decoded = textures.decode_png((output_root / plan_scene_id(scene) / 'artifacts' / 'preview.png').read_bytes())
+            result['image_statistics'] = textures.image_statistics(decoded)
+            result['pixel_sha256'] = textures.pixel_digest(decoded)
+        except ImportError:
+            result['image_statistics'] = 'TEXTURE_INSPECTOR_NOT_PRESENT'
+    return result, receipt
+
+
+def plan_scene_id(scene):
+    return compile_scene(scene)['scene_id']
+
+
+if __name__ == '__main__':
+    print(json.dumps(run_structural(), indent=1))
