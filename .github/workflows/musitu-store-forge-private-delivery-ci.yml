@@ -1,0 +1,61 @@
+name: Store FORGE private delivery contract (disposable)
+on:
+  push:
+    branches: [integration/musitu-store-forge-private-delivery-20261204]
+permissions:
+  contents: read
+jobs:
+  contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: storepilot
+          POSTGRES_PASSWORD: disposable-fixture-only
+          POSTGRES_DB: storepilot
+        ports: [5432:5432]
+        options: >-
+          --health-cmd "pg_isready -U storepilot -d storepilot"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Existing and new HTTP contract tests
+        run: node --test store/phase1/developer_portal/forge-workload-gate*.test.mjs store/phase1/forge-worker/worker.test.mjs
+      - name: Disposable actual PostgreSQL baseline and candidate regression
+        if: always()
+        run: |
+          set -euo pipefail
+          id="$(docker ps -q --filter ancestor=postgres:16 | head -1)"
+          test -n "$id"
+          for f in forge-workload-postgres.candidate.sql forge-workload-postgres.regression.sql forge-workload-postgres-private-delivery.candidate.sql forge-workload-postgres-private-delivery.regression.sql; do
+            docker exec -i "$id" psql -U storepilot -d storepilot -v ON_ERROR_STOP=1 < "store/phase1/developer_portal/$f"
+          done
+          for table in private_delivery_authority review_request artifact_receipt admission access_session workload_claim workload_enrollment; do
+            test "$(docker exec "$id" psql -U storepilot -d storepilot -Atc "SELECT count(*) FROM store_forge_private.$table")" = 0
+          done
+
+      - name: Install locked disposable PostgreSQL client
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Actual restricted private-delivery HTTP and PostgreSQL qualification
+        env:
+          FORGE_TEST_DB_ADMIN_URL: postgresql://storepilot:disposable-fixture-only@127.0.0.1:5432/storepilot
+          FORGE_TEST_DB_METADATA_URL: postgresql://store_forge_private_delivery_e2e:disposable-fixture-only@127.0.0.1:5432/storepilot
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/forge-db" --ignore-scripts --no-audit --no-fund --save-exact pg@8.16.3
+          id="$(docker ps -q --filter ancestor=postgres:16 | head -1)"
+          docker exec "$id" psql -U storepilot -d storepilot -v ON_ERROR_STOP=1 -c "CREATE ROLE store_forge_private_delivery_e2e LOGIN PASSWORD 'disposable-fixture-only'; GRANT store_forge_metadata_runtime TO store_forge_private_delivery_e2e;"
+          export FORGE_TEST_PG_MODULE="$RUNNER_TEMP/forge-db/node_modules/pg"
+          node --test store/phase1/developer_portal/forge-workload-postgres-private-delivery.e2e.mjs
+          for table in private_delivery_authority review_request artifact_receipt admission access_session workload_claim workload_enrollment; do
+            test "$(docker exec "$id" psql -U storepilot -d storepilot -Atc "SELECT count(*) FROM store_forge_private.$table")" = 0
+          done

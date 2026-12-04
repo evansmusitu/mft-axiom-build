@@ -2,6 +2,7 @@
 import {createGitHubForgeService} from './forge-workload-gate-service.mjs';
 const EXPECTED_MEMBERSHIPS=['store_forge_metadata_runtime'];
 const EXPECTED_FUNCTIONS=['access_session_active','consume_workload_claim','issue_access_session','read_admission','submit_admission'];
+const PRIVATE_FUNCTIONS=['access_session_active','consume_workload_claim','issue_access_session','read_private_delivery','submit_private_delivery'];
 const preflightSql=`
 SELECT current_user::text AS login, session_user::text AS session_login, current_database()::text AS database_name,
  r.rolcanlogin AND r.rolinherit AND NOT(r.rolsuper OR r.rolcreaterole OR r.rolcreatedb OR r.rolreplication OR r.rolbypassrls) AS restricted_role,
@@ -23,15 +24,15 @@ SELECT current_user::text AS login, session_user::text AS session_login, current
  AND has_function_privilege(current_user,p.oid,'EXECUTE')) AS no_unrelated_functions
 FROM pg_roles r WHERE r.rolname=current_user`;
 const eq=(a,b)=>Array.isArray(a)&&a.length===b.length&&a.every((v,i)=>v===b[i]);
-export async function createForgeMetadataHandler({enabled,databaseName,databaseLogin,workload,access,query}={}){
+export async function createForgeMetadataHandler({enabled,databaseName,databaseLogin,workload,access,query,privateDeliveryOnly=false}={}){
  try{
-  if(enabled!==true||typeof databaseName!=='string'||!/^[a-z0-9_]{1,63}$/.test(databaseName)||
+  if(enabled!==true||typeof privateDeliveryOnly!=='boolean'||typeof databaseName!=='string'||!/^[a-z0-9_]{1,63}$/.test(databaseName)||
     typeof databaseLogin!=='string'||!/^store_forge_[a-z0-9_]{1,40}$/.test(databaseLogin)||typeof query!=='function')throw Error('denied');
   const out=await query(preflightSql,[]);
   const r=out?.rows?.[0];
   if(!Array.isArray(out?.rows)||out.rows.length!==1||r?.login!==databaseLogin||r.session_login!==databaseLogin||r.database_name!==databaseName||
     !['restricted_role','restricted_database','restricted_schema','no_schema_create','no_table_access','no_unrelated_functions'].every(k=>r[k]===true)||
-    !eq(r.memberships,EXPECTED_MEMBERSHIPS)||!eq(r.allowed_functions,EXPECTED_FUNCTIONS))throw Error('denied');
-  return createGitHubForgeService({workload,access,query});
+    !eq(r.memberships,EXPECTED_MEMBERSHIPS)||!eq(r.allowed_functions,privateDeliveryOnly?PRIVATE_FUNCTIONS:EXPECTED_FUNCTIONS))throw Error('denied');
+  return createGitHubForgeService({workload,access,query,privateDeliveryOnly});
  }catch{throw Error('metadata_runtime_denied');}
 }

@@ -6,15 +6,16 @@ import {createPostgresForgeClaim,createPostgresForgeSessions} from './forge-work
 import {createForgeAdmissionHttp,createPostgresForgeAdmissions} from './forge-workload-gate-admission.mjs';
 import {createForgeArtifactHttp,createPostgresForgeArtifacts} from './forge-workload-gate-artifact.mjs';
 import {createForgeReviewRequestHttp,createPostgresForgeReviewRequests} from './forge-workload-gate-review.mjs';
-function compose({workload,access,query,artifactStorage}={},buildVerify){
+function compose({workload,access,query,artifactStorage,privateDeliveryOnly=false}={},buildVerify){
  if(!workload||!access||typeof query!=='function')throw Error('invalid_forge_service_configuration');
  const claim=createPostgresForgeClaim({query});
  const sessions=createPostgresForgeSessions({query});
  const verifyWorkload=buildVerify({...workload,claim});
  const authority=createForgeAccessAuthority({...access,verifyWorkload,issue:sessions.issue,active:sessions.active});
- const admissions=createPostgresForgeAdmissions({query});
- const base=createForgeAdmissionHttp({authority,admissions});
+ const admissions=createPostgresForgeAdmissions({query,privateDeliveryOnly});
+ const base=createForgeAdmissionHttp({authority,admissions,privateDeliveryOnly});
  if(artifactStorage===undefined)return base;
+ if(privateDeliveryOnly)throw Error('private_delivery_artifact_not_authorized');
  const artifact=createForgeArtifactHttp({base,authority,admissions,repository:createPostgresForgeArtifacts({query}),storage:artifactStorage});
  return createForgeReviewRequestHttp({base:artifact,authority,repository:createPostgresForgeReviewRequests({query})});
 }
