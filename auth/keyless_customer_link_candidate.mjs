@@ -2,6 +2,7 @@
 // The two databases remain distinct; failure/unavailability in either denies access.
 import {requestIdentityAssertion,validateSessionAssertion,sha256} from '../customer_frontier/customer_control_plane/identity_session.mjs';
 import {canonicalCustomerForPrincipal} from '../customer_frontier/customer_control_plane/canonical_identity.mjs';
+import {assertNewSignupOAuthLink} from './new_signup_oauth_authority_candidate.mjs';
 const deny=code=>{throw new Error(code);};
 export async function assertCanonicalOAuthLink(env,link){
  if(!env?.CUSTOMER_DB?.prepare)deny('canonical_mapping_unavailable');
@@ -11,6 +12,7 @@ export async function assertCanonicalOAuthLink(env,link){
  if(!p||p.issuer!==link.issuer||await sha256(p.issuer+'\n'+p.subject)!==link.subject_sha256)deny('canonical_mapping_mismatch');
  const canonical=await canonicalCustomerForPrincipal(env.CUSTOMER_DB,p);
  if(canonical.customer_id!==link.customer_id||canonical.tenant_id!==link.tenant_id)deny('canonical_mapping_mismatch');
+ if(env.OAUTH_REQUIRE_IDENTITY_LINK==='new_signup')await assertNewSignupOAuthLink(env,link);
  return canonical;
 }
 export async function resolveVerifiedOAuthCustomer({request,env,db,flowId,handoff,now=Date.now()}={}){
