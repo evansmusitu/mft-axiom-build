@@ -1,0 +1,206 @@
+"""Bounded PR264 OAuth-only update; read-only preparation is the default.
+
+No SQL writes, secret operations, other Worker changes or upload retries.
+The reviewed application's exact bundle is the only admitted upload.
+"""
+import hashlib
+import json
+import os
+import re
+import secrets
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+REVIEWED='8e08c7ca7cc182db268e04e8057de3f027a409d5'
+BRANCH='ops/axiom-chatgpt-locale-rollout-20261204'
+SHA256='70eb08ea652a8b4d94fa10d94378eeb9fe795c7d77d0ce63439d9a8f82c5548a'
+SIZE=86800
+ACCOUNT='93f395f5121954671f92fffa453d6b61'
+BASE='https://api.cloudflare.com/client/v4/accounts/'+ACCOUNT
+AUTH='musitu-axiom-oauth'
+PUBLIC='musitu-axiom-customer-staging'
+PRIVATE='musitu-axiom-new-customer-staging-20261203'
+HANDOFF='musitu-axiom-signup-handoff-staging-20261204'
+ACCOUNTS='504029cc-f9a5-495e-818f-63c6144b4ea4'
+STAGE='ccc473f1-fbb5-4b8d-8a24-45f3696ac10f'
+PINS={AUTH:'3511cb1c-ecbb-4380-81a4-f6327db3809c',PUBLIC:'e5ceb46a-80f6-4975-8de9-3e5efda9f425',PRIVATE:'4be12e4e-2b52-4fff-8587-d7153916331a',HANDOFF:'3ee998a3-d18c-436a-b251-d577e38cf33e'}
+PREFIX='/workers/scripts/'
+HOST='https://axiom-customer-staging.mftintelligence.com'
+ISSUER='https://auth.mftintelligence.com'
+IDP='https://musitu-whatsapp-staging-mpqgsc.eu1.zitadel.cloud'
+IDP_CLIENT='398295490183089708'
+RESOURCE='https://mcp.mftintelligence.com'
+UUID=re.compile(r'[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\Z')
+SCHEMA="SELECT type,name,tbl_name,sql FROM sqlite_schema WHERE type IN ('table','index','trigger') AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' ORDER BY type,name"
+ACCOUNT_COUNTS="SELECT (SELECT count(*) FROM customers) AS customers,(SELECT count(*) FROM customers WHERE status='active') AS active_customers,(SELECT count(*) FROM oauth_clients) AS clients,(SELECT count(*) FROM oauth_identity_claims) AS claims,(SELECT count(*) FROM oauth_oidc_signing_keys) AS signing_keys,(SELECT count(*) FROM oauth_oidc_signing_keys WHERE retired_at IS NULL AND kid='musitu_oidc_rs256_20260909' AND alg='RS256') AS expected_keys,(SELECT count(*) FROM api_keys) AS api_keys,(SELECT count(*) FROM oauth_authorization_codes) AS codes,(SELECT count(*) FROM oauth_access_tokens) AS access_tokens,(SELECT count(*) FROM oauth_refresh_tokens) AS refresh_tokens,(SELECT count(*) FROM oauth_identity_links) AS identity_links,(SELECT count(*) FROM oauth_identity_code_links) AS code_links,(SELECT count(*) FROM oauth_identity_token_links) AS token_links"
+STAGE_COUNTS="SELECT (SELECT count(*) FROM customer_signup_reservations_v1) AS reservations,(SELECT count(*) FROM customer_signup_reservations_v1 WHERE status='active') AS active_reservations,(SELECT count(*) FROM canonical_customer_links) AS canonical_links,(SELECT count(*) FROM identities) AS identities,(SELECT count(*) FROM tenants) AS tenants,(SELECT count(*) FROM memberships) AS memberships,(SELECT count(*) FROM customer_signup_sessions_v1) AS signup_sessions"
+CLIENT="SELECT client_id,redirect_uris_json FROM oauth_clients ORDER BY created_at DESC LIMIT 1"
+READS={ACCOUNTS:{SCHEMA,ACCOUNT_COUNTS,CLIENT},STAGE:{SCHEMA,STAGE_COUNTS}}
+
+class Stop(Exception):pass
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+ def redirect_request(self,*args,**kwargs):return None
+def need(ok,code):
+ if not ok:raise Stop(code)
+def flag(name,text='qualified_private_binding'):return {'name':name,'type':'plain_text','text':text}
+def d1(name,ident):return {'name':name,'type':'d1','id':ident}
+def service(name,entry):return {'name':name,'type':'service','service':HANDOFF,'environment':'production','entrypoint':entry}
+def bindings(name):
+ flags=[flag(n) for n in ['OAUTH_HANDOFF_QUALIFIED','OAUTH_NEW_SIGNUP_QUALIFIED','OAUTH_KEYLESS_QUALIFIED']]+[flag('OAUTH_OIDC_COMPATIBILITY','published_20260909')]+[flag(n,IDP) for n in ['CUSTOMER_IDENTITY_ISSUER','OAUTH_IDENTITY_ISSUER']]
+ if name==AUTH:return [d1('AXIOM_DB',ACCOUNTS),flag('MCP_RESOURCE',RESOURCE),flag('OAUTH_ISSUER',ISSUER)]+flags+[d1('CUSTOMER_DB',STAGE),service('OAUTH_SESSION_VERIFIER','NewSignupOAuthHandoff')]
+ if name==HANDOFF:return flags+[d1(n,STAGE) for n in ['OAUTH_HANDOFF_DB','IDP_SESSION_DB','CUSTOMER_DB']]+[d1('AXIOM_DB',ACCOUNTS)]
+ if name==PRIVATE:return [d1('NEW_CUSTOMER_ACCOUNT_DB',ACCOUNTS),d1('NEW_CUSTOMER_STAGE_DB',STAGE),flag('NEW_CUSTOMER_STAGING_ADMITTED','qualified_staging'),{'name':'NEW_CUSTOMER_FLOW_KEY','type':'secret_text'},service('OAUTH_HANDOFF_INSPECTOR','NewSignupOAuthInspector'),flag('OAUTH_HANDOFF_QUALIFIED')]
+ return [{'name':'NEW_CUSTOMER_BROWSER','type':'service','service':PRIVATE,'environment':'production'},flag('NEW_CUSTOMER_ROUTE_ADMITTED'),service('CUSTOMER_OAUTH_HANDOFF_BROWSER','NewSignupOAuthBrowser'),flag('CUSTOMER_OAUTH_HANDOFF_ROUTE_ADMITTED'),flag('OAUTH_HANDOFF_QUALIFIED')]
+def matches(version,name):
+ rows=version.get('resources',{}).get('bindings');want=bindings(name)
+ if not isinstance(rows,list) or len(rows)!=len(want):return False
+ actual={r.get('name'):r for r in rows}
+ return len(actual)==len(want) and all(all(actual.get(b['name'],{}).get(k)==v or (k=='environment' and v=='production' and actual.get(b['name'],{}).get(k) is None) for k,v in b.items()) for b in want)
+def read_operation(method,path,body):
+ if method=='GET' and body is None:
+  if path=='/workers/domains' or path in ['/d1/database/'+db+'/time_travel/bookmark' for db in READS]:return True
+  for name in PINS:
+   if path in [PREFIX+name+s for s in ['/deployments','/subdomain','/versions?per_page=2']]:return True
+   if path.startswith(PREFIX+name+'/versions/') and UUID.fullmatch(path.rsplit('/',1)[-1]):return True
+  return False
+ return method=='POST' and any(path=='/d1/database/'+db+'/query' and isinstance(body,dict) and set(body)=={'sql','params'} and body['params']==[] and body['sql'] in READS[db] for db in READS)
+class API:
+ def __init__(self,token,readonly=True):
+  need(bool(token) and '\r' not in token and '\n' not in token,'EXISTING_CREDENTIAL_MISSING')
+  self.token=token;self.readonly=readonly;self.mutations=0;self.opener=urllib.request.build_opener(NoRedirect());self.admitted_version=None
+ def call(self,method,path,body=None,content_type='application/json'):
+  read=read_operation(method,path,body)
+  upload=method=='POST' and path==PREFIX+AUTH+'/versions' and isinstance(body,bytes) and 0<len(body)<120000
+  promote=method=='POST' and path==PREFIX+AUTH+'/deployments' and isinstance(body,dict) and set(body)=={'strategy','versions'} and body['strategy']=='percentage' and isinstance(body['versions'],list) and len(body['versions'])==1 and body['versions'][0] in [{'version_id':v,'percentage':100} for v in [PINS[AUTH],self.admitted_version] if v is not None]
+  need(read or upload or promote,'LOCALE_PROVIDER_OPERATION_DENIED')
+  need(read or not self.readonly,'LOCALE_READONLY_MUTATION_DENIED');self.mutations+=int(not read)
+  raw=body if isinstance(body,bytes) else json.dumps(body,separators=(',',':')).encode() if body is not None else None
+  headers={'authorization':'Bearer '+self.token,'accept':'application/json'}
+  if raw is not None:headers['content-type']=content_type
+  try:
+   with self.opener.open(urllib.request.Request(BASE+path,method=method,data=raw,headers=headers),timeout=25) as r:status=r.status;data=r.read(2000001)
+  except urllib.error.HTTPError as e:
+   try:codes=[str(x['code']) for x in json.loads(e.read(16000)).get('errors',[]) if isinstance(x,dict) and type(x.get('code')) is int]
+   except Exception:codes=[]
+   raise Stop('PROVIDER_HTTP_'+str(e.code)+'_CODES_'+','.join(codes)) from None
+  except (OSError,TimeoutError):raise Stop('PROVIDER_OUTCOME_UNKNOWN') from None
+  need(status==200 and len(data)<=2000000,'PROVIDER_RESPONSE_INVALID')
+  try:p=json.loads(data)
+  except (ValueError,UnicodeError):raise Stop('PROVIDER_JSON_INVALID') from None
+  need(isinstance(p,dict) and p.get('success') is True,'PROVIDER_RESULT_UNQUALIFIED');return p.get('result')
+ def probe(self,url):
+  u=urllib.parse.urlsplit(url)
+  need(u.scheme=='https' and not u.fragment and u.netloc in ['auth.mftintelligence.com','axiom-customer-staging.mftintelligence.com'],'CANARY_ORIGIN_DENIED')
+  need(u.path in ['/health','/.well-known/openid-configuration','/.well-known/oauth-authorization-server','/oauth/authorize','/auth/oauth/authorize','/auth/start','/v1/customer/orders'],'CANARY_PATH_DENIED')
+  need(not self.readonly or u.path in ['/health','/.well-known/openid-configuration','/.well-known/oauth-authorization-server','/v1/customer/orders'],'LOCALE_READONLY_FLOW_DENIED')
+  try:
+   with self.opener.open(urllib.request.Request(url,headers={'user-agent':'AXIOM-PR264-LOCALE-CANARY','accept':'text/html,application/json'}),timeout=20) as r:return r.status,dict(r.headers),r.read(128001)
+  except urllib.error.HTTPError as e:return e.code,dict(e.headers),e.read(128001)
+  except (OSError,TimeoutError):raise Stop('CANARY_UNAVAILABLE') from None
+def query(api,db,sql):
+ value=api.call('POST','/d1/database/'+db+'/query',{'sql':sql,'params':[]})
+ need(isinstance(value,list) and len(value)==1 and value[0].get('success') is True,'D1_QUERY_UNQUALIFIED')
+ meta=value[0].get('meta',{});need(meta.get('changed_db') is False and meta.get('changes')==0 and meta.get('rows_written')==0,'ZERO_SQL_WRITES_NOT_PROVEN')
+ rows=value[0].get('results');need(isinstance(rows,list),'D1_ROWS_INVALID');return rows
+def active(api,name):
+ rows=api.call('GET',PREFIX+name+'/deployments').get('deployments');need(isinstance(rows,list) and rows and all(isinstance(x,dict) and isinstance(x.get('created_on'),str) for x in rows),'DEPLOYMENTS_INVALID')
+ versions=max(rows,key=lambda x:x['created_on']).get('versions');need(isinstance(versions,list) and len(versions)==1 and versions[0].get('percentage')==100 and UUID.fullmatch(str(versions[0].get('version_id'))),'ACTIVE_VERSION_INVALID');return versions[0]['version_id']
+def version(api,name,ident,pause=time.sleep):
+ need(UUID.fullmatch(str(ident)),'VERSION_ID_INVALID')
+ for attempt in range(6):
+  try:
+   v=api.call('GET',PREFIX+name+'/versions/'+ident);need(v.get('id')==ident and matches(v,name),'VERSION_BINDINGS_DRIFT');return v
+  except Stop as e:
+   if str(e)!='PROVIDER_HTTP_404_CODES_100146' or attempt==5:raise
+   pause(2)
+def latest(api):
+ items=api.call('GET',PREFIX+AUTH+'/versions?per_page=2').get('items');need(isinstance(items,list) and items and all(UUID.fullmatch(str(x.get('id'))) and type(x.get('number')) is int for x in items),'LATEST_UPLOAD_INVALID');return items
+def schema_digest(rows):return hashlib.sha256(json.dumps(rows,sort_keys=True,separators=(',',':')).encode()).hexdigest()
+def snapshot(api):
+ counts={ACCOUNTS:query(api,ACCOUNTS,ACCOUNT_COUNTS),STAGE:query(api,STAGE,STAGE_COUNTS)}
+ need(all(len(v)==1 and all(type(x) is int and x>=0 for x in v[0].values()) for v in counts.values()),'COUNTS_INVALID')
+ a=counts[ACCOUNTS][0];need(a['customers']>=13 and a['active_customers']>=11 and a['clients']>=48 and a['signing_keys']==1 and a['expected_keys']==1,'ACCOUNT_AUTHORITY_DRIFT')
+ s=counts[STAGE][0];need(s['reservations']>=1 and s['active_reservations']>=1 and s['canonical_links']>=3,'SIGNUP_AUTHORITY_DRIFT')
+ return {'counts':counts,'schema_sha256':{db:schema_digest(query(api,db,SCHEMA)) for db in READS}}
+def preflight(api):
+ need(api.readonly,'READONLY_PREFLIGHT_REQUIRED')
+ current={}
+ for name,pin in PINS.items():
+  need(active(api,name)==pin,'ACTIVE_VERSION_DRIFT_'+name);current[name]=version(api,name,pin)
+  sub=api.call('GET',PREFIX+name+'/subdomain');need(sub.get('enabled') is False and sub.get('previews_enabled') is False,'PUBLIC_URL_DRIFT')
+ runtime=current[AUTH]['resources'].get('script_runtime',{});need(runtime.get('compatibility_date')=='2026-09-05' and not runtime.get('compatibility_flags') and runtime.get('usage_model','standard')=='standard','OAUTH_RUNTIME_DRIFT')
+ newest=latest(api)[0];need(newest['id']==PINS[AUTH],'UNRECONCILED_OAUTH_UPLOAD')
+ domains=api.call('GET','/workers/domains')
+ for host,name in [('auth.mftintelligence.com',AUTH),('axiom-customer-staging.mftintelligence.com',PUBLIC)]:need(sum(x.get('hostname')==host and x.get('service')==name and x.get('enabled') is True for x in domains)==1,'EXISTING_HOST_ROUTE_DRIFT')
+ before=snapshot(api);marks={}
+ for db in READS:
+  r=api.call('GET','/d1/database/'+db+'/time_travel/bookmark');mark=r.get('bookmark') if isinstance(r,dict) else None;need(isinstance(mark,str) and re.fullmatch(r'[0-9a-f-]{40,100}',mark),'RECOVERY_BOOKMARK_UNAVAILABLE');marks[db]=mark
+ for name,pin in PINS.items():need(active(api,name)==pin,'VERSION_CHANGED_DURING_PREFLIGHT')
+ return before,marks,newest
+def multipart(module):
+ metadata={'main_module':'main.mjs','compatibility_date':'2026-09-05','usage_model':'standard','bindings':bindings(AUTH),'annotations':{'workers/commit_sha':REVIEWED,'workers/message':'PR264 locale-only correction; NOT RELEASE'}}
+ boundary='axiom-pr264-'+secrets.token_hex(12)
+ raw=(('--'+boundary+'\r\nContent-Disposition: form-data; name="metadata"\r\nContent-Type: application/json\r\n\r\n').encode()+json.dumps(metadata,separators=(',',':')).encode()+('\r\n--'+boundary+'\r\nContent-Disposition: form-data; name="main.mjs"; filename="main.mjs"\r\nContent-Type: application/javascript+module\r\n\r\n').encode()+module+('\r\n--'+boundary+'--\r\n').encode())
+ return raw,'multipart/form-data; boundary='+boundary
+def promote(api,ident):return api.call('POST',PREFIX+AUTH+'/deployments',{'strategy':'percentage','versions':[{'version_id':ident,'percentage':100}]})
+def canaries(api,expected_clients):
+ for path in ['/health','/.well-known/openid-configuration','/.well-known/oauth-authorization-server']:
+  status,_,raw=api.probe(ISSUER+path);p=json.loads(raw);need(status==200 and p.get('issuer')==ISSUER,'OAUTH_METADATA_CANARY_FAILED')
+  if path=='/health':need(p.get('registered_clients')==expected_clients and p.get('oidc') is True,'OAUTH_CLIENT_CONTRACT_DRIFT')
+  else:need(p.get('jwks_uri')==ISSUER+'/.well-known/jwks.json' and p.get('code_challenge_methods_supported')==['S256'],'OIDC_PKCE_CONTRACT_DRIFT')
+ status,_,raw=api.probe(HOST+'/v1/customer/orders');need(status==503 and json.loads(raw).get('release_qualified') is False,'EXECUTION_ADMISSION_CHANGED')
+ rows=query(api,ACCOUNTS,CLIENT);need(len(rows)==1 and isinstance(rows[0].get('client_id'),str),'REGISTERED_CLIENT_UNAVAILABLE')
+ redirects=json.loads(rows[0]['redirect_uris_json']);target=next((s for s in redirects if isinstance(s,str) and (s.startswith('https://chatgpt.com/connector/oauth/') or s=='https://chatgpt.com/connector_platform_oauth_redirect')),None);need(target is not None,'REGISTERED_CALLBACK_UNAVAILABLE')
+ q=urllib.parse.urlencode({'response_type':'code','client_id':rows[0]['client_id'],'redirect_uri':target,'resource':RESOURCE,'scope':'openid email axiom.execute','state':'S'*32,'code_challenge':'C'*43,'code_challenge_method':'S256','ui_locales':'en-US'})
+ status,_,raw=api.probe(ISSUER+'/oauth/authorize?'+q);need(status==200 and b'Sign in with your AXIOM website account' in raw and b'musitu_account_key' in raw,'LEGACY_CHOICE_CANARY_FAILED')
+ status,_,raw=api.probe(ISSUER+'/oauth/authorize?'+q+'&account_mode=website');need(status==200 and b'Sign in and connect' in raw and b'musitu_account_key' not in raw,'CHATGPT_LOCALE_CANARY_FAILED')
+ href=re.search(rb'href="(https://axiom-customer-staging\.mftintelligence\.com/auth/oauth/authorize\?handoff=[A-Za-z0-9_-]{43})"',raw);need(href is not None,'HANDOFF_URL_INVALID')
+ status,h,_=api.probe(href[1].decode());start=next((v for k,v in h.items() if k.lower()=='location'),None);need(status==303 and start==HOST+'/auth/start?intent=login&oauth_handoff='+href[1].decode().split('handoff=')[1],'ANONYMOUS_HANDOFF_LOGIN_FAILED')
+ status,h,_=api.probe(start);location=next((v for k,v in h.items() if k.lower()=='location'),None);u=urllib.parse.urlsplit(location or '');p=urllib.parse.parse_qs(u.query)
+ need(status==303 and u.scheme+'://'+u.netloc==IDP and u.path=='/oauth/v2/authorize' and p.get('client_id')==[IDP_CLIENT] and p.get('redirect_uri')==[HOST+'/auth/callback'] and p.get('prompt')==['login'] and p.get('max_age')==['300'],'PINNED_IDP_INSPECTOR_FAILED')
+ return {'metadata':True,'registered_client_count':expected_clients,'account_key_choice_retained':True,'ui_locales_accepted_without_nonce':True,'named_handoff_and_inspector':True,'execution_admission_closed':True,'anonymous_only':True,'code_or_token_issued':False}
+def run(api,module,reviewed=False,apply=False,pause=time.sleep):
+ report={'schema':'musitu.axiom.chatgpt-locale-correction.v1','status':'LOCALE_CORRECTION_HOLD','release_status':'NOT_RELEASE','source':REVIEWED,'bundle_sha256':SHA256,'previous_versions':PINS.copy(),'real_chatgpt_accepted':False,'sql_writes':0,'secret_operations':0,'upload_attempted':False,'promotion_attempted':False,'rollback_verified':None}
+ try:
+  need(not apply or reviewed,'PR264_INDEPENDENT_REVIEW_CONFIRMATION_REQUIRED')
+  need(isinstance(module,bytes) and len(module)==SIZE and hashlib.sha256(module).hexdigest()==SHA256,'QUALIFIED_BUNDLE_MISMATCH')
+  before,marks,newest=preflight(api);report.update(before=before,recovery_bookmarks=marks)
+  if not apply:report['status']='LOCALE_READONLY_READY';return report
+  for name,pin in PINS.items():need(active(api,name)==pin,'VERSION_CHANGED_BEFORE_UPLOAD')
+  need(latest(api)[0]==newest,'UPLOAD_CHANGED_BEFORE_APPLY')
+  api.readonly=False;body,kind=multipart(module);report['upload_attempted']=True
+  response=api.call('POST',PREFIX+AUTH+'/versions',body,kind);ident=response.get('id') if isinstance(response,dict) else None;need(UUID.fullmatch(str(ident)),'UPLOADED_VERSION_UNCONFIRMED');report['uploaded_version']=ident
+  v=version(api,AUTH,ident,pause);runtime=v['resources'].get('script_runtime',{});need(runtime.get('compatibility_date')=='2026-09-05' and not runtime.get('compatibility_flags'),'UPLOADED_RUNTIME_DRIFT')
+  recent=latest(api);need(len(recent)==2 and recent[0]['id']==ident and recent[1]['id']==newest['id'] and recent[0]['number']==newest['number']+1,'UPLOAD_CONCURRENCY_DRIFT')
+  for name,pin in PINS.items():need(active(api,name)==pin,'VERSION_CHANGED_BEFORE_PROMOTION')
+  api.admitted_version=ident;report['promotion_attempted']=True;promote(api,ident);need(active(api,AUTH)==ident,'PROMOTION_READBACK_FAILED')
+  report['canaries']=canaries(api,before['counts'][ACCOUNTS][0]['clients']);need(snapshot(api)==before,'HISTORICAL_COUNTS_OR_SCHEMA_CHANGED')
+  for name,pin in PINS.items():need(active(api,name)==(ident if name==AUTH else pin),'FINAL_ACTIVE_VERSION_DRIFT');version(api,name,ident if name==AUTH else pin,pause)
+  sub=api.call('GET',PREFIX+AUTH+'/subdomain');need(sub.get('enabled') is False and sub.get('previews_enabled') is False,'PUBLIC_URL_CHANGED')
+  report['status']='LOCALE_CORRECTION_DEPLOYED_REAL_CHATGPT_PENDING'
+ except Exception as e:
+  report['reason_code']=str(e) if isinstance(e,Stop) else 'UNEXPECTED_CORRECTION_FAILURE'
+  if report['promotion_attempted']:
+   try:
+    current=active(api,AUTH);need(current in [PINS[AUTH],report.get('uploaded_version')],'THIRD_PARTY_VERSION_PRESERVED')
+    if current!=PINS[AUTH]:
+     try:promote(api,PINS[AUTH])
+     except Stop:pass # Confirm ambiguous rollback by GET; never repeat the write.
+    need(active(api,AUTH)==PINS[AUTH],'ROLLBACK_VERSION_NOT_CONFIRMED');version(api,AUTH,PINS[AUTH],pause);report['rollback_verified']=True
+   except Exception:report.update(status='LOCALE_STATE_REQUIRES_READBACK',rollback_verified=False)
+ finally:report['provider_mutations_attempted']=api.mutations
+ return report
+def main():
+ need(os.environ.get('GITHUB_REPOSITORY')=='evansmusitu/mft-axiom-build' and os.environ.get('GITHUB_REF')=='refs/heads/'+BRANCH,'EXECUTION_CONTEXT_DENIED')
+ need(sys.argv[1:] in [['--read-only'],['--apply']],'EXECUTION_MODE_DENIED')
+ apply=sys.argv[1:] == ['--apply'];reviewed=os.environ.get('AXIOM_LOCALE_REVIEW')==REVIEWED
+ module=Path('oauth-locale-hotfix-build/oauth.mjs').read_bytes();report=run(API(os.environ.get('CLOUDFLARE_API_TOKEN','')),module,reviewed=reviewed,apply=apply);report['operational_commit']=os.environ.get('GITHUB_SHA')
+ Path('axiom-chatgpt-locale-correction-20261204.json').write_text(json.dumps(report,sort_keys=True,indent=2)+'\n');print(json.dumps(report,sort_keys=True))
+ return 0 if report['status'] in ['LOCALE_READONLY_READY','LOCALE_CORRECTION_DEPLOYED_REAL_CHATGPT_PENDING'] else 2
+if __name__=='__main__':
+ try:raise SystemExit(main())
+ except Stop as e:print('LOCALE_CORRECTION_HOLD='+str(e));raise SystemExit(2)

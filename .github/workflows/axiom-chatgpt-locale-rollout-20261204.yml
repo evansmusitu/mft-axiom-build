@@ -1,0 +1,71 @@
+name: AXIOM PR264 OAuth-only rollout preparation 20261204 (NOT RELEASE)
+on:
+  push:
+    branches: [ops/axiom-chatgpt-locale-rollout-20261204]
+    paths: [.github/workflows/axiom-chatgpt-locale-rollout-20261204.yml]
+permissions:
+  contents: read
+concurrency:
+  group: axiom-existing-account-link-public-resume-20261203
+  cancel-in-progress: false
+jobs:
+  qualify-and-read-live-state-without-application:
+    if: github.repository == 'evansmusitu/mft-axiom-build' && github.actor == 'evansmusitu' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false, fetch-depth: 8}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Pin qualified application and operational guards before credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -z "${CLOUDFLARE_API_TOKEN:-}"
+          test -z "${AXIOM_LOCALE_REVIEW:-}"
+          test "$(git hash-object customer_frontier/qualification/deploy_chatgpt_locale_correction_20261204.py)" = '77559b6c4a3a86b47781ed656fce1f1382ae8943'
+          test "$(git hash-object customer_frontier/qualification/test_deploy_chatgpt_locale_correction_20261204.py)" = '963c31eff23276b5213f38ca224f7059afe414d1'
+          test "$(git hash-object customer_frontier/docs/CHATGPT_LOCALE_OPERATIONAL_ROLLOUT_20261204.md)" = '421446bd842debfafbcfa7ff4979cdbea4532dd9'
+          test "$(git hash-object customer_frontier/qualification/website_chatgpt_source_manifest_20261204.json)" = 'd4b848bfa12cf3ab5449440770cf17e8d172ac26'
+          python3 - <<'PYCODE'
+          import hashlib,json,subprocess
+          from pathlib import Path
+          reviewed='8e08c7ca7cc182db268e04e8057de3f027a409d5'
+          allowed={'customer_frontier/qualification/deploy_chatgpt_locale_correction_20261204.py','customer_frontier/qualification/test_deploy_chatgpt_locale_correction_20261204.py','customer_frontier/docs/CHATGPT_LOCALE_OPERATIONAL_ROLLOUT_20261204.md','.github/workflows/axiom-chatgpt-locale-rollout-20261204.yml'}
+          subprocess.run(['git','merge-base','--is-ancestor',reviewed,'HEAD'],check=True)
+          changed=set(subprocess.check_output(['git','diff','--name-only',reviewed,'HEAD'],text=True).splitlines());assert changed<=allowed,changed-allowed
+          m=json.loads(Path('customer_frontier/qualification/website_chatgpt_source_manifest_20261204.json').read_text())
+          for name,sha in m['git_blob_sha1'].items():
+              b=Path(name).read_bytes();assert hashlib.sha1(b'blob '+str(len(b)).encode()+b'\0'+b).hexdigest()==sha,name
+          print('PR264_QUALIFIED_SOURCE_UNCHANGED')
+          PYCODE
+      - name: Rehearse OAuth-only rollout, failure and rollback guards
+        run: python3 -m unittest discover -s customer_frontier/qualification -p test_deploy_chatgpt_locale_correction_20261204.py -v
+      - name: Reproduce exact source-qualified OAuth bundle without credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --prefix /tmp/axiom-locale-builder --ignore-scripts --no-audit --no-fund esbuild@0.25.5
+          mkdir oauth-locale-hotfix-build
+          node - <<'JS'
+          const esbuild=require('/tmp/axiom-locale-builder/node_modules/esbuild');
+          esbuild.buildSync({entryPoints:['auth/new_signup_oauth_router_candidate.mjs'],bundle:true,format:'esm',platform:'browser',target:'es2022',external:['cloudflare:workers'],outfile:'oauth-locale-hotfix-build/oauth.mjs'});
+          JS
+          python3 - <<'PYCODE'
+          from pathlib import Path
+          import hashlib
+          b=Path('oauth-locale-hotfix-build/oauth.mjs').read_bytes()
+          assert len(b)==86800 and hashlib.sha256(b).hexdigest()=='70eb08ea652a8b4d94fa10d94378eeb9fe795c7d77d0ce63439d9a8f82c5548a'
+          print('PR264_QUALIFIED_BUNDLE_REPRODUCED')
+          PYCODE
+      - name: Read live versions, counts, schema hashes and recovery bookmarks only
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: python3 customer_frontier/qualification/deploy_chatgpt_locale_correction_20261204.py --read-only
+      - name: Preserve bounded preparation evidence
+        if: always()
+        run: |
+          if test -s axiom-chatgpt-locale-correction-20261204.json; then cat axiom-chatgpt-locale-correction-20261204.json; fi
