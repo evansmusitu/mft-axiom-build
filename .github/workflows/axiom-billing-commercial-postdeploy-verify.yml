@@ -30,7 +30,7 @@ jobs:
       ROUTE: payments.mftintelligence.com/billing/*
       BASE: https://payments.mftintelligence.com
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - name: Verify production commercial billing invariants read-only
@@ -120,7 +120,7 @@ jobs:
           raw=(json.dumps(evidence,indent=2,sort_keys=True)+'\n').encode();open('commercial-postdeploy-verify.json','wb').write(raw);dg=hashlib.sha256(raw).hexdigest();open('commercial-postdeploy-verify.sha256','w').write(dg+'  commercial-postdeploy-verify.json\n')
           print(json.dumps({'gate':evidence['gate'],'health_http':checks['health_http'],'catalog':checks['catalog'],'checkout_noauth_http':checks['checkout_noauth_http'],'checkout_badbearer_http':checks['checkout_badbearer_http'],'invalid_webhook_http':checks['invalid_webhook_http'],'invalid_webhook_mutation':checks['invalid_webhook_mutation'],'exact_route_count':checks['exact_route_count'],'workers_dev_enabled':checks['workers_dev_enabled'],'previews_enabled':checks['previews_enabled'],'authority_source_sha256':checks['authority_source_sha256'],'transport_source_sha256':checks['transport_source_sha256'],'billing_source_sha256':checks['billing_source_sha256'],'live_money_certified':checks['live_money_certified'],'production_mutation_performed':False,'secret_values_read':False,'evidence_sha256':dg},sort_keys=True))
           PY
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: musitu-axiom-billing-commercial-postdeploy-verify
           path: |

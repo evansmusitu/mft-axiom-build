@@ -25,7 +25,7 @@ jobs:
       EXPECTED_ACCOUNT_ID: 93f395f5121954671f92fffa453d6b61
       PAYMENTS_HOST: payments.mftintelligence.com
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - name: Read Cloudflare payments topology without mutation
@@ -92,7 +92,7 @@ jobs:
           digest=hashlib.sha256(raw).hexdigest(); open('payments-topology.sha256','w').write(digest+'  payments-topology.json\n')
           print(json.dumps({'gate':out['gate'],'hostname':host,'service':service,'binding_names':sorted([x.get('name') for x in safe_bindings if x.get('name')]),'host_routes':host_routes,'scoped_rule_count':len(scoped_rules),'probes':probes,'write_performed':False,'sha256':digest},sort_keys=True))
           PY
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: musitu-payments-mftintelligence-topology
           path: |

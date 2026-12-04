@@ -17,7 +17,7 @@ jobs:
   validate:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - name: Validate challenge contract without reading a token
@@ -142,7 +142,7 @@ jobs:
           print(json.dumps({'gate':evidence['gate'],'endpoint_exact_token_match':True,'secret_value_logged':False},sort_keys=True))
           PY
 
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: musitu-axiom-openai-domain-challenge
           path: musitu-axiom-openai-domain-challenge.json

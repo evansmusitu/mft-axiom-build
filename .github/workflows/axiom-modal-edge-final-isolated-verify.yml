@@ -21,7 +21,7 @@ jobs:
       EDGE_WORKER: mft-axiom-modal-edge-stage
       BUILD_ID: MFT-AXIOM-V3-FULL-SELF-CONTAINED-20260904
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - name: Install exact Wrangler and verify bindings
@@ -112,7 +112,7 @@ jobs:
           raw=json.dumps(x,sort_keys=True,separators=(',',':')).encode();x['evidence_sha256']=hashlib.sha256(raw).hexdigest();open('isolated-final.json','w').write(json.dumps(x,indent=2,sort_keys=True))
           PY
           sha256sum isolated-final.json > isolated-final.sha256
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: musitu-axiom-modal-edge-isolated-final
           path: |

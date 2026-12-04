@@ -24,7 +24,7 @@ jobs:
       D1_NAME: musitu-axiom-prod
       D1_UUID: 504029cc-f9a5-495e-818f-63c6144b4ea4
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - name: Read billing/auth table contracts without mutation
@@ -73,7 +73,7 @@ jobs:
           digest=hashlib.sha256(raw).hexdigest(); open('billing-d1-contract.sha256','w').write(digest+'  billing-d1-contract.json\n')
           print(json.dumps({'gate':out['gate'],'database_uuid':dbid,'columns':columns,'row_counts':counts,'mutation_performed':False,'sha256':digest},sort_keys=True))
           PY
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: musitu-axiom-billing-d1-contract
           path: |
