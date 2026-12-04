@@ -66,3 +66,14 @@ test('ledger unavailable or non-true result denies',async()=>{
 test('no trusted replay dependency means configuration fails closed',()=>{
  assert.throws(()=>setup({claim:undefined}),/workload_denied/);
 });
+
+test('owner-controlled signed workload denies wrong or missing actor before consuming any assertion',async()=>{
+ let claims=0;
+ const gate=setup({ownerControlled:true,claim:async()=>{claims++;return true;}});
+ for(const changes of [{actor:'other',actor_id:'285482095'},{actor:'evansmusitu',actor_id:'1'},{actor:'evansmusitu'},{actor_id:'285482095'},{actor:'evansmusitu',actor_id:285482095}]){
+  await assert.rejects(gate(jwt(changes)),/workload_denied/);
+  assert.equal(claims,0);
+ }
+ const result=await gate(jwt({actor:'evansmusitu',actor_id:'285482095'}));
+ assert.equal(result.productId,'musitu-foundry-forge');assert.equal(claims,1);
+});

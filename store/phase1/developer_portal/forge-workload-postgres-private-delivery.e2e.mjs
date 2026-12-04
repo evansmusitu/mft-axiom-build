@@ -13,9 +13,9 @@ const source='a'.repeat(40),verifier='b'.repeat(40);
 const p={sourceCommit:source,deliveryRunId:42,deliveryWorkflowId:43,receiptArtifactId:44,receiptArchiveSha256:'2'.repeat(64),readbackRunId:45,readbackWorkflowId:46,readbackAttempt:2,readbackCommit:'c'.repeat(40),releaseId:47,assetId:48,artifactSha256:'3'.repeat(64),artifactBytes:600901908};
 const rsa=generateKeyPairSync('rsa',{modulusLength:2048}),ed=generateKeyPairSync('ed25519');
 const access={issuer:'urn:fixture:access-issuer',audience:'urn:fixture:access-audience',keyId:'fixture-ed25519',privateKey:ed.privateKey.export({type:'pkcs8',format:'pem'}),publicKeys:{'fixture-ed25519':ed.publicKey.export({type:'spki',format:'pem'})}};
-function assertion(commit=verifier){
+function assertion(commit=verifier,actor='evansmusitu',actorId='285482095'){
  const now=Math.floor(Date.now()/1000);
- const c={iss:issuer,aud:audience,sub:subject,repository:'evansmusitu/musitu_forge',repository_id:'1475546994',repository_owner_id:'285482095',environment:'forge-store',environment_node_id:environmentNodeId,ref:'refs/heads/main',ref_type:'branch',ref_protected:'true',event_name:'workflow_dispatch',workflow_ref:'evansmusitu/musitu_forge/.github/workflows/forge-store-admission.yml@refs/heads/main',sha:commit,jti:randomBytes(24).toString('base64url'),iat:now-1,nbf:now-1,exp:now+240};
+ const c={iss:issuer,aud:audience,sub:subject,actor,actor_id:actorId,repository:'evansmusitu/musitu_forge',repository_id:'1475546994',repository_owner_id:'285482095',environment:'forge-store',environment_node_id:environmentNodeId,ref:'refs/heads/main',ref_type:'branch',ref_protected:'true',event_name:'workflow_dispatch',workflow_ref:'evansmusitu/musitu_forge/.github/workflows/forge-store-admission.yml@refs/heads/main',sha:commit,jti:randomBytes(24).toString('base64url'),iat:now-1,nbf:now-1,exp:now+240};
  const enc=v=>Buffer.from(JSON.stringify(v)).toString('base64url');
  const data=enc({alg:'RS256',typ:'JWT',kid:'fixture-rsa'})+'.'+enc(c);
  return data+'.'+sign('RSA-SHA256',Buffer.from(data),rsa.privateKey).toString('base64url');
@@ -41,6 +41,8 @@ test('real restricted metadata HTTP: approved exact historical provenance, fresh
  try{
   await admin.query('INSERT INTO store_forge_private.workload_enrollment(product_id,repository_id,owner_id,issuer,audience,subject,environment_node_id,enabled) VALUES($1,$2,$3,$4,$5,$6,$7,true)',[product,'1475546994','285482095',issuer,audience,subject,environmentNodeId]);
   await start();
+  for(const a of [assertion(verifier,'other','285482095'),assertion(verifier,'evansmusitu','1'),assertion(verifier,undefined,null)])assert.equal((await call('/v1/forge/token','POST',{assertion:a})).status,401);
+  assert.equal((await admin.query('SELECT count(*)::int AS n FROM store_forge_private.workload_claim')).rows[0].n,0);
   const a=assertion(),token=await exchange(a);
   assert.equal((await call('/v1/forge/token','POST',{assertion:a})).status,401);
   assert.equal((await call('/v1/forge/admissions','POST',p,token)).status,403);
