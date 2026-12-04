@@ -1,0 +1,55 @@
+# PR261 reviewed rollout continuation
+
+The owner replied **“Independent review approved”** to the explicit question
+about independent source/schema review of PR261 at
+`20fd1eca6407d269ef40c9b9b3d74ffdd99110be` on 4 December 2026. This records the
+owner's confirmation. It does not fabricate a GitHub review, signature or
+separate operator receipt. The already authorized continuity task can proceed
+through the documented drift/recovery/rollout gates.
+
+The reviewed application sources, schemas, PR261, main and PR1 stay unchanged.
+The operational branch adds only the deployer, its guards, this record and the
+source-pinned rollout workflow. Four rebuilt bundles must match the previously
+qualified SHA-256 digests. A diff allowlist and reviewed source manifest prevent
+unreviewed application changes from entering the rollout.
+
+The deployer accepts only fixed existing services/D1 targets, the exact reviewed
+CREATE statements, and empty additive schema namespaces. It reads both D1
+Time Travel recovery bookmarks before any mutation. Each stage's original
+schema definitions and customer/client/reservation counts must remain intact.
+No customer DML, secret endpoint, MCP admission, DNS, IAM or billing operation
+is admitted. No mutation is retried after an ambiguous response.
+
+The original signup source is rebuilt unchanged. Its existing flow secret is
+inherited with the provider's `inherit` binding and strict resolution. The
+latest uploaded version must match the pinned active version before upload;
+the resulting version must be its immediate successor with that same parent
+in the version list before promotion. No secret value is read or supplied.
+All existing compatibility settings are preserved within the qualified dates.
+
+The new private handoff Worker has a 404 default ingress and disabled public
+and preview URLs. Private signup, public staging, then OAuth are promoted only
+after binding readbacks. Canary failure restores OAuth, public and private
+immutable versions in that order, preserving any concurrent third-party version
+and leaving additive schema/evidence in place. Database restore is not performed.
+
+Twelve local deployment guards cover authorization/digest refusal, full rollout,
+secret inheritance, recovery-point refusal, collision/drift, concurrent secret
+upload, canary rollback, ambiguous promotion, third-party version preservation
+and strict API/DML denials. Previously qualified application code is unchanged.
+CI separately runs actual local Workers/D1 with both relevant issuer runtime
+dates before provider credentials are made available.
+
+Deployment canaries are anonymous, using one existing registered public client
+and callback. They initialize a flow, traverse the named handoff/inspector to the
+pinned IdP login and issue no customer credential or OAuth code/token. Logs omit
+the flow values, cookies and registered client identifier. Real user MFA,
+connection consent and actual ChatGPT callback acceptance remain separate.
+
+Primary provider contracts: [version upload and inheritance](https://developers.cloudflare.com/api/resources/workers/subresources/scripts/subresources/versions/methods/create/),
+[version ordering](https://developers.cloudflare.com/api/resources/workers/subresources/scripts/subresources/versions/methods/list/),
+[D1 queries](https://developers.cloudflare.com/api/resources/d1/subresources/database/methods/query/),
+[Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/).
+
+Whole product remains NOT_RELEASE. No independent anti-rollback, provider
+execution, payment or global signout qualification is implied.
