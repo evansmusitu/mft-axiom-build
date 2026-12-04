@@ -65,8 +65,12 @@ limits in the megacity generator, the stage softbox position for high views).
 
 ## C. Known limits and residual risks (not fixed)
 
-* **Meshes are not executable yet.** Canonical mesh records (GLB, OBJ, STL) are verified data;
-  MSL V2 has no mesh operation, so converted assets cannot be rendered. See `NEXT_COMMAND.md`.
+* **Only curated mesh recipes are executable.** A verified canonical mesh registered by a curator
+  as a typed recipe (at most 64 KiB) can be bound to a box placeholder and is built natively
+  from typed arrays (`mesh_binding.py`, genuine evidence in `msl_native/evidence/mesh_showcase`).
+  External models (GLB, OBJ, STL bytes) stay QUARANTINED and cannot be bound: there is no
+  qualification path for external assets, and creating one is an owner decision. Meshes have
+  no UVs, normals or materials of their own in this path (one MSL material per node).
 * **Textures are not executable.** `principled.v1` has no texture inputs. PNG inspection and
   procedural maps are qualified data only.
 * **Materials** compile to `principled.v1` only. Glass, water, skin, fabric and car paint are

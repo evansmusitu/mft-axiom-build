@@ -6,10 +6,11 @@ in every message, fast-forward pushes, check `/actions/runs?head_sha=<sha>` is 0
 Gate 5 OPEN, Gate 6 OPEN, 0/12 approvals, NO-GO, zero payable spend all remain in force.
 
 1. Run both verify scripts and the suites in `TEST_RESULTS.md`; they must reproduce.
-2. Executable mesh assets: add a reviewed MSL V2.1 mesh operation whose trusted handler builds
-   geometry from a verified canonical mesh record (`mesh_convert.verify_mesh`, typed arrays only,
-   no native importer), then extend `msl_native` verification to decoded mesh identity. This is
-   what turns Phase 1 conversion and the OBJ/STL/GLB parsers into renderable assets.
+2. Mesh assets: bindings now execute curated typed mesh recipes natively (`mesh_binding.py`) and
+   the pipeline carries them (the approved manifest and the trace include the binding digest).
+   Next: an owner-approved qualification path for external models (licence evidence, review,
+   size class above 64 KiB); deliver the binding document to a worker through the durable queue
+   (today the queue payload is the scene digest only); normals and UVs for bound meshes.
 3. Durable queue: add a payload-contract discriminator to the shared Gate 5/6 queue so a V1
    bridge cannot claim a V2 job at all (today it claims and fails closed). Needs an owner-approved
    schema change in transferred code.

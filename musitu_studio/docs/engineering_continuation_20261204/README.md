@@ -27,7 +27,8 @@ continue is `NEXT_COMMAND.md`.
       -> MSL V2 validation and compilation (unchanged compiler), resource estimate
       -> owner approval of the exact (plan, manifest) pair
       -> zero-payable planning hold -> Gate 5/6 reservation through the unchanged ledger (never dispatches)
-      -> trusted native compilation ONLY in an owner-authorized local CPU sandbox (msl_native)
+      -> trusted native compilation ONLY in an owner-authorized local CPU sandbox (msl_native),
+         optionally with curated meshes bound to box placeholders (binding digest in the approved manifest)
       -> artifact verification bound to the same plan digest (hash-chained trace)
       -> persistent tiled world revisions, exact reconstruction, OpenUSD projection
 
@@ -50,7 +51,8 @@ committed genuine render receipt of exactly the plan it drafts.
 | 5 | `studio/asset_intelligence/motion.py`, `interchange.py`, `rig_inspect.py` | Bounded BVH, OBJ, binary STL and glTF rig/animation inspection with separate rig and motion identities |
 | 6 | `mix/free_only.py`, `gates56/msl_connector.py`, `studio/asset_intelligence/pipeline.py` | Free-only planner, MSL V2 Gate 5/6 connector, hash-chained production pipeline |
 | 6 | `studio/msl_native/` | First genuine execution of the transferred trusted backend (pinned Blender 4.5.17 LTS, CPU, isolated) with independent verification; evidence only, never gate acceptance |
-| 7 | `studio/asset_intelligence/benchmark_suite.py`, `evidence/benchmarks/` | Structural numbers kept apart from genuine renderer measurements; twelve verified native cases with previews and receipts |
+| 1, 6 | `studio/asset_intelligence/mesh_binding.py` | Executable mesh bindings: a curated, verified canonical mesh replaces a box placeholder and is built natively from typed arrays; genuine verified run in `msl_native/evidence/mesh_showcase` |
+| 7 | `studio/asset_intelligence/benchmark_suite.py`, `evidence/benchmarks/`, `evidence/world/` | Structural numbers kept apart from genuine renderer measurements; twelve verified native cases with previews and receipts, and a nine-generator persistent world rendered tile by tile |
 | 8 | adversarial suites in `asset_intelligence/tests`, `mix`, `gates56` | 213 red-team tests; the defects they exposed are fixed (see `FINDINGS.md`) |
 
 ## How the work was done
