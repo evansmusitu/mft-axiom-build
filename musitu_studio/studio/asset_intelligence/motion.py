@@ -86,9 +86,9 @@ def _lines(raw):
         raise MotionRejected('MOTION_NOT_ASCII' if raw[bad.start()] >= 0x80 else 'MOTION_CONTROL_CHARACTER')
     out = []
     for line in raw.split(b'\n'):
-        _require(len(line) <= MAX_LINE_BYTES, 'MOTION_LINE_TOO_LONG')
-        if line.endswith(b'\r'):
+        if line.endswith(b'\r'):          # the terminator is not part of the line: CRLF and LF files have the same limit
             line = line[:-1]
+        _require(len(line) <= MAX_LINE_BYTES, 'MOTION_LINE_TOO_LONG')
         _require(b'\r' not in line, 'MOTION_CONTROL_CHARACTER')
         tokens = line.decode('ascii').split()
         if tokens:

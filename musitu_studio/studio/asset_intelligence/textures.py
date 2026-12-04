@@ -269,8 +269,22 @@ def decode_png(raw):
 
 # ----------------------------------------------------------------- identity and stats
 
+def _decoded(value):
+    """A decoded image as produced by ``decode_png``; anything else is refused with the module's own rejection."""
+    ok = (type(value) is dict and all(type(value.get(key)) is int for key in ('width', 'height', 'channels', 'bit_depth'))
+          and value['bit_depth'] in (8, 16) and 1 <= value['channels'] <= 4 and value['width'] >= 1 and value['height'] >= 1
+          and type(value.get('rows')) is list and len(value['rows']) == value['height'])
+    if ok:
+        stride = value['width'] * value['channels'] * value['bit_depth'] // 8
+        ok = all(type(row) is bytes and len(row) == stride for row in value['rows'])
+    if not ok:
+        raise PngRejected('PNG_DECODED_SHAPE')
+    return value
+
+
 def pixel_digest(decoded):
     """SHA-256 over a fixed typed header and every scanline; independent of PNG encoding choices."""
+    decoded = _decoded(decoded)
     h = hashlib.sha256()
     h.update(_PIXEL_MAGIC)
     h.update(struct.pack('<4I', decoded['width'], decoded['height'], decoded['channels'], decoded['bit_depth']))
@@ -288,6 +302,7 @@ def _samples(decoded, row):
 
 def image_statistics(decoded):
     """Exact integer statistics: per-channel min/max/mean numerator, mode pixel and coverage."""
+    decoded = _decoded(decoded)
     channels = decoded['channels']
     width, height = decoded['width'], decoded['height']
     pixel_bytes = channels * decoded['bit_depth'] // 8

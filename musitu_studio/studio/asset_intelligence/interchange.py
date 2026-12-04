@@ -115,9 +115,9 @@ def _obj_lines(raw):
     if bad is not None:
         raise InterchangeRejected('OBJ_NOT_ASCII' if raw[bad.start()] >= 0x80 else 'OBJ_CONTROL_CHARACTER')
     for line in raw.split(b'\n'):
-        _require(len(line) <= OBJ_MAX_LINE_BYTES, 'OBJ_LINE_TOO_LONG')
-        if line.endswith(b'\r'):
+        if line.endswith(b'\r'):          # the terminator is not part of the line: CRLF and LF files have the same limit
             line = line[:-1]
+        _require(len(line) <= OBJ_MAX_LINE_BYTES, 'OBJ_LINE_TOO_LONG')
         _require(b'\r' not in line, 'OBJ_CONTROL_CHARACTER')
         text = line.decode('ascii').split('#', 1)[0]
         tokens = text.split()

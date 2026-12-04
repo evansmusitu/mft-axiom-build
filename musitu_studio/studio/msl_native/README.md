@@ -161,6 +161,9 @@ That qualification rule is enforced where bindings are created (`mesh_binding.bi
 The worker itself, like for scenes, executes any structurally valid binding it is handed by an
 authorized operator; it cannot see the library.
 
+This is a step toward the roadmap's asset-aware scene graph (MSL V2.1: vetted assets bound by
+content hash), not a second scene language: the scene, its schema and its compiler are unchanged.
+
 `evidence/mesh_showcase/` is the genuine run of `benchmark_suite.mesh_showcase()` (a star prism
 bound to three placeholders, VERIFIED). `asset_intelligence/tests/test_mesh_binding.py` replays
 it offline and covers the tamper matrix.
