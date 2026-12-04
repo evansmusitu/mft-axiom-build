@@ -66,7 +66,10 @@ def build(scene_id, seed, bounds_m, *, view='reveal', lens_mm=35, softbox_streng
     span = min(1000.0, max(4.0, 3.2 * radius))
     panel_dim = min(100.0, span)
     panel_scale = max(1.0, span / panel_dim)
-    panel_z = _mm(min(990.0, hi[2] + 1.4 * radius))
+    # The panel must be above both the subject and the camera, or a high view would look through it.
+    panel_height = max(hi[2] + 1.4 * radius, camera['location_m'][2] + 0.25 * radius)
+    require(panel_height <= 990, 'stage softbox outside the scene range; use a smaller presentation scale')
+    panel_z = _mm(panel_height)
     identity = [0, 0, 0, 1]
     materials = [
         {'id': 'stage_softbox_light', 'op': 'principled.v1', 'base_color': [0, 0, 0], 'metallic': 0, 'roughness': 1,
