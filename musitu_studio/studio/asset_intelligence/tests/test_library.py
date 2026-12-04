@@ -257,7 +257,10 @@ class ConversionReceiptTests(LibraryCase):
         finally:
             again.close()
         tables = {row[0] for row in sqlite3.connect(base_path).execute("SELECT name FROM sqlite_master WHERE type='table'")}
-        self.assertEqual(tables, {'aip_blob', 'aip_asset', 'aip_world', 'aip_revision', 'aip_receipt', 'aip_revoked'})
+        # Additive only: the four base tables are untouched; the overlay adds three tables and one guard trigger.
+        self.assertEqual(tables, {'aip_blob', 'aip_asset', 'aip_world', 'aip_revision', 'aip_receipt', 'aip_revoked', 'aip_tombstone'})
+        triggers = {row[0] for row in sqlite3.connect(base_path).execute("SELECT name FROM sqlite_master WHERE type='trigger'")}
+        self.assertEqual(triggers, {'aip_revoked_stays_out'})
 
 
 def _probe_validator(data):

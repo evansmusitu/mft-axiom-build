@@ -14,7 +14,7 @@ RECIPE_VERSION = '2.0.0'
 # The closed allowlist. A name outside this tuple can never be loaded, whatever a
 # request, recipe or model says. A listed module that is not present is skipped.
 _NAMES = ('megacity', 'facade', 'interior', 'transport', 'terrain', 'vegetation', 'planet', 'spacecraft',
-          'machinery', 'character')
+          'machinery', 'character', 'water')
 _MODULES = tuple(importlib.import_module('.' + name, __name__) for name in _NAMES
                  if Path(__file__).with_name(name + '.py').is_file())
 GENERATORS = {module.OP: module for module in _MODULES}

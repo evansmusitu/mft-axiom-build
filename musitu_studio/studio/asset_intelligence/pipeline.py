@@ -16,6 +16,7 @@ module adds no transport, dispatch, worker or approval authority of its own:
 it only sequences existing contracts. Gate 5 and Gate 6 stay OPEN.
 """
 import hashlib
+import re
 
 from . import production, production_v2
 from .registry import require, sha, valid_id
@@ -23,6 +24,8 @@ from ..msl_v2.compile_plan import compile_scene
 from ..msl_v2.normalize import canonical, digest
 from ..msl_v2.parse import parse_scene
 from ..msl_v2.proposal import review_proposal
+
+MATERIAL_ID = re.compile(r'M_[0-9a-f]{40}')
 
 DRAFT = 'musitu.studio.production-draft.v1'
 TRACE = 'musitu.studio.pipeline-trace.v1'
@@ -90,6 +93,7 @@ def draft(library, proposal, *, base_scene, mix_job, occupied=()):
         assets, placement = [], None
     else:
         raise ValueError('unsupported proposal schema')
+    assets = list(assets) + [a for a in _scene_material_assets(library, plan) if a not in assets]
     trace = _extend(trace, 'asset_selection', asset_ids=assets)
     manifest, manifest_sha256 = asset_manifest(library, assets)
     trace = _extend(trace, 'asset_qualification', asset_manifest_sha256=manifest_sha256,
@@ -107,11 +111,40 @@ def _checked(draft_record):
     verify_trace(draft_record['trace'])
     scene = draft_record['scene_bytes']
     plan = compile_scene(scene)
-    compiled = next(r for r in draft_record['trace'] if r['stage'] == 'msl_compile')
+    compiled = _stage(draft_record, 'msl_compile')
     require(sha(scene) == draft_record['scene_sha256'] == compiled['scene_sha256']
             and plan['plan_sha256'] == draft_record['plan_sha256'] == compiled['plan_sha256']
             and digest(draft_record['asset_manifest']) == draft_record['asset_manifest_sha256'], 'draft altered')
+    # The manifest is bound to the trace: it must be the one that was qualified, for exactly the selected assets.
+    selected, qualified = _stage(draft_record, 'asset_selection'), _stage(draft_record, 'asset_qualification')
+    require(type(selected.get('asset_ids')) is list
+            and qualified.get('asset_manifest_sha256') == draft_record['asset_manifest_sha256']
+            and [entry['asset_id'] for entry in draft_record['asset_manifest']['assets']] == sorted(set(selected['asset_ids'])),
+            'draft altered')
     return plan
+
+
+def _stage(draft_record, name):
+    found = [r for r in draft_record['trace'] if r.get('stage') == name]
+    require(len(found) == 1, 'draft altered')
+    return found[0]
+
+
+def _scene_material_assets(library, plan):
+    """Library assets behind the asset-derived material ids of a scene (``M_`` + 40 hex digits of the asset id).
+
+    A proposal names only its own assets, but its scene also carries the materials of the base
+    revision. Those are qualified again here, so a material revoked since stays out.
+    """
+    wanted = {m['id'][2:] for m in plan['materials'] if MATERIAL_ID.fullmatch(m['id'])}
+    if not wanted or not hasattr(library, 'asset_ids'):
+        return []
+    found = {}
+    for asset_id in library.asset_ids():
+        if asset_id[:40] in wanted:
+            require(asset_id[:40] not in found, 'ambiguous scene material')
+            found[asset_id[:40]] = asset_id
+    return sorted(found.values())
 
 
 def admit(library, connector, draft_record, *, principal, tenant, studio_project, submission_key, mix_job, demand,
@@ -124,7 +157,7 @@ def admit(library, connector, draft_record, *, principal, tenant, studio_project
     enforced by the connector and the unchanged ledger, not here.
     """
     _checked(draft_record)
-    _, current = asset_manifest(library, [entry['asset_id'] for entry in draft_record['asset_manifest']['assets']])
+    _, current = asset_manifest(library, list(_stage(draft_record, 'asset_selection')['asset_ids']))
     require(current == draft_record['asset_manifest_sha256'], 'asset manifest changed since the draft')
     planned = connector.prepare_plan(principal=principal, tenant=tenant, studio_project=studio_project,
                                      submission_key=submission_key, scene_bytes=draft_record['scene_bytes'],

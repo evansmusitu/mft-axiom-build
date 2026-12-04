@@ -128,6 +128,9 @@ def _commit(library, world, parent, seed, tile_size_mm, placements, tiles, expec
                                       'spec_blob': library._storeblob(canonical(spec))})
         assets = sorted({a for tile in tiles.values() for a in tile['asset_ids']})
         require(len(assets) <= 128, 'revision asset count')
+        # Inside the write transaction: an asset revoked after the tiles were built must not enter a new head.
+        for asset in assets:
+            library.resolve_recipe(asset)
         record = {'schema': SCHEMA, 'tenant': tenant, 'world': world, 'parent': parent, 'seed': seed,
                   'tile_size_mm': tile_size_mm, 'placements': stored_placements, 'tiles': stored_tiles,
                   'totals': _totals(tiles), 'asset_ids': assets, 'execution_authorized': False}
@@ -162,6 +165,8 @@ def read(library, revision_id, *, verify=True):
     record = parse_scene(row[0])
     require(record.get('schema') == SCHEMA and record.get('revision_id') == revision_id and record.get('tenant') == library._tenant
             and digest({k: v for k, v in record.items() if k != 'revision_id'}) == revision_id, 'revision integrity')
+    # A self-consistent record is still refused if it claims any authority.
+    require(record.get('execution_authorized') is False and record.get('commercial_approved', False) is False, 'revision integrity')
     if verify:
         for tile in record['tiles'].values():
             require(compile_scene(library._readblob(tile['scene_blob']))['plan_sha256'] == tile['plan_sha256'], 'tile plan mismatch')
@@ -250,20 +255,48 @@ def apply_lod(library, world, lods, *, expected_head):
     return _apply(library, world, expected_head, _specs(library, prior), {**current, **lods}, changed)
 
 
+def _ancestry(library, record):
+    """Follow the parent links to the first revision: every ancestor must exist, be intact and be the same world."""
+    seen, parent = {record['revision_id']}, record['parent']
+    while parent is not None:
+        require(parent not in seen and len(seen) <= 1024, 'revision history cycle')
+        ancestor = read(library, parent, verify=False)       # raises when the row is missing or was edited
+        require((ancestor['world'], ancestor['seed'], ancestor['tile_size_mm']) ==
+                (record['world'], record['seed'], record['tile_size_mm']), 'revision history mismatch')
+        seen.add(parent)
+        parent = ancestor['parent']
+    return len(seen)
+
+
 def reconstruct(library, revision_id):
-    """Rebuild every tile from the recorded placements, seeds and assets and require identical bytes."""
+    """Rebuild every tile from the recorded placements, seeds and assets and require identical bytes.
+
+    Also verifies the whole history chain and every stored number: nothing in the report is taken from
+    the stored record without having been recomputed.
+    """
     record = read(library, revision_id)
+    history = _ancestry(library, record)
     by_tile = {}
     for spec in _specs(library, record):
         by_tile.setdefault(_tile_key(tile_of(spec['origin_mm'], record['tile_size_mm'])), []).append(spec)
     require(set(by_tile) == set(record['tiles']), 'tile set mismatch')
+    rebuilt_tiles = {}
     for key, members in sorted(by_tile.items()):
         tile = tuple(int(v) for v in key.split(','))
         rebuilt = build_tile(library, record['world'], record['seed'], tile, record['tile_size_mm'], members,
                              lod=record['tiles'][key]['lod'])
-        require(sha(rebuilt['scene_bytes']) == record['tiles'][key]['scene_blob']
-                and rebuilt['plan_sha256'] == record['tiles'][key]['plan_sha256'], 'world reconstruction mismatch')
-    return {'revision_id': revision_id, 'tiles_reconstructed': len(by_tile), 'totals': record['totals'], 'identical': True}
+        stored = record['tiles'][key]
+        require(sha(rebuilt['scene_bytes']) == stored['scene_blob'] and rebuilt['plan_sha256'] == stored['plan_sha256'],
+                'world reconstruction mismatch')
+        require(all(rebuilt[field] == stored[field] for field in ('estimate', 'instances', 'footprints', 'asset_ids', 'tile_origin_mm')),
+                'world reconstruction mismatch')
+        rebuilt_tiles[key] = rebuilt
+    totals = _totals(rebuilt_tiles)
+    require(totals == record['totals']
+            and record['asset_ids'] == sorted({a for tile in rebuilt_tiles.values() for a in tile['asset_ids']}),
+            'world reconstruction mismatch')
+    return {'revision_id': revision_id, 'tiles_reconstructed': len(by_tile), 'totals': totals,
+            'history_revisions_verified': history, 'identical': True}
 
 
 def head(library, world):

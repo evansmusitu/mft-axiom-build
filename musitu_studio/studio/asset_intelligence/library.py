@@ -1,6 +1,10 @@
 """Qualification overlay over the C02 registry. Additive: the base ``Registry``
-record format, tables and behaviour are unchanged, and a base ``Registry`` opened
-on the same database still fails closed for everything recorded here.
+record format and behaviour are unchanged. Qualification added here is invisible
+to a base ``Registry`` opened on the same database (it keeps treating such assets
+as unqualified). Revocation is different: it must hold for EVERY reader of the
+database, so a revoked record is moved out of the base table into a tombstone and
+a database trigger refuses to insert it again; a base ``Registry`` then reports
+the asset as unavailable, for the asset and for everything that depends on it.
 
 The immutable asset record keeps its ingest-time status. Everything learned
 later is an append-only, tenant-scoped overlay event:
@@ -18,6 +22,7 @@ needs an explicit ``curator_authorized=True`` supplied by that trusted caller,
 never by a model, proposal or user field. Nothing here authorizes execution.
 """
 import re
+import sqlite3
 
 from .registry import LICENSE, Registry, require, sha, valid_id
 from . import mesh_convert
@@ -62,7 +67,23 @@ class AssetLibrary(Registry):
         self._db.executescript('''
         CREATE TABLE IF NOT EXISTS aip_receipt(tenant TEXT NOT NULL,asset TEXT NOT NULL,profile TEXT NOT NULL,digest TEXT NOT NULL,PRIMARY KEY(tenant,asset,profile));
         CREATE TABLE IF NOT EXISTS aip_revoked(tenant TEXT NOT NULL,asset TEXT NOT NULL,reason TEXT NOT NULL,PRIMARY KEY(tenant,asset));
+        CREATE TABLE IF NOT EXISTS aip_tombstone(tenant TEXT NOT NULL,asset TEXT NOT NULL,record BLOB NOT NULL,PRIMARY KEY(tenant,asset));
+        CREATE TRIGGER IF NOT EXISTS aip_revoked_stays_out BEFORE INSERT ON aip_asset
+            WHEN EXISTS (SELECT 1 FROM aip_revoked WHERE tenant=NEW.tenant AND asset=NEW.id)
+            BEGIN SELECT RAISE(ABORT, 'asset revoked'); END;
         CREATE INDEX IF NOT EXISTS aip_receipt_digest ON aip_receipt(tenant,digest);''')
+        # Revocations recorded before tombstones existed are completed here.
+        pending = self._db.execute('SELECT r.asset FROM aip_revoked r JOIN aip_asset a ON a.tenant=r.tenant AND a.id=r.asset '
+                                   'WHERE r.tenant=?', (self._tenant,)).fetchall()
+        if pending:
+            self._begin()
+            try:
+                for (asset,) in pending:
+                    self._entomb(asset)
+                self._db.commit()
+            except BaseException:
+                self._db.rollback()
+                raise
 
     # ---- transactions -------------------------------------------------
     def _begin(self):
@@ -75,6 +96,13 @@ class AssetLibrary(Registry):
         return self._db.execute('SELECT 1 FROM aip_revoked WHERE tenant=? AND asset=?',
                                 (self._tenant, asset_id)).fetchone() is not None
 
+    def _entomb(self, asset_id):
+        """Move one record out of the base table, unchanged, so that no reader of the database can resolve it."""
+        row = self._db.execute('SELECT record FROM aip_asset WHERE tenant=? AND id=?', (self._tenant, asset_id)).fetchone()
+        if row is not None:
+            self._db.execute('INSERT OR IGNORE INTO aip_tombstone VALUES(?,?,?)', (self._tenant, asset_id, row[0]))
+            self._db.execute('DELETE FROM aip_asset WHERE tenant=? AND id=?', (self._tenant, asset_id))
+
     def revoke(self, asset_id, *, reason, curator_authorized):
         _curator(curator_authorized)
         require(type(reason) is str and REASON.fullmatch(reason), 'revocation reason')
@@ -82,10 +110,36 @@ class AssetLibrary(Registry):
         self._begin()
         try:
             self._db.execute('INSERT OR IGNORE INTO aip_revoked VALUES(?,?,?)', (self._tenant, asset_id, reason))
+            self._entomb(asset_id)
             self._db.commit()
         except BaseException:
             self._db.rollback()
             raise
+
+    def get(self, asset_id):
+        """Base lookup; a revoked asset is read from its tombstone so that it can still be named, audited and refused."""
+        require(valid_id(asset_id), 'invalid asset id')
+        row = self._db.execute('SELECT record FROM aip_tombstone WHERE tenant=? AND asset=?', (self._tenant, asset_id)).fetchone()
+        if row is None:
+            return super().get(asset_id)
+        record = parse_scene(row[0])
+        require(record.get('asset_id') == asset_id and record.get('tenant') == self._tenant
+                and digest({k: v for k, v in record.items() if k != 'asset_id'}) == asset_id, 'record integrity')
+        return record
+
+    def add(self, *args, **kwargs):
+        try:
+            return super().add(*args, **kwargs)
+        except sqlite3.IntegrityError:
+            if self._db.in_transaction:
+                self._db.rollback()
+            raise ValueError('asset revoked') from None      # the database refuses to take a revoked record back
+
+    def asset_ids(self):
+        """Every asset id of this tenant in order, including revoked ones."""
+        return [row[0] for row in self._db.execute(
+            'SELECT id FROM aip_asset WHERE tenant=? UNION SELECT asset FROM aip_tombstone WHERE tenant=? ORDER BY 1',
+            (self._tenant, self._tenant))]
 
     def _active_tree(self, asset_id):
         """The asset and its whole dependency closure exist for this tenant and are not revoked."""

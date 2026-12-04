@@ -367,7 +367,7 @@ def rank(library, query):
     normalized = validate_query(query)
     published = generators.capabilities()
     candidates, excluded = [], []
-    ids = [row[0] for row in library._db.execute('SELECT id FROM aip_asset WHERE tenant=? ORDER BY id', (library._tenant,))]
+    ids = library.asset_ids()      # includes revoked assets, which are reported as excluded
     for asset_id in ids:
         verdict, entry = _evaluate(library, asset_id, normalized, published)
         (candidates if verdict == 'candidate' else excluded).append(entry)

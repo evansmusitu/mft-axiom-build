@@ -571,6 +571,9 @@ class LeakageAndTrace(Fixture):
     def trace(self):
         trace = pipeline._extend([], 'mix_intent', division='scene_planning', input_tokens_ceiling=300, output_tokens_ceiling=300, model_invoked=False)
         trace = pipeline._extend(trace, 'asset_selection', asset_ids=[])
+        # Added with the manifest-binding fix of 2026-12-04: a real draft always records which manifest was qualified.
+        manifest = {'schema': pipeline.MANIFEST, 'assets': [], 'commercial_approved': False}
+        trace = pipeline._extend(trace, 'asset_qualification', asset_manifest_sha256=canonical_digest(manifest), licences=[])
         return pipeline._extend(trace, 'msl_compile', scene_sha256=self.sha, plan_sha256=self.plan['plan_sha256'], estimate=self.plan['estimate'])
 
     def test_every_edit_removal_reordering_or_forgery_of_the_trace_is_detected(self):
@@ -595,7 +598,7 @@ class LeakageAndTrace(Fixture):
         edits['not-a-list'] = tuple(trace)
         edits['record-not-dict'] = [trace[0], 'x']
         edits['estimate-edit'] = copy.deepcopy(trace)
-        edits['estimate-edit'][2]['estimate']['triangles'] = 1
+        edits['estimate-edit'][-1]['estimate']['triangles'] = 1
         for label, bad in edits.items():
             with self.subTest(case=label), self.assertRaises(ValueError):
                 pipeline.verify_trace(bad)
@@ -637,7 +640,7 @@ class LeakageAndTrace(Fixture):
         self.assertEqual((result['dispatch_authorized'], result['execution_authorized']), (False, False))
         self.assertEqual(result['planning']['cost_held_microusd'], 0)
         self.assertEqual(result['reservation']['payload_contract'], PAYLOAD_CONTRACT)
-        self.assertEqual([r['stage'] for r in result['trace']], ['mix_intent', 'asset_selection', 'msl_compile', 'mix_hold', 'g56_reservation'])
+        self.assertEqual([r['stage'] for r in result['trace']], ['mix_intent', 'asset_selection', 'asset_qualification', 'msl_compile', 'mix_hold', 'g56_reservation'])
         pipeline.verify_trace(result['trace'])
         self.assertFalse(result['trace'][-1]['dispatch_authorized'])
         self.assertEqual(self.jobs(), 1)
