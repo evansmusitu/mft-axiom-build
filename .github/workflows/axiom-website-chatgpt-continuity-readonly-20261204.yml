@@ -1,0 +1,33 @@
+name: AXIOM website ChatGPT continuity inventory 20261204 (READ ONLY)
+on:
+  push:
+    branches: [ops/axiom-customer-login-readback-20261129]
+    paths: [.github/workflows/axiom-website-chatgpt-continuity-readonly-20261204.yml]
+permissions:
+  contents: read
+concurrency:
+  group: axiom-existing-account-link-public-resume-20261203
+  cancel-in-progress: false
+jobs:
+  inspect-current-oauth-without-credentials-or-customer-rows:
+    if: github.repository == 'evansmusitu/mft-axiom-build' && github.actor == 'evansmusitu' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - name: Verify exact read-only sources before credential access
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -z "${CLOUDFLARE_API_TOKEN:-}"
+          test "$(git hash-object customer_frontier/qualification/website_chatgpt_continuity_readonly_20261204.py)" = 'b87893b311478ee38360213e3525329db8e83786'
+          test "$(git hash-object customer_frontier/qualification/test_website_chatgpt_continuity_readonly_20261204.py)" = '7550b536a1154711215a36e4b478a8cbef320d75'
+          test "$(git hash-object customer_frontier/qualification/deploy_owner_login_stage_20261129.py)" = '6f1ef0717a882c33119bbe147f184296b2de27c4'
+          python3 -m unittest discover -s customer_frontier/qualification -p test_website_chatgpt_continuity_readonly_20261204.py -v
+      - name: Read active versions and fixed schema counts without mutation
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: python3 customer_frontier/qualification/website_chatgpt_continuity_readonly_20261204.py
