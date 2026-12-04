@@ -25,9 +25,9 @@ jobs:
         run: |
           set -euo pipefail
           test -z "${CLOUDFLARE_API_TOKEN:-}"
-          test "$(git hash-object customer_frontier/qualification/deploy_website_chatgpt_continuity_20261204.py)" = '66281689cc90f826160d092b82399c792f29c7d9'
-          test "$(git hash-object customer_frontier/qualification/test_deploy_website_chatgpt_continuity_20261204.py)" = 'b6fcf507dbb7fcff6f921b5a1d53a393110da587'
-          test "$(git hash-object customer_frontier/docs/WEBSITE_CHATGPT_REVIEWED_ROLLOUT_20261204.md)" = 'ee2822a66151219c5cbcab3caf378ae5d2892385'
+          test "$(git hash-object customer_frontier/qualification/deploy_website_chatgpt_continuity_20261204.py)" = '7c57e70c4a0a47b80be4c7a08e4bd1dda8d02aa2'
+          test "$(git hash-object customer_frontier/qualification/test_deploy_website_chatgpt_continuity_20261204.py)" = '4591d2456dde49923d807f59fab2481714673325'
+          test "$(git hash-object customer_frontier/docs/WEBSITE_CHATGPT_REVIEWED_ROLLOUT_20261204.md)" = 'b285727a89d26f0d5baeaf4208a6af89ace9c765'
           test "$(git hash-object customer_frontier/qualification/website_chatgpt_source_manifest_20261204.json)" = '71454599a8d69b98e15bc8e1a5d5325f997467dd'
           test "$(git hash-object customer_frontier/qualification/deploy_owner_login_stage_20261129.py)" = '6f1ef0717a882c33119bbe147f184296b2de27c4'
           test "$(git hash-object customer_frontier/qualification/website_chatgpt_continuity_readonly_20261204.py)" = 'b87893b311478ee38360213e3525329db8e83786'
@@ -51,7 +51,6 @@ jobs:
           python3 -m unittest discover -s customer_frontier/qualification -p test_deploy_website_chatgpt_continuity_20261204.py -v
           python3 -m unittest discover -s customer_frontier/qualification -p test_website_chatgpt_migrations_20261204.py -v
       - name: Reproduce all four reviewed bundles before provider credential access
-        if: false # This run is strictly read-only partial-state reconciliation.
         shell: bash
         run: |
           set -euo pipefail
@@ -71,7 +70,6 @@ jobs:
           print('ALL_REVIEWED_BUNDLES_REPRODUCED_BYTE_FOR_BYTE')
           PYCODE
       - name: Verify retained runtime and current-date issuer behavior without provider credentials
-        if: false # Both runtime variants passed in run 47405704631.
         shell: bash
         run: |
           set -euo pipefail
@@ -104,11 +102,11 @@ jobs:
           JS
           cd customer_frontier/runtime_acceptance
           timeout --signal=TERM --kill-after=5s 90s node --test --test-concurrency=1 website_chatgpt_issuer_current_runtime.test.mjs
-      - name: Read back partial rollout without migrations, uploads or promotions
+      - name: Resume verified partial rollout without repeating schema or signup uploads
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           AXIOM_CONTINUITY_REVIEW: 20fd1eca6407d269ef40c9b9b3d74ffdd99110be
-        run: python3 customer_frontier/qualification/deploy_website_chatgpt_continuity_20261204.py --readback-partial
+        run: python3 customer_frontier/qualification/deploy_website_chatgpt_continuity_20261204.py --resume-partial
       - name: Preserve bounded rollout evidence
         if: always()
         run: |

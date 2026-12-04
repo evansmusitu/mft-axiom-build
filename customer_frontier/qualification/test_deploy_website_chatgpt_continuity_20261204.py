@@ -6,7 +6,7 @@ import hashlib
 import json
 import sqlite3
 import unittest
-from unittest.mock import patch
+from unittest.mock import patch,Mock
 import deploy_website_chatgpt_continuity_20261204 as d
 
 VERSIONS={d.PRIVATE:'11111111-1111-4111-8111-111111111111',d.PUBLIC:'22222222-2222-4222-8222-222222222222',d.AUTH:'33333333-3333-4333-8333-333333333333',d.HANDOFF:'44444444-4444-4444-8444-444444444444'}
@@ -131,7 +131,7 @@ class Rollout(unittest.TestCase):
    with self.assertRaises(d.common.Stop):p.call(method,path,body)
   self.assertEqual(p.mutations,0)
  def partial(self):
-  p=self.provider();p.readonly=True;p.live[d.HANDOFF]=VERSIONS[d.HANDOFF];p.latest[d.PRIVATE]={'id':VERSIONS[d.PRIVATE],'number':8}
+  p=self.provider();p.readonly=True;p.resume_only=True;p.live[d.HANDOFF]=VERSIONS[d.HANDOFF];p.latest[d.PRIVATE]={'id':VERSIONS[d.PRIVATE],'number':8}
   hashes={}
   for db,s in p.databases.items():
    before=d.normalize([dict(x) for x in s.execute(d.SCHEMA)]);hashes[db]=hashlib.sha256(json.dumps(before,sort_keys=True).encode()).hexdigest();s.executescript(d.migrations()[db])
@@ -151,5 +151,36 @@ class Rollout(unittest.TestCase):
   p=d.API('synthetic-provider-token',readonly=True)
   for method,path,body in [('POST','/d1/database/'+d.STAGE+'/query',{'sql':d.migrations()[d.STAGE],'params':[]}),('PUT',d.PREFIX+d.HANDOFF,b'code'),('POST',d.PREFIX+d.PRIVATE+'/versions?bindings_inherit=strict',b'code'),('POST',d.PREFIX+d.AUTH+'/deployments',{'strategy':'percentage','versions':[{'version_id':VERSIONS[d.AUTH],'percentage':100}]}),('POST',d.PREFIX+d.HANDOFF+'/subdomain',{'enabled':False,'previews_enabled':False})]:
    with self.assertRaisesRegex(d.common.Stop,'PARTIAL_READBACK_MUTATION_DENIED'):p.call(method,path,body)
+  self.assertEqual(p.mutations,0)
+ def resume(self,p,hashes,reviewed=True):
+  with patch.object(d,'PARTIAL_PRIVATE',VERSIONS[d.PRIVATE]),patch.object(d,'PARTIAL_HANDOFF',VERSIONS[d.HANDOFF]),patch.object(d,'PARTIAL_SCHEMA_HASHES',hashes),patch.object(d,'BUNDLES',DIGESTS):return d.resume_partial(p,MODULES,reviewed=reviewed,pause=lambda _:None)
+ def test_verified_partial_resume_reuses_signup_upload_and_never_replays_schemas_or_creation(self):
+  p,h=self.partial();r=self.resume(p,h);self.assertEqual(r['status'],'CONTINUITY_DEPLOYED_REAL_CHATGPT_ACCEPTANCE_PENDING',r);self.assertEqual(p.mutations,5);self.assertEqual(p.schema_writes,0);self.assertEqual(p.live,VERSIONS)
+  self.assertEqual(r['promotions_attempted'],[d.PRIVATE,d.PUBLIC,d.AUTH]);self.assertEqual(set(p.upload_metadata),{d.PUBLIC,d.AUTH});self.assertFalse(any(method=='PUT' or '/secrets' in path or '/subdomain' in path and method!='GET' for method,path,_ in p.history))
+ def test_partial_resume_requires_review_exact_state_and_fresh_recovery_before_mutations(self):
+  for kind in ['review','version','recovery']:
+   p,h=self.partial()
+   if kind=='version':p.live[d.PUBLIC]=FOREIGN
+   if kind=='recovery':p.no_recovery=True
+   r=self.resume(p,h,reviewed=kind!='review');self.assertEqual(r['status'],'CONTINUITY_ROLLOUT_HOLD');self.assertEqual(p.mutations,0)
+ def test_partial_resume_canary_failure_rolls_back_all_promotions_without_touching_database(self):
+  p,h=self.partial();p.canary_failure=True;r=self.resume(p,h);self.assertEqual(r['status'],'CONTINUITY_ROLLOUT_HOLD');self.assertTrue(r['rollback_verified']);self.assertEqual({n:p.live[n] for n in d.PINS},d.PINS);self.assertEqual(p.schema_writes,0)
+ def test_partial_resume_preserves_concurrent_third_party_version(self):
+  p,h=self.partial();p.foreign=True;r=self.resume(p,h);self.assertEqual(r['status'],'CONTINUITY_STATE_REQUIRES_READBACK');self.assertFalse(r['rollback_verified']);self.assertEqual(p.live[d.AUTH],FOREIGN)
+ def test_version_propagation_retries_only_same_get_and_never_retries_other_errors(self):
+  p=Mock();result={'id':VERSIONS[d.PUBLIC],'resources':{}};p.call.side_effect=[d.common.Stop('PROVIDER_HTTP_404_CODES_100146'),result]
+  self.assertEqual(d.wait_version(p,d.PUBLIC,VERSIONS[d.PUBLIC],lambda _:None),result);self.assertEqual(p.call.call_count,2)
+  self.assertTrue(all(c.args[:2]==('GET',d.PREFIX+d.PUBLIC+'/versions/'+VERSIONS[d.PUBLIC]) for c in p.call.call_args_list))
+  for code in ['PROVIDER_HTTP_403_CODES_10000','PROVIDER_OUTCOME_UNKNOWN']:
+   p=Mock();p.call.side_effect=d.common.Stop(code)
+   with self.assertRaisesRegex(d.common.Stop,code):d.wait_version(p,d.PUBLIC,VERSIONS[d.PUBLIC],lambda _:None)
+   self.assertEqual(p.call.call_count,1)
+  p=Mock();p.call.side_effect=d.common.Stop('PROVIDER_HTTP_404_CODES_100146')
+  with self.assertRaises(d.common.Stop):d.wait_version(p,d.PUBLIC,VERSIONS[d.PUBLIC],lambda _:None)
+  self.assertEqual(p.call.call_count,6)
+ def test_resume_only_api_denies_migrations_private_upload_creation_and_url_mutations(self):
+  p=d.API('synthetic-provider-token',resume_only=True)
+  for method,path,body in [('POST','/d1/database/'+d.STAGE+'/query',{'sql':d.migrations()[d.STAGE],'params':[]}),('PUT',d.PREFIX+d.HANDOFF,b'code'),('POST',d.PREFIX+d.PRIVATE+'/versions?bindings_inherit=strict',b'code'),('POST',d.PREFIX+d.HANDOFF+'/subdomain',{'enabled':False,'previews_enabled':False})]:
+   with self.assertRaisesRegex(d.common.Stop,'PARTIAL_RESUME_OPERATION_DENIED'):p.call(method,path,body)
   self.assertEqual(p.mutations,0)
 if __name__=='__main__':unittest.main()

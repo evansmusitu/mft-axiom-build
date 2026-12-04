@@ -83,13 +83,14 @@ def allowed(method,path,body=None):
   if path=='/d1/database/'+db+'/query':return isinstance(body,dict) and set(body)=={'sql','params'} and body['params']==[] and body['sql'] in READS[db]|{migrations()[db]}
  return False
 class API:
- def __init__(self,token,readonly=False):
+ def __init__(self,token,readonly=False,resume_only=False):
   need(bool(token) and '\n' not in token and '\r' not in token,'EXISTING_CREDENTIAL_MISSING')
-  self.token=token;self.opener=urllib.request.build_opener(common.NoRedirect());self.mutations=0;self.schema_writes=0;self.readonly=readonly
+  self.token=token;self.opener=urllib.request.build_opener(common.NoRedirect());self.mutations=0;self.schema_writes=0;self.readonly=readonly;self.resume_only=resume_only
  def call(self,method,path,body=None,content_type='application/json',missing=False):
   need(allowed(method,path,body),'CONTINUITY_PROVIDER_OPERATION_DENIED')
   mutation=method!='GET' and not(path.endswith('/query') and body['sql'] in READS[path.split('/')[3]])
   need(not self.readonly or not mutation,'PARTIAL_READBACK_MUTATION_DENIED')
+  if mutation and self.resume_only:need(method=='POST' and path in [PREFIX+n+'/deployments' for n in PINS]+[PREFIX+n+'/versions' for n in [PUBLIC,AUTH]],'PARTIAL_RESUME_OPERATION_DENIED')
   self.mutations+=int(mutation);self.schema_writes+=int(mutation and path.endswith('/query'))
   raw=body if isinstance(body,bytes) else json.dumps(body,separators=(',',':')).encode() if body is not None else None
   headers={'authorization':'Bearer '+self.token,'accept':'application/json'}
@@ -194,6 +195,75 @@ def readback_partial(api):
   for name,pin in PINS.items():need(active(api,name)==pin,'PARTIAL_ACTIVE_CHANGED_DURING_READBACK')
   report['status']='PARTIAL_READBACK_MATCHED'
  except common.Stop as e:report['reason_code']=str(e)
+ report['provider_mutations_attempted']=api.mutations;report['schema_batches_attempted']=api.schema_writes
+ return report
+
+def wait_version(api,name,ident,pause=time.sleep):
+ """Only repeat a fixed GET for Cloudflare's just-uploaded version-not-found."""
+ for attempt in range(6):
+  try:return version(api,name,ident)
+  except common.Stop as e:
+   if str(e)!='PROVIDER_HTTP_404_CODES_100146' or attempt==5:raise
+   pause(2)
+
+def resume_partial(api,modules,reviewed=False,pause=time.sleep):
+ report={'schema':'musitu.axiom.website-chatgpt-continuity-reviewed-resume.v1','status':'CONTINUITY_ROLLOUT_HOLD',
+  'origin_run':47405704631,'readback_run':47406448029,'release_status':'NOT_RELEASE','reviewed_source':REVIEWED,
+  'review_confirmation':'owner_confirmed_independent_review_20261204','previous_versions':PINS.copy(),
+  'schema_attempts':[],'promotions_attempted':[],'uploaded_versions':{},'rollback_verified':None,'real_chatgpt_accepted':False,
+  'shared_secrets_read_or_rotated':False,'customer_dml_by_deployment':False,'mcp_or_execution_admission_modified':False}
+ try:
+  need(reviewed,'INDEPENDENT_REVIEW_CONFIRMATION_REQUIRED')
+  need(api.readonly and api.resume_only,'RESTRICTED_RESUME_API_REQUIRED')
+  need(set(modules)==set(BUNDLES) and all(isinstance(b,bytes) and hashlib.sha256(b).hexdigest()==BUNDLES[n] for n,b in modules.items()),'REVIEWED_BUNDLE_DIGEST_MISMATCH')
+  checked=readback_partial(api);report['partial_readback']=checked;need(checked['status']=='PARTIAL_READBACK_MATCHED','PARTIAL_STATE_NOT_VERIFIED')
+  for name in [PUBLIC,AUTH]:need(checked['latest_uploads'][name][0]['id']==PINS[name],'PARTIAL_OTHER_UPLOAD_DRIFT')
+  old={name:version(api,name,pin) for name,pin in PINS.items()}
+  for name,v in old.items():metadata(name,v)
+  for db in [STAGE,ACCOUNTS]:
+   recovery=api.call('GET','/d1/database/'+db+'/time_travel/bookmark');mark=recovery.get('bookmark') if isinstance(recovery,dict) else None
+   need(isinstance(mark,str) and re.fullmatch(r'[0-9a-f-]{40,100}',mark),'DATABASE_RECOVERY_POINT_UNAVAILABLE')
+   report.setdefault('recovery_bookmarks',{})[db]=mark
+  for name,pin in PINS.items():need(active(api,name)==pin,'VERSION_CHANGED_BEFORE_PARTIAL_RESUME')
+  need(latest(api,PRIVATE)[0]['id']==PARTIAL_PRIVATE,'PARTIAL_SECRET_BASE_CHANGED')
+  report['handoff_private_version']=PARTIAL_HANDOFF;report['uploaded_versions'][PRIVATE]=PARTIAL_PRIVATE
+  # All prior side effects were reconciled. Resume-only API still denies DDL,
+  # private creation, URL changes, secret operations and another signup upload.
+  api.readonly=False
+  for name,module in [(PRIVATE,None),(PUBLIC,'public.mjs'),(AUTH,'oauth.mjs')]:
+   need(active(api,name)==PINS[name],'CONCURRENT_VERSION_BEFORE_RESUMED_PROMOTION')
+   if module:
+    need(latest(api,name)[0]['id']==PINS[name],'CONCURRENT_UPLOAD_BEFORE_RESUME')
+    body,kind=common.multipart(metadata(name,old[name]),modules[module]);uploaded=api.call('POST',PREFIX+name+'/versions',body,kind)
+    ident=uploaded.get('id') if isinstance(uploaded,dict) else None;need(common.UUID.fullmatch(str(ident)),'UPLOAD_VERSION_UNCONFIRMED');report['uploaded_versions'][name]=ident
+   else:ident=PARTIAL_PRIVATE
+   need(matches(wait_version(api,name,ident,pause),new_bindings(name)),'UPLOADED_BINDING_READBACK_FAILED')
+   need(latest(api,name)[0]['id']==ident,'CONCURRENT_UPLOAD_BEFORE_PROMOTION')
+   need(active(api,name)==PINS[name],'CONCURRENT_VERSION_BEFORE_PROMOTION')
+   report['promotions_attempted'].append(name);promote(api,name,ident);need(active(api,name)==ident,'PROMOTION_READBACK_FAILED')
+  plans=local_plan()
+  for db in [STAGE,ACCOUNTS]:
+   current=normalize(query(api,db,SCHEMA));added=plans[db]['added'];need(all(current.get(k)==v for k,v in added.items()),'FINAL_ADDED_SCHEMA_DRIFT')
+   before={k:v for k,v in current.items() if k not in added};need(hashlib.sha256(json.dumps(before,sort_keys=True).encode()).hexdigest()==PARTIAL_SCHEMA_HASHES[db],'FINAL_ORIGINAL_SCHEMA_DRIFT')
+  report['aggregate_counts_after']={ACCOUNTS:query(api,ACCOUNTS,ACCOUNT_COUNTS),STAGE:query(api,STAGE,STAGE_COUNTS)}
+  need(report['aggregate_counts_after']==checked['aggregate_counts'],'FINAL_HISTORICAL_COUNTS_DRIFT')
+  report['canaries']=canaries(api,pause)
+  for name,ident in report['uploaded_versions'].items():need(active(api,name)==ident and matches(wait_version(api,name,ident,pause),new_bindings(name)),'FINAL_ACTIVE_VERSION_OR_BINDING_DRIFT')
+  need(query(api,ACCOUNTS,ACCOUNT_COUNTS)==checked['aggregate_counts'][ACCOUNTS],'FINAL_ACCOUNT_BASELINE_DRIFT')
+  report.update(status='CONTINUITY_DEPLOYED_REAL_CHATGPT_ACCEPTANCE_PENDING',flow_secret_inherited_without_readback=True,historical_schema_and_counts_preserved=True,bundle_sha256=BUNDLES.copy(),oauth_runtime=old[AUTH]['resources'].get('script_runtime',{}))
+ except Exception as e:
+  report['reason_code']=str(e) if isinstance(e,common.Stop) else 'UNEXPECTED_ROLLOUT_FAILURE'
+  if report['promotions_attempted']:
+   ok=True
+   for name in [AUTH,PUBLIC,PRIVATE]:
+    if name not in report['promotions_attempted']:continue
+    try:
+     current=active(api,name);need(current in [PINS[name],report['uploaded_versions'].get(name)],'THIRD_PARTY_VERSION_PRESERVED')
+     if current!=PINS[name]:promote(api,name,PINS[name])
+     need(active(api,name)==PINS[name] and matches(version(api,name,PINS[name]),old_bindings(name)),'ROLLBACK_READBACK_FAILED')
+    except Exception:ok=False
+   report['rollback_verified']=ok
+   if not ok:report['status']='CONTINUITY_STATE_REQUIRES_READBACK'
  report['provider_mutations_attempted']=api.mutations;report['schema_batches_attempted']=api.schema_writes
  return report
 
@@ -309,6 +379,11 @@ def main():
   report=readback_partial(API(os.environ.get('CLOUDFLARE_API_TOKEN',''),readonly=True));report['readback_commit']=os.environ.get('GITHUB_SHA')
   Path('axiom-website-chatgpt-continuity-rollout-20261204.json').write_text(json.dumps(report,sort_keys=True,indent=2)+'\n');print(json.dumps(report,sort_keys=True))
   return 0 if report['status']=='PARTIAL_READBACK_MATCHED' else 2
+ if sys.argv[1:]==['--resume-partial']:
+  modules={name:(Path('website-chatgpt-continuity-build')/name).read_bytes() for name in BUNDLES}
+  report=resume_partial(API(os.environ.get('CLOUDFLARE_API_TOKEN',''),readonly=True,resume_only=True),modules,reviewed=True);report['deployment_commit']=os.environ.get('GITHUB_SHA')
+  Path('axiom-website-chatgpt-continuity-rollout-20261204.json').write_text(json.dumps(report,sort_keys=True,indent=2)+'\n');print(json.dumps(report,sort_keys=True))
+  return 0 if report['status']=='CONTINUITY_DEPLOYED_REAL_CHATGPT_ACCEPTANCE_PENDING' else 2
  need(not sys.argv[1:],'EXECUTION_MODE_DENIED')
  build=Path('website-chatgpt-continuity-build');modules={name:(build/name).read_bytes() for name in BUNDLES}
  report=activate(API(os.environ.get('CLOUDFLARE_API_TOKEN','')),modules,reviewed=True);report['deployment_commit']=os.environ.get('GITHUB_SHA')

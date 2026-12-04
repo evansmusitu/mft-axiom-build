@@ -123,3 +123,23 @@ counts; empty new namespaces; latest upload ordering and active-version pins.
 No migration or upload is replayed. Three additional guards cover this readback,
 drift rejection and read-only operation denial. A successful reconciliation is
 required before a separately bounded continuation can promote anything.
+
+Read-only run 47406448029 at 9034301e57baea77f7cbe7b4db4671e26b41fd94
+concluded SUCCESS / PARTIAL_READBACK_MATCHED with zero provider mutations and
+zero schema writes. The pending signup version is now readable and its bindings
+match. It is version 2 immediately after pinned active version 1. Public and
+OAuth latest uploads remain their pinned active versions (numbers 7 and 20).
+All original schema hashes, added definitions, empty namespaces and scalar
+counts match the first rollout. The handoff target remains private and pinned.
+
+The resume API separately denies DDL, private Worker creation, URL settings,
+secrets and another signup upload. It begins read-only, repeats the exact partial
+state checks, verifies reviewed bundle digests and obtains fresh recovery
+bookmarks before permitting only public/OAuth uploads and existing Worker
+promotions. It reuses signup version 4be12e4e-2b52-4fff-8587-d7153916331a.
+Only GET of a fixed just-uploaded version may retry, at most six times, for
+HTTP404/code100146 alone. Mutations are never retried. Twenty-one deployment
+guards now include resume success without repeated side effects, denial before
+fresh recovery, rollback, third-party preservation and bounded GET propagation.
+The reviewed application remains frozen; both bundle/runtime variants are run
+before this resumed promotion. Real ChatGPT acceptance is still pending.
