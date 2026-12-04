@@ -1,0 +1,90 @@
+name: Studio Blender CPU end-to-end evidence (no provider dispatch)
+on:
+  push:
+    branches: [experiments/studio-mix-gemini-readonly-20261204]
+    paths: ['.github/workflows/studio-blender-cpu-e2e-20261204.yml']
+permissions: {contents: read}
+concurrency:
+  group: studio-blender-cpu-e2e-20261204
+  cancel-in-progress: false
+jobs:
+  genuine-blender-scene-worker:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout controlled source (read-only)
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install Ubuntu packaged Blender for isolated CPU test
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends blender
+          /usr/bin/blender --background --factory-startup --python-expr 'import bpy; print("BLENDER_VERSION="+bpy.app.version_string)'
+      - name: Validate existing Studio job schema and execute genuine CPU Blender worker
+        shell: bash
+        env:
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, subprocess, sys, tempfile
+          scene={
+            'schema':'musitu.blender.job.v1','job_id':'BlenderEvidence01',
+            'objects':[{
+              'name':'MUSITUCube','type':'cube','location':[0,0,0],
+              'dimensions':[1.5,1.5,1.5],'material':'teal'
+            }],
+            'animations':[{
+              'object':'MUSITUCube','axis':'Z','degrees':180,'start':1,'end':8
+            }],
+            'frame_end':12
+          }
+          root=pathlib.Path(tempfile.mkdtemp(prefix='studio-blender-offline-'))
+          job=root/'scene.json'
+          job.write_text(json.dumps(scene,sort_keys=True,separators=(',',':')))
+          digest=hashlib.sha256(job.read_bytes()).hexdigest()
+          repo=pathlib.Path.cwd().resolve()
+          cmd=[sys.executable,'-m','musitu_studio.studio.enterprise_worker',
+            '--job',str(job),'--expected-sha256',digest,
+            '--output-root',str(root),'--blender','/usr/bin/blender',
+            '--timeout-seconds','360','--cpu-threads','2','--device','CPU']
+          env={
+            'HOME':str(root),'TMPDIR':str(root),'LANG':'C.UTF-8',
+            'PATH':'/usr/local/bin:/usr/bin:/bin',
+            'PYTHONPATH':str(repo),'STUDIO_RENDER_DEVICE':'CPU'
+          }
+          result=subprocess.run(cmd,env=env,cwd=root,stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,text=True,timeout=390,check=False)
+          receipt_path=root/'BlenderEvidence01'/'worker_receipt.json'
+          receipt=json.loads(receipt_path.read_text()) if receipt_path.is_file() else {}
+          if result.returncode!=0 or receipt.get('state')!='VERIFIED':
+            print('STUDIO_BLENDER_E2E_FAILED='+json.dumps({
+              'worker_exit':result.returncode,'receipt_state':receipt.get('state'),
+              'failure':receipt.get('failure'),
+              'last_log_lines':result.stdout.splitlines()[-8:]},sort_keys=True))
+            sys.exit(1)
+          proof=receipt['verification']
+          if (receipt.get('job_sha256')!=digest or
+              receipt.get('execution_mode')!='CPU_ONLY' or
+              receipt.get('gpu_verified') is not False or
+              proof.get('result')!='PASS' or
+              set(proof.get('sha256',{}))!={'scene.blend','scene.glb','preview.png'} or
+              proof.get('verified_meshes')!=1 or
+              proof.get('verified_animation_clips',0)<1):
+            raise RuntimeError('Genuine Blender receipt invalid or incomplete')
+          out=root/'BlenderEvidence01'/'artifacts'
+          for name,expected in proof['sha256'].items():
+            if hashlib.sha256((out/name).read_bytes()).hexdigest()!=expected:
+              raise RuntimeError('Artifact digest mismatch')
+          print('STUDIO_BLENDER_E2E='+json.dumps({
+            'status':'REAL_BLENDER_CPU_ARTIFACTS_VERIFIED_OFFLINE',
+            'artifact_count':3,'verified_meshes':1,
+            'verified_animation_clips':proof['verified_animation_clips'],
+            'cpu_only':True,'provider_api_invoked':False,
+            'gemini_inference_invoked':False,'modal_invoked':False,
+            'release_authorized':False,'gate5_accepted':False,
+            'gate6_accepted':False},sort_keys=True))
+          PY
