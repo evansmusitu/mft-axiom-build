@@ -1,0 +1,78 @@
+name: FORGE time-limited restricted login qualification
+on:
+  push:
+    branches: [integration/musitu-store-forge-identity-20261201]
+    paths: ['.github/workflows/musitu-store-forge-restricted-login-20261204.yml']
+permissions:
+  contents: read
+concurrency:
+  group: forge-restricted-neon-qualification
+  cancel-in-progress: false
+jobs:
+  verify:
+    if: github.repository == 'evansmusitu/mft-axiom-build' && github.ref == 'refs/heads/integration/musitu-store-forge-identity-20261201' && github.actor == 'evansmusitu' && github.actor_id == '285482095' && github.triggering_actor == 'evansmusitu' && github.run_attempt == 1 && github.event.head_commit.message == 'Qualify time-limited FORGE restricted login with disabled enrollment'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    environment: forge-private-credential-transfer
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 00d0a12565cf239b00689780bf616da3097465df
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install pinned dependencies without credentials
+        working-directory: store/phase1/forge-worker
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Authenticate existing scoped credential and test actual grants
+        working-directory: store/phase1/forge-worker
+        env:
+          FORGE_STAGE_DATABASE_URL: ${{ secrets.FORGE_STAGE_DATABASE_URL }}
+        run: |
+          node --input-type=module <<'JS'
+          import {neon} from '@neondatabase/serverless';
+          const req=(x)=>{if(!x)throw Error('qualification_denied')};
+          let phase='SECRET_TARGET';
+          try {
+            const raw=process.env.FORGE_STAGE_DATABASE_URL;
+            req(typeof raw==='string'&&raw.length<8192);
+            const u=new URL(raw);
+            req(['postgresql:','postgres:'].includes(u.protocol)&&u.hostname==='ep-rough-waterfall-b5ysd6at.c-7.us-east-2.aws.neon.tech'&&(!u.port||u.port==='5432')&&u.pathname==='/musitu_forge_private_admission'&&!u.hash&&decodeURIComponent(u.username)==='store_forge_host_login'&&u.password.length>0);
+            const params=[...u.searchParams.keys()];
+            req(new Set(params).size===params.length&&params.every(k=>['sslmode','channel_binding'].includes(k))&&['require','verify-full'].includes(u.searchParams.get('sslmode'))&&(!u.searchParams.has('channel_binding')||u.searchParams.get('channel_binding')==='require'));
+            u.port='';u.search='?sslmode=verify-full';
+            const sql=neon(u.toString(),{fullResults:true,arrayMode:false});
+            const query=(q,p=[])=>sql.query(q,p,{fetchOptions:{signal:AbortSignal.timeout(8000),redirect:'error'}});
+            phase='REAL_LOGIN';
+            const a=(await query('SELECT current_user AS login,session_user AS session_login,current_database() AS db')).rows;
+            req(a.length===1&&a[0].login==='store_forge_host_login'&&a[0].session_login===a[0].login&&a[0].db==='musitu_forge_private_admission');
+            console.log('FORGE_ACTUAL_RESTRICTED_LOGIN=PASS');
+            phase='ACTUAL_GRANTS';
+            const f=(await query("SELECT p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='store_forge_private' AND has_function_privilege(current_user,p.oid,'EXECUTE') ORDER BY p.proname")).rows.map(x=>x.proname);
+            req(JSON.stringify(f)===JSON.stringify(['access_session_active','consume_workload_claim','issue_access_session','read_private_delivery','submit_private_delivery']));
+            const t=(await query("SELECT count(*)::int AS n FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='store_forge_private' AND c.relkind='r' AND has_table_privilege(current_user,c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')")).rows;
+            req(t[0].n===0);
+            const role=(await query("SELECT rolsuper,rolcreaterole,rolcreatedb,rolreplication,rolbypassrls,rolvaliduntil>clock_timestamp() AND rolvaliduntil<clock_timestamp()+interval '10 minutes' AS bounded FROM pg_roles WHERE rolname=current_user")).rows[0];
+            req(role.bounded===true&&!['rolsuper','rolcreaterole','rolcreatedb','rolreplication','rolbypassrls'].some(k=>role[k]));
+            const db=(await query("SELECT datname,has_database_privilege(current_user,oid,'CONNECT') AS connect,has_database_privilege(current_user,oid,'CREATE') AS can_create FROM pg_database WHERE datallowconn ORDER BY datname")).rows;
+            req(db.find(x=>x.datname==='musitu_store_v2_staging')?.connect===false&&db.every(x=>x.can_create===false));
+            console.log(JSON.stringify({allowed_functions:f,accessible_private_tables:t[0].n,connect_acl:db,credential_expiry_bounded:true}));
+            phase='ACTUAL_DENIALS';
+            const denied=[
+            'SELECT count(*) FROM store_forge_private.workload_enrollment',
+            'SELECT count(*) FROM store_forge_private.private_quarantine_transfer',
+            "SELECT store_forge_private.reserve_private_quarantine(gen_random_uuid(),repeat('a',64))",
+            "SELECT store_forge_private.append_private_delivery_authorization(1,0,repeat('a',64),repeat('b',40),1,repeat('c',64))",
+            "SELECT store_forge_private.submit_admission(repeat('a',64),repeat('b',64),repeat('c',40),1,repeat('d',64),1)",
+            "SELECT store_forge_private.read_artifact_receipt(repeat('a',64),repeat('b',64),repeat('c',40),1,gen_random_uuid())",
+            "SELECT store_forge_private.read_review_request(repeat('a',64),repeat('b',64),repeat('c',40),1,gen_random_uuid())"
+            ];
+            for(const q of denied){let refused=false;try{await query(q)}catch(e){refused=e?.code==='42501'}req(refused)}
+            // Correct owner tuple, but enrollment remains disabled. No real or fixture session should be issued.
+            const c=(await query('SELECT store_forge_private.consume_workload_claim($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) AS accepted',['musitu-foundry-forge','1475546994','285482095','https://token.actions.githubusercontent.com','urn:musitu:store:forge:workload:v1','repo:evansmusitu@285482095/musitu_forge@1475546994:environment:forge-store','EN_kwDOV_MPcs8AAAAGwa78ow','9958d2187f259b70fcd507c45882841e0a6c8791',Math.floor(Date.now()/1000)+60,'0'.repeat(64)])).rows;
+            req(c[0].accepted===false);
+            console.log('FORGE_RESTRICTED_DATABASE_PERMISSIONS_AND_DISABLED_ENROLLMENT=PASS');
+            console.log('FORGE_REAL_DB_LOGIN_QUALIFIED=PASS; NOT HOSTED OIDC OR ADMISSION');
+          } catch {console.error('FORGE_DB_QUALIFICATION_DENIED='+phase);process.exitCode=1}
+          JS
