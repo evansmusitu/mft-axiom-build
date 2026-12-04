@@ -892,6 +892,105 @@
    "state": "VERIFIED"
   },
   {
+   "category": "ecosystems",
+   "estimate": {
+    "instances": 47,
+    "keys": 0,
+    "output_bytes_limit": 67108864,
+    "pixel_samples": 512000,
+    "render_frames": 1,
+    "source_nodes": 27,
+    "timeline_frames": 8,
+    "triangles": 3086,
+    "unique_meshes": 15
+   },
+   "estimated_triangles": 3086,
+   "failure_code": null,
+   "glb_semantic_reproducible": true,
+   "glb_semantic_sha256": "5442f7af0a455c9ecd47f97c732c7987da81d367f41427b2b0fffec2a27dd171",
+   "image_statistics": {
+    "channels": [
+     {
+      "max": 241,
+      "mean_numerator": 7197421,
+      "min": 24
+     },
+     {
+      "max": 234,
+      "mean_numerator": 7904991,
+      "min": 32
+     },
+     {
+      "max": 236,
+      "mean_numerator": 8591929,
+      "min": 36
+     }
+    ],
+    "differing_denominator": 64000,
+    "differing_numerator": 57449,
+    "most_common_count": 6551,
+    "most_common_pixel": [
+     58,
+     58,
+     58
+    ],
+    "pixel_count": 64000,
+    "uniform": false
+   },
+   "max_peak_rss_kib": 396168,
+   "median_execute_cpu_seconds": 5.819,
+   "median_execute_wall_seconds": 3.453,
+   "median_seconds": {
+    "apply": 0.1387,
+    "export_glb": 0.1636,
+    "render": 2.5793,
+    "save_blend": 0.0037,
+    "total": 2.8927
+   },
+   "native_triangles": 2998,
+   "pixel_sha256": "0b20955990fa17c1ef91ef4fa579b9f479902c5d33bfaa30eb8d02044d8832d3",
+   "plan_sha256": "d3eaad875b9d391a8999d32a5a1f3663e4fb9452710b5b26ef61423c60a8f550",
+   "preview_byte_reproducible": true,
+   "preview_bytes": 73566,
+   "preview_sha256": "e9d322007b03285c5ca5bcc0611924628a14e633c1d037c2fce0eefc3db309fb",
+   "qualification": "LOCAL_NATIVE_RENDER_VERIFIED",
+   "render": {
+    "adaptive_threshold": 0.009999999776482582,
+    "color_depth": "8",
+    "color_mode": "RGB",
+    "denoiser": "OPENIMAGEDENOISE",
+    "device": "CPU",
+    "display_device": "sRGB",
+    "engine": "CYCLES",
+    "exposure": 0.0,
+    "file_format": "PNG",
+    "film_transparent": false,
+    "gamma": 1.0,
+    "look": "None",
+    "resolution": [
+     320,
+     200,
+     100
+    ],
+    "samples": 8,
+    "seed": 2099,
+    "threads": 2,
+    "threads_mode": "FIXED",
+    "use_adaptive_sampling": true,
+    "use_denoising": true,
+    "view_transform": "AgX"
+   },
+   "run_to_run_difference": {
+    "differing_pixels": 0,
+    "max_channel_delta": 0,
+    "pixel_count": 64000
+   },
+   "runs": 3,
+   "scenario": "ecosystem_water",
+   "scene_sha256": "3fc74da3043856431851d8bb2da763da9d06ee55d9438101e029fe02cf637916",
+   "state": "VERIFIED"
+  },
+  {
    "category": "characters",
    "estimate": {
     "instances": 31,
@@ -1129,10 +1228,10 @@
  "kind": "native",
  "limitations": "Measured on one shared 2-CPU sandbox with CPU Cycles at 320x200 and 8 samples through the fixed trusted backend. Renderer timings describe this host and this draft render profile only. Image statistics are descriptors, not quality scores. No GPU, no hosted worker, no competitor comparison.",
  "reproducibility": {
-  "cases": 11,
-  "finding": "Two of eleven scenes (architecture_interior, transport_corridor) gave slightly different preview pixels on repeated runs of the same pinned binary and scene. An out-of-tree experiment on the interior scene showed the same with 1 or 2 threads and with the denoiser on or off, so neither setting is the cause; address-dependent ordering inside the renderer is a candidate that could not be tested here (personality(2) is not implemented in this sandbox). Preview digests are therefore never an acceptance criterion; structure is verified exactly and pixels with the tolerance in benchmark_suite.PREVIEW_TOLERANCE.",
-  "glb_semantic_reproducible_cases": 11,
-  "preview_byte_reproducible_cases": 9
+  "cases": 12,
+  "finding": "Two of twelve scenes (architecture_interior, transport_corridor) gave slightly different preview pixels on repeated runs of the same pinned binary and scene. An out-of-tree experiment on the interior scene showed the same with 1 or 2 threads and with the denoiser on or off, so neither setting is the cause; address-dependent ordering inside the renderer is a candidate that could not be tested here (personality(2) is not implemented in this sandbox). Preview digests are therefore never an acceptance criterion; structure is verified exactly and pixels with the tolerance in benchmark_suite.PREVIEW_TOLERANCE.",
+  "glb_semantic_reproducible_cases": 12,
+  "preview_byte_reproducible_cases": 10
  },
  "runs_per_case": 3,
  "schema": "musitu.studio.benchmark-suite.v1"

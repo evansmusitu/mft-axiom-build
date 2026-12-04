@@ -54,6 +54,9 @@ SCENARIOS = {
     'transport_corridor': ('transport', 'transport_corridor.v1',
                            {'spans': 5, 'span_m': 40, 'deck_height_m': 12, 'vehicles': 3, 'cars': 2, 'mode': 'maglev',
                             'station': True}, 'reveal', 100, 2099),
+    'ecosystem_water': ('ecosystems', 'water_body.v1',
+                        {'kind': 'harbour', 'size_m': 80, 'depth_steps': 2, 'structures': 2, 'props': 5, 'state': 'choppy',
+                         'edge': 'hard'}, 'reveal', 1000, 2099),
     'character_mannequin': ('characters', 'character_mannequin.v1',
                             {'height_cm': 180, 'build': 'average', 'pose': 'stride', 'mirror': False}, 'reveal', 1000, 2099),
 }

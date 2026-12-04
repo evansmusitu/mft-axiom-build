@@ -1,0 +1,292 @@
+{
+ "artifacts": {
+  "preview.png": {
+   "bytes": 73566,
+   "sha256": "e9d322007b03285c5ca5bcc0611924628a14e633c1d037c2fce0eefc3db309fb"
+  },
+  "scene.blend": {
+   "bytes": 763740,
+   "sha256": "edf18edc77c30998daa563860fe6dbdf32bf955fa19b7827ac67ea90ebf36989"
+  },
+  "scene.glb": {
+   "bytes": 45104,
+   "sha256": "8d25204798ba4ba9f32588680db4d59105c1a1185abbe38d7bc9ca056aa6b8f7"
+  }
+ },
+ "authorization": {
+  "reference_sha256": "e46e16d5926947f843269590aaf1fd4ec27fb0a2db82d0f718eb8575e1f618ac",
+  "scope": "OWNER_AUTHORIZED_LOCAL_SANDBOX_CPU"
+ },
+ "blender": {
+  "archive_sha256": "b7d09d1aa7c346fed1e56390e815dbf1589d47324734fbad9e2007fe75ca0b8d",
+  "build_hash": "2f5ec98689b8",
+  "executable_sha256": "ea081285213e5e608131885fb35d2c5dbf986e7b1ed51c463f466639045a1355",
+  "executable_verified": true,
+  "release": "4.5.17 LTS",
+  "tree_verified": false,
+  "version": [
+   4,
+   5,
+   17
+  ]
+ },
+ "commercial_release": "NO_GO",
+ "estimate": {
+  "instances": 47,
+  "keys": 0,
+  "output_bytes_limit": 67108864,
+  "pixel_samples": 512000,
+  "render_frames": 1,
+  "source_nodes": 27,
+  "timeline_frames": 8,
+  "triangles": 3086,
+  "unique_meshes": 15
+ },
+ "execution_mode": "CPU_ONLY",
+ "execution_scope": "OWNER_AUTHORIZED_LOCAL_SANDBOX_CPU",
+ "finished_unix": 1796412192,
+ "gate5_accepted": false,
+ "gate6_accepted": false,
+ "gpu_verified": false,
+ "host": {
+  "logical_cpus": 2,
+  "machine": "x86_64",
+  "system": "Linux"
+ },
+ "independent_approvals": "0/12",
+ "isolation": {
+  "argv": [
+   "unshare",
+   "--user",
+   "--map-root-user",
+   "--net",
+   "--ipc",
+   "--uts",
+   "--pid",
+   "--fork",
+   "--mount-proc",
+   "--kill-child"
+  ],
+  "certified_production_sandbox": false,
+  "cgroup_limits": "NOT_APPLIED",
+  "cpu_seconds_limit": 630,
+  "environment_keys": [
+   "HOME",
+   "LANG",
+   "PATH",
+   "TMPDIR"
+  ],
+  "file_size_limit": 67108864,
+  "wall_timeout_seconds": 300
+ },
+ "native_render_verified": true,
+ "plan_sha256": "d3eaad875b9d391a8999d32a5a1f3663e4fb9452710b5b26ef61423c60a8f550",
+ "processes": {
+  "execute": {
+   "children_peak_rss_kib": 396076,
+   "cpu_seconds": 5.8387,
+   "exit": 0,
+   "wall_seconds": 3.454
+  },
+  "reopen": {
+   "children_peak_rss_kib": 238228,
+   "cpu_seconds": 0.537,
+   "exit": 0,
+   "wall_seconds": 0.5484
+  }
+ },
+ "qualification": "LOCAL_NATIVE_RENDER_VERIFIED",
+ "scene_file_sha256": "3fc74da3043856431851d8bb2da763da9d06ee55d9438101e029fe02cf637916",
+ "scene_id": "ecosystem_water",
+ "schema": "musitu.blender.worker-receipt.v2",
+ "started_unix": 1796412188,
+ "state": "VERIFIED",
+ "verification": {
+  "artifacts": {
+   "preview.png": {
+    "bytes": 73566,
+    "sha256": "e9d322007b03285c5ca5bcc0611924628a14e633c1d037c2fce0eefc3db309fb"
+   },
+   "scene.blend": {
+    "bytes": 763740,
+    "sha256": "edf18edc77c30998daa563860fe6dbdf32bf955fa19b7827ac67ea90ebf36989"
+   },
+   "scene.glb": {
+    "bytes": 45104,
+    "sha256": "8d25204798ba4ba9f32588680db4d59105c1a1185abbe38d7bc9ca056aa6b8f7"
+   }
+  },
+  "checks": {
+   "evidence": {
+    "estimated_triangles": 3086,
+    "mesh_objects": 47,
+    "native_triangles": 2998,
+    "render": {
+     "adaptive_threshold": 0.009999999776482582,
+     "color_depth": "8",
+     "color_mode": "RGB",
+     "denoiser": "OPENIMAGEDENOISE",
+     "device": "CPU",
+     "display_device": "sRGB",
+     "engine": "CYCLES",
+     "exposure": 0.0,
+     "file_format": "PNG",
+     "film_transparent": false,
+     "gamma": 1.0,
+     "look": "None",
+     "resolution": [
+      320,
+      200,
+      100
+     ],
+     "samples": 8,
+     "seed": 2099,
+     "threads": 2,
+     "threads_mode": "FIXED",
+     "use_adaptive_sampling": true,
+     "use_denoising": true,
+     "view_transform": "AgX"
+    },
+    "seconds": {
+     "apply": 0.1387,
+     "export_glb": 0.1646,
+     "render": 2.5793,
+     "save_blend": 0.0038,
+     "total": 2.8951
+    },
+    "unique_meshes": 15
+   },
+   "glb": {
+    "accessors": 48,
+    "animated_channels": 0,
+    "animation_clips": 0,
+    "declared_triangles": 2998,
+    "evaluated_mesh_nodes": 47,
+    "geometry": {
+     "A_2286cc4cfb3dc60b32384740de5091dcde537456": {
+      "mesh_sha256": "7ef5737f014e726486d22dfc91b856a437bdff20082aafb9dd9b8a7723a9a59a",
+      "signed_volume_m3": 551.935985153198,
+      "triangles": 12,
+      "watertight": true
+     },
+     "A_32e93284180d6fdd2163902fd7cf010349c8927e": {
+      "mesh_sha256": "324dc68470cabdca693c792e2d132709af6b15cb2e7ca85e35d8d5b356facad3",
+      "signed_volume_m3": 1.8728671077010552,
+      "triangles": 124,
+      "watertight": true
+     },
+     "A_378d9303c5df9b95cc53b500e83f06b1e1eb742d": {
+      "mesh_sha256": "7e01078e4819c12d5b22efb0c1f4490f3d116b1b203ad029996d7cf6055c5b51",
+      "signed_volume_m3": 409.6000122070313,
+      "triangles": 12,
+      "watertight": true
+     },
+     "A_759be62e670ab789cd42397de5866d50be7a26b7": {
+      "mesh_sha256": "3b241662467b28e06e344340c75176a5caa6df654a0f6ac3de38891c188aff9a",
+      "signed_volume_m3": null,
+      "triangles": 2,
+      "watertight": false
+     },
+     "A_8b81ce42e725cddec2e8bededefe1c2003b26008": {
+      "mesh_sha256": "04f69ff22d09b1902ef88873899409317c9a0ec0f27d2e2bfeadaf3e34cc9f3d",
+      "signed_volume_m3": 125.43999973297115,
+      "triangles": 12,
+      "watertight": true
+     },
+     "A_a99cce257c3e4e47e8ef1ee5caa1001bbf6ed9ba": {
+      "mesh_sha256": "ad27e1d9eb37575b43f17bb0a17b80920b231db0650f023c976db04074952149",
+      "signed_volume_m3": 3276.8000976562503,
+      "triangles": 12,
+      "watertight": true
+     },
+     "A_b0698f1093559d26a7c815b9c18d2bdb158d439d": {
+      "mesh_sha256": "f2448442fd18133b5dcc3b8341c6475afbff3be917ac57bdbeeb5617cce4b289",
+      "signed_volume_m3": 5.3517175418239065,
+      "triangles": 124,
+      "watertight": true
+     },
+     "A_c6b91a54d8a97e951ca2e83c00c284b0285fcaae": {
+      "mesh_sha256": "7ef5737f014e726486d22dfc91b856a437bdff20082aafb9dd9b8a7723a9a59a",
+      "signed_volume_m3": 551.935985153198,
+      "triangles": 12,
+      "watertight": true
+     },
+     "A_cc8949cb563777beaa31b4dbe557f228281f5189": {
+      "mesh_sha256": "bd33dce128151cf1834a38f791c75114a9a46b3ef2f9dc91462f3d85692dd401",
+      "signed_volume_m3": 1.2485780407919347,
+      "triangles": 124,
+      "watertight": true
+     },
+     "A_d283ed2bfc368de8a43a1945ebbbf5b7783729de": {
+      "mesh_sha256": "4eb04e40fb50c8646bb6ef8c41f476d236422ecfeacca3454e18a48e28c0ca8a",
+      "signed_volume_m3": 3072.000122070312,
+      "triangles": 12,
+      "watertight": true
+     },
+     "A_d7b7b7babe37e19961d6bcd0eccceb2427d9225b": {
+      "mesh_sha256": "ed1435d4df0a93b54aefd87d1053464202410e2084efc8a17656f2d30bfbea3c",
+      "signed_volume_m3": 0.09255999932169906,
+      "triangles": 12,
+      "watertight": true
+     },
+     "A_ea87606df53b6771405c12ddecb35f193f2a1688": {
+      "mesh_sha256": "39b5cd47da80cbb28645be79032f0a47b08a79625f0b58ec01af3fa57e64ba7f",
+      "signed_volume_m3": 107.52000244140619,
+      "triangles": 12,
+      "watertight": true
+     },
+     "A_f0ef35ab5ba4954af584b8b64010a0e2e3b50fbe": {
+      "mesh_sha256": "34d13e4c0d998c1f17cd3c25758f98cf5e9ee3078933878d9c3d6bee465e48ef",
+      "signed_volume_m3": 7.680000419616703,
+      "triangles": 12,
+      "watertight": true
+     },
+     "stage_floor": {
+      "mesh_sha256": "40b06a71ca70255abae877eb5a025ce48601d8d2c010e18852001fdb11852277",
+      "signed_volume_m3": null,
+      "triangles": 2,
+      "watertight": false
+     },
+     "stage_softbox": {
+      "mesh_sha256": "40b06a71ca70255abae877eb5a025ce48601d8d2c010e18852001fdb11852277",
+      "signed_volume_m3": null,
+      "triangles": 2,
+      "watertight": false
+     }
+    },
+    "meshes": 15,
+    "nodes": 59,
+    "qualified_extensions": [
+     "KHR_materials_emissive_strength"
+    ],
+    "semantic_sha256": "5442f7af0a455c9ecd47f97c732c7987da81d367f41427b2b0fffec2a27dd171",
+    "shared_meshes": 15,
+    "verified_animation_samples": 0,
+    "verified_nodes": 59,
+    "verified_triangles": 2998
+   },
+   "png": {
+    "height": 200,
+    "width": 320
+   },
+   "reopen": {
+    "animated_objects": 0,
+    "markers": 1,
+    "materials": 9,
+    "mesh_objects": 47,
+    "objects": 61,
+    "unique_meshes": 15
+   }
+  },
+  "commercial_release": "NO_GO",
+  "gate5_accepted": false,
+  "gate6_accepted": false,
+  "native_render_verified": true,
+  "plan_sha256": "d3eaad875b9d391a8999d32a5a1f3663e4fb9452710b5b26ef61423c60a8f550",
+  "qualification": "LOCAL_NATIVE_RENDER_VERIFIED",
+  "result": "PASS",
+  "scene_file_sha256": "3fc74da3043856431851d8bb2da763da9d06ee55d9438101e029fe02cf637916",
+  "scene_id": "ecosystem_water",
+  "schema": "musitu.blender.native-verification.v2"
+ }
+}
