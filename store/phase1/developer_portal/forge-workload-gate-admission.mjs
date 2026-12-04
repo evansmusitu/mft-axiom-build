@@ -85,7 +85,7 @@ export function createForgeAdmissionHttp({authority,admissions,privateDeliveryOn
    let identity;try{identity=await authority.authorize(match[1],submit?'admissions:submit':'admissions:read');}catch{return err(401);}
    if(!session(identity))return err(401);
    if(submit){
-    const v=await readForgeJsonBody(req,2048);if(!valid(v))return err(400);
+    const v=await readForgeJsonBody(req,1024);if(!valid(v))return err(400);
     const result=checkRecord(await admissions.submit(identity,v),identity,v);
     return result?reply(200,result):err(403);
    }

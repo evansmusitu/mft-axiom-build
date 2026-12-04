@@ -31,7 +31,7 @@ function config(env){
   const k=createPublicKey(pem);check(k.asymmetricKeyType==='ed25519');
   if(id===keyId)check(k.export({type:'spki',format:'der'}).equals(createPublicKey(signing).export({type:'spki',format:'der'})));
  }
- return {raw,enabled:true,databaseName:DB,databaseLogin:LOGIN,workload:{audience,environmentNodeId:ENV_ID,subject:SUBJECT},
+ return {raw,enabled:true,privateDeliveryOnly:true,databaseName:DB,databaseLogin:LOGIN,workload:{audience,environmentNodeId:ENV_ID,subject:SUBJECT},
   access:{issuer,audience:accessAudience,keyId,privateKey,publicKeys}};
 }
 const headers={'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff','referrer-policy':'no-referrer','x-robots-tag':'noindex, nofollow, noarchive'};

@@ -53,7 +53,7 @@ export async function loadForgeMetadataStageConfig(env=process.env){
   }
   return Object.freeze({port,pool:Object.freeze({connectionString:raw,ssl:{rejectUnauthorized:true},max:4,
     connectionTimeoutMillis:5000,statement_timeout:5000,query_timeout:6000,idleTimeoutMillis:10000,application_name:'store_forge_metadata_stage'}),
-   runtime:Object.freeze({enabled:true,origin,databaseName,databaseLogin,
+   runtime:Object.freeze({enabled:true,privateDeliveryOnly:true,origin,databaseName,databaseLogin,
     workload:Object.freeze({audience,environmentNodeId,subject:'repo:evansmusitu@285482095/musitu_forge@1475546994:environment:forge-store'}),
     access:Object.freeze({issuer,audience:accessAudience,keyId,privateKey,publicKeys:Object.freeze(publicKeys)}),maxConcurrent:8,requestDeadlineMs:10000})});
  }catch{throw deny();}
