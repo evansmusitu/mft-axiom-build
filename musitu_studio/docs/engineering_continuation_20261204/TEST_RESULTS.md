@@ -7,14 +7,14 @@ test that skips when absent.
 
 | Suite | Command | Baseline | Now |
 | --- | --- | --- | --- |
-| Asset intelligence | `python -B -m unittest discover -s musitu_studio/studio/asset_intelligence/tests` | 32 pass | 1,066 run, 1,064 pass, 2 skipped (gated native) |
+| Asset intelligence | `python -B -m unittest discover -s musitu_studio/studio/asset_intelligence/tests` | 32 pass | 1,102 run, 1,100 pass, 2 skipped (gated native) |
 | MSL V2 | `python -B -m unittest discover -s musitu_studio/studio/msl_v2/tests` | 20 pass | 20 pass |
 | MSL V2.1 | `python -B -m unittest discover -s musitu_studio/studio/msl_v21/tests` | 11 pass | 11 pass |
 | Native harness (offline part) | `python -B -m unittest discover -s musitu_studio/studio/msl_native/tests` | new | 37 run, 31 pass, 6 skipped (gated native) |
 | MIX (Python) | `python -B -m unittest discover -s musitu_studio/mix -t . -p 'test_*.py'` | 38 pass | 87 pass |
 | Gate 5/6 (Python) | `python -B -m unittest discover -s musitu_studio/gates56 -p 'test_*.py'` | 137 pass | 202 pass |
 | Gate 5/6 and MIX (Node) | `node --experimental-sqlite --test musitu_studio/gates56/test_*.mjs musitu_studio/mix/test_*.mjs` | 68 pass | 68 pass |
-| **Focused offline total** | | **306 pass** | **1,491 run: 1,483 pass, 0 fail, 8 skipped** |
+| **Focused offline total** | | **306 pass** | **1,527 run: 1,519 pass, 0 fail, 8 skipped** |
 | Edge | `node --test musitu_studio/edge/tests/*.test.mjs` | 63 of 69 top-level (5 files could not import `jose`, 1 needed `python` on PATH) | 129 of 129 with the lock-pinned `jose` resolved outside the repository |
 | Neon | `node --test musitu_studio/neon/tests/*.mjs` | 215 pass | 215 pass |
 | Source verification | `python -B musitu_studio/docs/engineering_handoff_20261204/verify_source.py` | 167 files | 167 files, unchanged |
@@ -53,7 +53,7 @@ next to the working checkout; the repository itself does not provide it.
 
 ## Execution span
 
-Started 2026-12-04 16:35 UTC. At the last measurement recorded in this file (21:18 UTC) the
-session had run 283 minutes of wall-clock engineering by one orchestrating agent with parallel
-subagents (sixteen in total by the end). The requested 1,200 minutes were not reached: the binding limit was the Lor credit
+Started 2026-12-04 16:35 UTC. At the last measurement recorded in this file (21:54 UTC) the
+session had run 319 minutes of wall-clock engineering by one orchestrating agent with parallel
+subagents (seventeen in total by the end). The requested 1,200 minutes were not reached: the binding limit was the Lor credit
 balance of the session.

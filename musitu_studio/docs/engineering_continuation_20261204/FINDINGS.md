@@ -23,7 +23,7 @@ following; each is handled additively in `studio/msl_native/` and documented in 
 7. Preview pixels are not byte-reproducible for every scene. Over three runs each of twelve
    benchmark scenes, the decoded GLB structure was identical in 12 of 12, the preview bytes in
    10 of 12 (`architecture_interior`: up to 1,859 of 64,000 pixels, largest channel difference
-   10 of 255; `transport_corridor`: up to 9 pixels, difference 1). An out-of-tree experiment on
+   10 of 255; `transport_corridor`: up to 239 pixels, difference 2). An out-of-tree experiment on
    the interior scene still differed with 1 or 2 render threads and with the denoiser on or off.
    Address-dependent ordering inside the renderer is a candidate; it could not be tested because
    `personality(2)` is not implemented in this sandbox. **Cause not established.** Consequence:
@@ -31,9 +31,9 @@ following; each is handled additively in `studio/msl_native/` and documented in 
 
 ## B. Found by red-team testing of this continuation's own code, and fixed
 
-Parallel red-team subagents wrote adversarial tests only (459 tests in five files). Every test
+Parallel red-team subagents wrote adversarial tests only (495 tests in six files). Every test
 that exposed a defect was kept unchanged and now passes as a regression test (classes
-`FixedDefects`). In total 31 real defects in new code were found this way and fixed.
+`FixedDefects`). In total 36 real defects in new code were found this way and fixed.
 
 | # | Where | Defect | Fix |
 | --- | --- | --- | --- |
@@ -80,6 +80,24 @@ fixed, tests kept unchanged (`FixedDefects` in `asset_intelligence/tests/test_ad
 
 Its measured worst cases stay inside 5 seconds and 300 MiB on the 2-CPU sandbox; the slowest
 is a 1024 x 1024 16-bit RGBA PNG with every row Paeth-filtered (about 4.5 s, pure Python).
+
+A sixth pass swept all eleven generators over their whole parameter space (150 sampled valid
+parameter sets each, every boundary value, all levels of detail, yaw and scale; 36 tests). No
+crash, no accepted invalid parameter, no hard-limit breach, every built scene compiled; it
+found five rounding defects of 0.5 mm to 2 mm, fixed at the source, tests kept unchanged
+(`FixedDefects` in `asset_intelligence/tests/test_adversarial_generators.py`):
+
+| # | Where | Defect | Fix |
+| --- | --- | --- | --- |
+| 32 | `generators/facade.py` | Rooftop chillers of odd height sat 0.5 mm inside the tier | Height made even so the centre keeps the base on the roof |
+| 33-34 | `generators/core.py` (`tall`) | Lengths beyond the MSL dimension cap were rounded UP, so megacity shafts entered their crowns by 0.5 mm and a massing box reached 1 mm below ground | The built length never exceeds the requested one |
+| 35-36 | `generators/core.py` (`tall`) | For the same reason a transport deck left its footprint by 2 mm at placement scale 2000 and valid parameters were refused | Same fix |
+
+The fix changed the transport corridor scene, so its benchmark case, the composite that contains
+it and the world tiles were executed again natively and their evidence replaced; nothing else
+changed. Usability finding of the same pass (not a defect, not fixed): the published capability
+schema of a generator is a plain parameter box, while `check()` also applies cross-field rules
+(the planet generator refuses up to about 76 % of its box), so a planner cannot see those rules.
 
 Two further red-team findings were **assessed as intended behaviour, not defects**, and their
 assertions were changed openly (class `AssessedByDesign` in `mix/test_adversarial_free_only.py`):

@@ -53,12 +53,12 @@ committed genuine render receipt of exactly the plan it drafts.
 | 6 | `studio/msl_native/` | First genuine execution of the transferred trusted backend (pinned Blender 4.5.17 LTS, CPU, isolated) with independent verification; evidence only, never gate acceptance |
 | 1, 6 | `studio/asset_intelligence/mesh_binding.py` | Executable mesh bindings: a curated, verified canonical mesh replaces a box placeholder and is built natively from typed arrays; genuine verified run in `msl_native/evidence/mesh_showcase` |
 | 7 | `studio/asset_intelligence/benchmark_suite.py`, `evidence/benchmarks/`, `evidence/world/` | Structural numbers kept apart from genuine renderer measurements; twelve verified native cases with previews and receipts, and a nine-generator persistent world rendered tile by tile |
-| 8 | adversarial suites in `asset_intelligence/tests`, `mix`, `gates56` | 459 red-team tests; the 31 defects they exposed are fixed (see `FINDINGS.md`) |
+| 8 | adversarial suites in `asset_intelligence/tests`, `mix`, `gates56` | 495 red-team tests; the 36 defects they exposed are fixed (see `FINDINGS.md`) |
 
 ## How the work was done
 
 One orchestrating agent wrote the framework, the native harness, governance code, interop,
-benchmarks and all integration, and reviewed, re-tested and committed everything. Sixteen
+benchmarks and all integration, and reviewed, re-tested and committed everything. Seventeen
 parallel subagents with strict file ownership and no git access built generators and parsers
 and wrote the red-team suites. Native execution happened only in the Lor sandbox the owner
 authorized for it on 2026-12-04 (official Blender 4.5.17 LTS, archive SHA-256
