@@ -41,14 +41,14 @@
     },
     "scene.blend": {
       "bytes": 668128,
-      "sha256": "edb00ca3f4425cf514ac823db095699d14e327bc2e5624a7a8682af22d1836a2"
+      "sha256": "9cd875625f6a1cba749518f01eebc06e6de5804e695e9ffb0c5fbcbcea6ac804"
     },
     "scene.glb": {
       "bytes": 149840,
-      "sha256": "e94eb3f829485456821b53bf8fdca2f37eaed26bfa708235f6d1ed69234c4028"
+      "sha256": "1c4de0f4b7a778d5ccc1f7c194256c280346f5d7fc0d029518e927d8b825bf4b"
     }
   },
-  "input_sha256": "56291c3f2a5d37996bbc9243eec7b75868d739bae9b520428579e0b26123e756",
+  "input_sha256": "c056184c8f543d92d3e61ce2008355247ea2cfefe927832a0443dd7401a97868",
   "measured": {
     "actions": 3,
     "evaluated_triangles": 3350,
@@ -134,10 +134,10 @@
   "scene_sha256": "8e732824a326774002975a90cb0d16c948976857248435386094b006018e9b31",
   "schema": "musitu.blender.scene-evidence.v2",
   "seconds": {
-    "apply": 0.1165,
-    "export_glb": 0.149,
-    "render": 1.9501,
-    "save_blend": 0.0029,
-    "total": 2.2268
+    "apply": 0.2499,
+    "export_glb": 0.4854,
+    "render": 4.3454,
+    "save_blend": 0.0073,
+    "total": 5.1207
   }
 }
