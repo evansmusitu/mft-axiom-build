@@ -29,3 +29,16 @@ test('private delivery database adapter binds exact session and provenance; mism
  const wrong=createPostgresForgeAdmissions({privateDeliveryOnly:true,query:async()=>({rows:[{record:{...record,verifierCommit:input.sourceCommit}}]})});
  assert.equal(await wrong.submit(identity,input),null);assert.equal(await wrong.read(identity,id),null);
 });
+
+test('private hosted startup requires only the new metadata functions; old grants fail closed',async()=>{
+ const {generateKeyPairSync}=await import('node:crypto');
+ const {createForgeMetadataHandler}=await import('./forge-workload-gate-metadata-handler.mjs');
+ const pair=generateKeyPairSync('ed25519');
+ const old=['access_session_active','consume_workload_claim','issue_access_session','read_admission','submit_admission'];
+ const newer=['access_session_active','consume_workload_claim','issue_access_session','read_private_delivery','submit_private_delivery'];
+ const row={login:'store_forge_fixture',session_login:'store_forge_fixture',database_name:'fixture_db',restricted_role:true,restricted_database:true,restricted_schema:true,no_schema_create:true,no_table_access:true,no_unrelated_functions:true,memberships:['store_forge_metadata_runtime']};
+ const cfg={enabled:true,privateDeliveryOnly:true,databaseName:'fixture_db',databaseLogin:'store_forge_fixture',workload:{audience:'urn:fixture:workload',environmentNodeId:'fixture-environment',subject:'repo:evansmusitu@285482095/musitu_forge@1475546994:environment:forge-store'},access:{issuer:'urn:fixture:issuer',audience:'urn:fixture:access',keyId:'fixture-key',privateKey:pair.privateKey.export({type:'pkcs8',format:'pem'}),publicKeys:{'fixture-key':pair.publicKey.export({type:'spki',format:'pem'})}}};
+ await assert.rejects(createForgeMetadataHandler({...cfg,query:async()=>({rows:[{...row,allowed_functions:old}]})}),/metadata_runtime_denied/);
+ const handle=await createForgeMetadataHandler({...cfg,query:async()=>({rows:[{...row,allowed_functions:newer}]})});
+ assert.equal(typeof handle,'function');
+});

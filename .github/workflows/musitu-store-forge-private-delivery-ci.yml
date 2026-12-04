@@ -27,7 +27,7 @@ jobs:
         with:
           node-version: '22'
       - name: Existing and new HTTP contract tests
-        run: node --test store/phase1/developer_portal/forge-workload-gate*.test.mjs
+        run: node --test store/phase1/developer_portal/forge-workload-gate*.test.mjs store/phase1/forge-worker/worker.test.mjs
       - name: Disposable actual PostgreSQL baseline and candidate regression
         if: always()
         run: |
