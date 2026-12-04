@@ -358,7 +358,8 @@ def star_mesh():
 def mesh_showcase():
     """A scene whose three box placeholders are bound to a curated mesh recipe. Returns scene, binding and assets."""
     from . import mesh_binding
-    scene = json.loads(stage.build('mesh_showcase', 2099, ((-2.5, -1.2, 0.0), (2.5, 1.2, 2.5)), view='hero', softbox_strength=8, floor=True))
+    base_scene_bytes = stage.build('mesh_showcase', 2099, ((-2.5, -1.2, 0.0), (2.5, 1.2, 2.5)), view='hero', softbox_strength=8, floor=True)
+    scene = json.loads(base_scene_bytes)
     def material(name, color, metallic, roughness, emission=0):
         return {'id': name, 'op': 'principled.v1', 'base_color': color, 'metallic': metallic, 'roughness': roughness,
                 'emission_color': color if emission else [0, 0, 0], 'emission_strength': emission}
@@ -383,7 +384,8 @@ def mesh_showcase():
         finally:
             library.close()
     plan = compile_scene(scene_bytes)
-    return {'scene_bytes': scene_bytes, 'plan_sha256': plan['plan_sha256'], 'plan_estimate': plan['estimate'], 'binding': bound['binding'],
+    return {'scene_bytes': scene_bytes, 'base_scene_bytes': base_scene_bytes, 'plan_sha256': plan['plan_sha256'],
+            'plan_estimate': plan['estimate'], 'binding': bound['binding'],
             'asset_ids': bound['asset_ids'], 'asset_status': status}
 
 

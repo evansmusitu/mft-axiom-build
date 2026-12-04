@@ -12,7 +12,10 @@ from musitu_studio.studio.asset_intelligence.library import AssetLibrary
 from musitu_studio.studio.asset_intelligence.registry import sha
 from musitu_studio.studio.msl_native import verify, worker
 from musitu_studio.studio.msl_v2.compile_plan import compile_scene
-from musitu_studio.studio.msl_v2.normalize import digest
+from musitu_studio.studio.msl_v2.normalize import canonical, digest
+from musitu_studio.gates56.mix_connector import ConnectionClosed
+from musitu_studio.studio.asset_intelligence import pipeline
+from test_pipeline import PipelineCase
 
 STUDIO = Path(__file__).resolve().parents[2]
 RUN = STUDIO / 'msl_native' / 'evidence' / 'mesh_showcase'
@@ -230,6 +233,68 @@ class CommittedRun(unittest.TestCase):
                 worker.execute(scene_file, sha(scene), tmp, tmp, authorization=worker.authorization('a' * 64), mesh_binding=binding)
             self.assertEqual(str(caught.exception), 'MESH_BINDING_INVALID')
             self.assertEqual(sorted(p.name for p in Path(tmp).iterdir()), ['scene.json'])
+
+
+class PipelineIntegration(PipelineCase):
+    """Mesh assets through the same governed flow: draft, owner approval, zero-payable hold, reservation, evidence."""
+
+    def test_mesh_assets_flow_through_draft_approval_admission_and_evidence(self):
+        show = benchmark_suite.mesh_showcase()
+        library = self.ws.library
+        asset = library.add_recipe('model', benchmark_suite.star_mesh(), tags=['star'], dependencies=[], curator_authorized=True)['asset_id']
+        base = show['base_scene_bytes']
+        proposal = canonical({'schema': 'musitu.studio.scene-proposal.v2', 'base_revision_digest': sha(base),
+                              'scene': json.loads(show['scene_bytes'])})
+        nodes = {'star': asset, 'star_left': asset, 'star_right': asset}
+        draft = pipeline.draft(library, proposal, base_scene=base, mix_job=self.job, mesh_assets=nodes)
+        self.assertEqual(draft['mesh_binding'], show['binding'])
+        self.assertEqual([s['stage'] for s in draft['trace']],
+                         ['mix_intent', 'proposal', 'asset_selection', 'asset_qualification', 'mesh_binding', 'msl_compile'])
+        self.assertEqual([a['asset_id'] for a in draft['asset_manifest']['assets']], [asset])
+        self.assertEqual(draft['asset_manifest']['mesh_binding_sha256'], show['binding']['binding_sha256'])
+        # The same scene without bindings is a different approval object: approving one never approves the other.
+        plain = pipeline.draft(library, proposal, base_scene=base, mix_job=self.job)
+        self.assertEqual(plain['plan_sha256'], draft['plan_sha256'])
+        self.assertNotEqual(plain['asset_manifest_sha256'], draft['asset_manifest_sha256'])
+        self.approved.add((plain['plan_sha256'], plain['asset_manifest_sha256']))
+        with self.assertRaisesRegex(ConnectionClosed, 'PLAN_NOT_APPROVED'):
+            self.admit(draft)
+        self.approved.add((draft['plan_sha256'], draft['asset_manifest_sha256']))
+        self.ledger.set_emergency_stop(False)
+        admitted = self.admit(draft, max_cost_cents=40, credit_units=2)
+        self.assertEqual(admitted['planning']['cost_held_microusd'], 0)
+        self.assertEqual((admitted['reservation']['state'], admitted['reservation']['attempts']), ('QUEUED', 0))
+        self.assertFalse(admitted['dispatch_authorized'])
+        # The committed genuine run executed exactly this binding and re-verifies from its files.
+        receipt = json.loads((RUN / 'worker_receipt.json').read_text())
+        bound = pipeline.bind_native_evidence(draft, receipt, run_directory=RUN, trace=admitted['trace'])
+        self.assertTrue(bound['reverified_from_files'])
+        self.assertEqual([s['stage'] for s in bound['trace']][-3:], ['mix_hold', 'g56_reservation', 'artifact_verification'])
+        self.assertEqual((bound['gate5_accepted'], bound['gate6_accepted'], bound['commercial_release']), (False, False, 'NO_GO'))
+        with self.assertRaisesRegex(ValueError, 'mesh binding'):
+            pipeline.bind_native_evidence(plain, receipt)
+        # Tampering with how the binding is declared closes the draft.
+        for mutate in (lambda d: d.pop('mesh_binding'),
+                       lambda d: d.__setitem__('trace', [s for s in d['trace'] if s['stage'] != 'mesh_binding']),
+                       lambda d: d['mesh_binding']['nodes'][0]['vertices'][0].__setitem__(0, 0.123),
+                       lambda d: d['mesh_binding'].__setitem__('execution_authorized', True)):
+            forged = copy.deepcopy(draft)
+            mutate(forged)
+            with self.assertRaises(ValueError):
+                pipeline.admit(library, self.connector, forged, principal='owner', tenant='studio-tenant', studio_project='scene-project',
+                               submission_key='flow-1', mix_job=self.job, demand=self.demand)
+        injected = copy.deepcopy(plain)
+        injected['mesh_binding'] = show['binding']
+        with self.assertRaises(ValueError):
+            pipeline._checked(injected)
+        # Unqualified geometry never becomes a draft, and revocation closes admission of an existing one.
+        external = library.add('model', mesh_convert.to_mesh_only_glb(benchmark_suite.star_mesh()), source='external file',
+                               license_id='CC0-1.0', license_evidence=b'claim', tags=[], dependencies=[])['asset_id']
+        with self.assertRaisesRegex(ValueError, 'BINDING_ASSET_NOT_QUALIFIED'):
+            pipeline.draft(library, proposal, base_scene=base, mix_job=self.job, mesh_assets={'star': external})
+        library.revoke(asset, reason='withdrawn', curator_authorized=True)
+        with self.assertRaises(ValueError):
+            self.admit(draft)
 
 
 @unittest.skipUnless(ROOT and AUTHORIZATION, 'native execution is owner-authorized local evidence, not an offline test')

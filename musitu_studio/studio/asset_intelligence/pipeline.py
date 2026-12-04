@@ -51,7 +51,7 @@ def verify_trace(trace):
     return previous
 
 
-def asset_manifest(library, asset_ids):
+def asset_manifest(library, asset_ids, mesh_binding_sha256=None):
     """Provenance and licence facts of every asset a plan depends on, re-read from the tenant library."""
     require(type(asset_ids) is list and len(asset_ids) <= 128 and all(valid_id(a) for a in asset_ids), 'asset ids')
     entries = []
@@ -64,10 +64,13 @@ def asset_manifest(library, asset_ids):
                         'license_sha256': record['license_sha256'], 'content_sha256': record['content_sha256'],
                         'source': record['source'], 'dependencies': record['dependencies']})
     manifest = {'schema': MANIFEST, 'assets': entries, 'commercial_approved': False}
+    if mesh_binding_sha256 is not None:
+        # What the owner approves is the (plan, manifest) pair, so bound geometry is part of the manifest.
+        manifest['mesh_binding_sha256'] = mesh_binding_sha256
     return manifest, digest(manifest)
 
 
-def draft(library, proposal, *, base_scene, mix_job, occupied=()):
+def draft(library, proposal, *, base_scene, mix_job, occupied=(), mesh_assets=None):
     """Turn one untrusted proposal into a reviewed, non-executable production draft."""
     require(type(proposal) is bytes and type(base_scene) is bytes, 'bytes required')
     base_digest = sha(base_scene)
@@ -94,16 +97,33 @@ def draft(library, proposal, *, base_scene, mix_job, occupied=()):
     else:
         raise ValueError('unsupported proposal schema')
     assets = list(assets) + [a for a in _scene_material_assets(library, plan) if a not in assets]
+    binding = None
+    if mesh_assets is not None:
+        # Optional executable meshes: {box placeholder node: curated mesh recipe asset}.
+        from . import mesh_binding
+        try:
+            bound = mesh_binding.bind_assets(library, scene, mesh_assets)
+        except mesh_binding.BindingRejected as rejected:
+            raise ValueError('mesh binding: ' + rejected.code) from None
+        binding = bound['binding']
+        assets += [a for a in sorted(set(bound['asset_ids'].values())) if a not in assets]
     trace = _extend(trace, 'asset_selection', asset_ids=assets)
-    manifest, manifest_sha256 = asset_manifest(library, assets)
+    manifest, manifest_sha256 = asset_manifest(library, assets, binding['binding_sha256'] if binding else None)
     trace = _extend(trace, 'asset_qualification', asset_manifest_sha256=manifest_sha256,
                     licences=sorted({entry['license_id'] for entry in manifest['assets']}))
+    if binding is not None:
+        trace = _extend(trace, 'mesh_binding', binding_sha256=binding['binding_sha256'],
+                        nodes={item['node']: item['mesh_sha256'] for item in binding['nodes']},
+                        estimated_triangles=binding['estimated_triangles'])
     require(compile_scene(scene) == plan and plan['execution_authorized'] is False, 'MSL plan mismatch')
     trace = _extend(trace, 'msl_compile', scene_sha256=sha(scene), plan_sha256=plan['plan_sha256'], estimate=plan['estimate'])
-    return {'schema': DRAFT, 'scene_bytes': scene, 'scene_sha256': sha(scene), 'scene_id': plan['scene_id'],
-            'plan_sha256': plan['plan_sha256'], 'estimate': plan['estimate'], 'asset_manifest': manifest,
-            'asset_manifest_sha256': manifest_sha256, 'placement': placement, 'trace': trace,
-            'approval_required': True, 'execution_authorized': False, 'commercial_approved': False}
+    record = {'schema': DRAFT, 'scene_bytes': scene, 'scene_sha256': sha(scene), 'scene_id': plan['scene_id'],
+              'plan_sha256': plan['plan_sha256'], 'estimate': plan['estimate'], 'asset_manifest': manifest,
+              'asset_manifest_sha256': manifest_sha256, 'placement': placement, 'trace': trace,
+              'approval_required': True, 'execution_authorized': False, 'commercial_approved': False}
+    if binding is not None:
+        record['mesh_binding'] = binding
+    return record
 
 
 def _checked(draft_record):
@@ -121,6 +141,20 @@ def _checked(draft_record):
             and qualified.get('asset_manifest_sha256') == draft_record['asset_manifest_sha256']
             and [entry['asset_id'] for entry in draft_record['asset_manifest']['assets']] == sorted(set(selected['asset_ids'])),
             'draft altered')
+    # Mesh bindings: declared in the draft, in the trace and in the approved manifest, or nowhere.
+    binding = draft_record.get('mesh_binding')
+    stages = [r for r in draft_record['trace'] if r.get('stage') == 'mesh_binding']
+    require(len(stages) == (0 if binding is None else 1), 'draft altered')
+    declared = draft_record['asset_manifest'].get('mesh_binding_sha256')
+    if binding is None:
+        require(declared is None, 'draft altered')
+    else:
+        from . import mesh_binding
+        try:
+            mesh_binding.check(scene, binding)
+        except mesh_binding.BindingRejected:
+            raise ValueError('draft altered') from None
+        require(stages[0].get('binding_sha256') == binding['binding_sha256'] == declared, 'draft altered')
     return plan
 
 
@@ -157,7 +191,9 @@ def admit(library, connector, draft_record, *, principal, tenant, studio_project
     enforced by the connector and the unchanged ledger, not here.
     """
     _checked(draft_record)
-    _, current = asset_manifest(library, list(_stage(draft_record, 'asset_selection')['asset_ids']))
+    binding = draft_record.get('mesh_binding')
+    _, current = asset_manifest(library, list(_stage(draft_record, 'asset_selection')['asset_ids']),
+                                binding['binding_sha256'] if binding else None)
     require(current == draft_record['asset_manifest_sha256'], 'asset manifest changed since the draft')
     planned = connector.prepare_plan(principal=principal, tenant=tenant, studio_project=studio_project,
                                      submission_key=submission_key, scene_bytes=draft_record['scene_bytes'],
@@ -192,13 +228,15 @@ def bind_native_evidence(draft_record, receipt, *, run_directory=None, trace=Non
             and receipt.get('plan_sha256') == draft_record['plan_sha256'], 'native receipt is for another plan')
     require(receipt.get('execution_mode') == 'CPU_ONLY' and receipt.get('gate5_accepted') is False
             and receipt.get('gate6_accepted') is False, 'native receipt scope')
-    # A run with mesh bindings built other geometry than the plain plan. Drafts do not declare bindings yet,
-    # so such a receipt is never evidence for a draft, although scene and plan digests are the same.
-    require(receipt.get('mesh_binding_sha256') is None, 'native receipt executed a mesh binding the draft does not declare')
+    # A run with mesh bindings built other geometry than the plain plan although scene and plan digests are
+    # the same, so the receipt must have executed exactly the binding this draft declares (or none).
+    binding = draft_record.get('mesh_binding')
+    require(receipt.get('mesh_binding_sha256') == (binding['binding_sha256'] if binding else None),
+            'native receipt executed another mesh binding than the draft declares')
     verification = receipt.get('verification')
     if run_directory is not None:
         try:
-            recomputed = verify.verify_run(run_directory, draft_record['scene_bytes'], worker.load_profile())
+            recomputed = verify.verify_run(run_directory, draft_record['scene_bytes'], worker.load_profile(), binding=binding)
         except verify.NativeMismatch as mismatch:
             raise ValueError('native artifacts failed re-verification: ' + mismatch.code) from None
         require(recomputed == verification, 'native receipt does not match its artifacts')
