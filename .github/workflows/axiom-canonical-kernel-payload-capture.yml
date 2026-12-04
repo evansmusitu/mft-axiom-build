@@ -24,7 +24,7 @@ jobs:
       CAPTURE_WORKER: musitu-axiom-kernel-capture
       DIAG_EDGE: musitu-axiom-kernel-capture-edge
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - name: Install deployment tooling
@@ -164,7 +164,7 @@ jobs:
           PY
           sha256sum canonical-kernel-payload-capture.json > canonical-kernel-payload-capture.sha256
 
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: musitu-axiom-canonical-kernel-payload-capture
           path: |

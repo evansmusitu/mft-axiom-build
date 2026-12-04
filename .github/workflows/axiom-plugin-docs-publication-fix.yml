@@ -18,7 +18,7 @@ jobs:
     env:
       MCP_BASE: https://mcp.mftintelligence.com
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
           fetch-depth: 0
@@ -81,7 +81,7 @@ jobs:
           cp mcp/musitu_axiom_plugin_gate_v4.mjs axiom-plugin-docs-review-candidate.mjs
           sha256sum axiom-plugin-docs-review-candidate.mjs > axiom-plugin-docs-review-candidate.sha256
           echo 'MCP_DOCUMENTATION_CANDIDATE_ONLY_NOT_DEPLOYED'
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: musitu-axiom-plugin-docs-review-candidate
           path: |

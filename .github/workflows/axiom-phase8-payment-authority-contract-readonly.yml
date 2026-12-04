@@ -25,7 +25,7 @@ jobs:
       EXTERNAL_AUTHORITY: mft-phase8-external-authority
       SIGNING_AUTHORITY: mft-phase8-secret-signing-authority
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - name: Inspect authority topology and sanitized route contract
@@ -114,7 +114,7 @@ jobs:
           digest=hashlib.sha256(blob).hexdigest(); open('phase8-authority-contract.sha256','w').write(digest+'  phase8-authority-contract.json\n')
           print(json.dumps({'gate':out['gate'],'topology':topology,'sanitized_contracts':contracts,'secret_values_read':False,'source_code_published':False,'mutation_performed':False,'sha256':digest},sort_keys=True))
           PY
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: musitu-axiom-phase8-payment-authority-contract-readonly
           path: |

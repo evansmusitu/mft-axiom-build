@@ -23,7 +23,7 @@ jobs:
       ACCOUNT_ID: 93f395f5121954671f92fffa453d6b61
       PAYNOW_WORKER: mft-paynow-transport-gateway
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - name: Override authorization only in a local copy and execute with mocked network
@@ -94,7 +94,7 @@ jobs:
           const out={schema:'musitu.axiom.paynow_offline_contract.v3',local_copy_only:true,live_worker_modified:false,network_mode:'FULLY_MOCKED_NO_PROVIDER_CALLS',production_mutation_performed:false,initiate_matrix:a,poll_matrix:b,gate:'AXIOM_PAYNOW_OFFLINE_CONTRACT_V3_PASS'};const raw=JSON.stringify(out,null,2)+'\n';fs.writeFileSync('contract.json',raw);const d=crypto.createHash('sha256').update(raw).digest('hex');fs.writeFileSync('contract.sha256',d+'  contract.json\n');console.log(JSON.stringify({...out,artifact_sha256:d}));
           JS
           node run.mjs
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: musitu-axiom-paynow-offline-contract-v3
           path: |

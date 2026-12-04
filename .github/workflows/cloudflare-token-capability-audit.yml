@@ -41,7 +41,7 @@ jobs:
           with open('cloudflare-token-permission-groups.json','w') as f: json.dump({'success':True,'groups':wanted},f,indent=2,sort_keys=True)
           print(json.dumps({'success':True,'matched_group_count':len(wanted),'names':[x['name'] for x in wanted]},sort_keys=True))
           PY
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: cloudflare-token-permission-groups
           path: cloudflare-token-permission-groups.json

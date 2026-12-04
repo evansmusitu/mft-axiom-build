@@ -20,7 +20,7 @@ jobs:
       ACCOUNT_ID: 93f395f5121954671f92fffa453d6b61
       D1_UUID: 504029cc-f9a5-495e-818f-63c6144b4ea4
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - name: Rehearse exact checkout D1 writes and clean fixture
@@ -66,7 +66,7 @@ jobs:
           raw=(json.dumps(evidence,indent=2,sort_keys=True)+'\n').encode();open('checkout-persistence-diagnostic.json','wb').write(raw);dg=hashlib.sha256(raw).hexdigest();open('checkout-persistence-diagnostic.sha256','w').write(dg+'  checkout-persistence-diagnostic.json\n')
           print(json.dumps({'gate':evidence['gate'],'exact_checkout_insert_pass':True,'stale_prior_fixture_customers':evidence['stale_prior_fixture_customers'],'fixture_rows_remaining':0,'provider_call_performed':False,'evidence_sha256':dg},sort_keys=True))
           PY
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: musitu-axiom-checkout-persistence-diagnostic
           path: |
