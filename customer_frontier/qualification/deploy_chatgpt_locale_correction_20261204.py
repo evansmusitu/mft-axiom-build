@@ -40,7 +40,23 @@ SCHEMA="SELECT type,name,tbl_name,sql FROM sqlite_schema WHERE type IN ('table',
 ACCOUNT_COUNTS="SELECT (SELECT count(*) FROM customers) AS customers,(SELECT count(*) FROM customers WHERE status='active') AS active_customers,(SELECT count(*) FROM oauth_clients) AS clients,(SELECT count(*) FROM oauth_identity_claims) AS claims,(SELECT count(*) FROM oauth_oidc_signing_keys) AS signing_keys,(SELECT count(*) FROM oauth_oidc_signing_keys WHERE retired_at IS NULL AND kid='musitu_oidc_rs256_20260909' AND alg='RS256') AS expected_keys,(SELECT count(*) FROM api_keys) AS api_keys,(SELECT count(*) FROM oauth_authorization_codes) AS codes,(SELECT count(*) FROM oauth_access_tokens) AS access_tokens,(SELECT count(*) FROM oauth_refresh_tokens) AS refresh_tokens,(SELECT count(*) FROM oauth_identity_links) AS identity_links,(SELECT count(*) FROM oauth_identity_code_links) AS code_links,(SELECT count(*) FROM oauth_identity_token_links) AS token_links"
 STAGE_COUNTS="SELECT (SELECT count(*) FROM customer_signup_reservations_v1) AS reservations,(SELECT count(*) FROM customer_signup_reservations_v1 WHERE status='active') AS active_reservations,(SELECT count(*) FROM canonical_customer_links) AS canonical_links,(SELECT count(*) FROM identities) AS identities,(SELECT count(*) FROM tenants) AS tenants,(SELECT count(*) FROM memberships) AS memberships,(SELECT count(*) FROM customer_signup_sessions_v1) AS signup_sessions"
 CLIENT="SELECT client_id,redirect_uris_json FROM oauth_clients ORDER BY created_at DESC LIMIT 1"
-READS={ACCOUNTS:{SCHEMA,ACCOUNT_COUNTS,CLIENT},STAGE:{SCHEMA,STAGE_COUNTS}}
+LATEST_HANDOFF="""SELECT h.status AS handoff_status,h.created_at_ms AS handoff_created_at_ms,h.expires_at_ms AS handoff_expires_at_ms,
+ unixepoch('now')*1000 AS server_now_ms,h.expires_at_ms<=unixepoch('now')*1000 AS handoff_expired,
+ h.session_hash IS NOT NULL AS session_bound,h.grant_sha256 IS NOT NULL AS grant_recorded,
+ s.status AS session_status,s.auth_time_ms AS session_auth_time_ms,s.created_at_ms AS session_created_at_ms,s.expires_at_ms AS session_expires_at_ms,
+ coalesce(s.expires_at_ms<=unixepoch('now')*1000,1) AS session_expired,
+ r.status AS reservation_status,l.status AS canonical_link_status,m.status AS membership_status,m.role AS membership_role,t.status AS tenant_status,
+ coalesce(s.verified_email=r.email,0) AS reserved_email_matches,
+ coalesce(l.identity_id=r.identity_id AND l.customer_id=r.customer_id AND l.tenant_id=r.tenant_id AND l.proof_id=r.proof_id AND l.consent_id=r.consent_id AND l.link_kind='fresh' AND l.authority_subject='new-customer-consent-20261203',0) AS canonical_metadata_matches
+ FROM oauth_signup_handoffs_v1 h LEFT JOIN customer_signup_sessions_v1 s ON s.session_hash=h.session_hash
+ LEFT JOIN customer_signup_reservations_v1 r ON r.issuer=s.issuer AND r.subject=s.subject AND r.status='active'
+ LEFT JOIN canonical_customer_links l ON l.identity_id=r.identity_id AND l.tenant_id=r.tenant_id AND l.customer_id=r.customer_id
+ LEFT JOIN memberships m ON m.identity_id=r.identity_id AND m.tenant_id=r.tenant_id LEFT JOIN tenants t ON t.id=r.tenant_id
+ ORDER BY h.created_at_ms DESC LIMIT 1"""
+LATEST_FLOW="""SELECT f.created_at AS flow_created_at,f.expires_at AS flow_expires_at,f.used_at IS NOT NULL AS flow_used,
+ f.expires_at<=strftime('%Y-%m-%dT%H:%M:%fZ','now') AS flow_expired
+ FROM oauth_authorization_flows f JOIN oauth_signup_flow_routes_v1 r ON r.flow_id=f.id ORDER BY f.created_at DESC LIMIT 1"""
+READS={ACCOUNTS:{SCHEMA,ACCOUNT_COUNTS,CLIENT,LATEST_FLOW},STAGE:{SCHEMA,STAGE_COUNTS,LATEST_HANDOFF}}
 
 class Stop(Exception):pass
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -215,8 +231,24 @@ def run(api,module,reviewed=False,apply=False,pause=time.sleep,reuse=False):
    except Exception:report.update(status='LOCALE_STATE_REQUIRES_READBACK',rollback_verified=False)
  finally:report['provider_mutations_attempted']=api.mutations
  return report
+def inspect_consent(api):
+ """Return only latest state/timing and authority booleans, never identifiers."""
+ need(api.readonly,'READONLY_DIAGNOSTIC_REQUIRED')
+ report={'schema':'musitu.axiom.chatgpt-consent-diagnostic.v1','status':'CONSENT_READONLY_HOLD','source':REVIEWED,'release_status':'NOT_RELEASE','real_chatgpt_accepted':False}
+ try:
+  for name,pin in PINS.items():
+   expected=RECONCILED_UPLOAD if name==AUTH else pin;need(active(api,name)==expected,'DIAGNOSTIC_ACTIVE_VERSION_DRIFT');version(api,name,expected)
+  report['aggregate_snapshot']=snapshot(api);report['latest_handoff']=query(api,STAGE,LATEST_HANDOFF);report['latest_website_flow']=query(api,ACCOUNTS,LATEST_FLOW)
+  need(len(report['latest_handoff'])<=1 and len(report['latest_website_flow'])<=1,'DIAGNOSTIC_BOUNDS_FAILED')
+  report['status']='CONSENT_READONLY_OBSERVED'
+ except Stop as e:report['reason_code']=str(e)
+ report['provider_mutations_attempted']=api.mutations;report['sql_writes']=0;return report
 def main():
  need(os.environ.get('GITHUB_REPOSITORY')=='evansmusitu/mft-axiom-build' and os.environ.get('GITHUB_REF')=='refs/heads/'+BRANCH,'EXECUTION_CONTEXT_DENIED')
+ if sys.argv[1:]==['--inspect-consent']:
+  report=inspect_consent(API(os.environ.get('CLOUDFLARE_API_TOKEN','')));report['operational_commit']=os.environ.get('GITHUB_SHA')
+  Path('axiom-chatgpt-locale-correction-20261204.json').write_text(json.dumps(report,sort_keys=True,indent=2)+'\n');print(json.dumps(report,sort_keys=True))
+  return 0 if report['status']=='CONSENT_READONLY_OBSERVED' else 2
  need(sys.argv[1:] in [['--read-only'],['--apply'],['--reconcile-upload'],['--reuse-upload']],'EXECUTION_MODE_DENIED')
  apply=sys.argv[1:] in [['--apply'],['--reuse-upload']];reuse=sys.argv[1:] in [['--reconcile-upload'],['--reuse-upload']];reviewed=os.environ.get('AXIOM_LOCALE_REVIEW')==REVIEWED
  module=Path('oauth-locale-hotfix-build/oauth.mjs').read_bytes();report=run(API(os.environ.get('CLOUDFLARE_API_TOKEN',''),reuse_only=reuse),module,reviewed=reviewed,apply=apply,reuse=reuse);report['operational_commit']=os.environ.get('GITHUB_SHA')

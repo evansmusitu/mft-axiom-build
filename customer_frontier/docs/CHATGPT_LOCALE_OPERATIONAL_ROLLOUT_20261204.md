@@ -90,3 +90,29 @@ The application and its independently approved head remain unchanged.
 
 Primary propagation contract:
 https://developers.cloudflare.com/workers/versions-and-deployments/version-skew/
+
+## Deployed source and real consent diagnostic
+
+Run 47420615393 at b23092bfc0b913c0c226ce478ab4b4416fcbf1be passed all 18
+guards and fresh reconciliation, reused the existing reviewed upload and made
+one mutation (promotion). All canaries passed on the first locale observation,
+and historical schema/counters were preserved. OAuth active version is now
+0975df29-1303-4701-a0ff-09802f61e186. The earlier failed-canary cause remains
+unknown; no propagation delay was observed in this successful attempt.
+
+A subsequent fresh real secure login/password/MFA reopened the same website
+customer. The actual published ChatGPT request passed the corrected locale
+path and reached Allow ChatGPT connection on the signed-in portal. The owner
+took over and replied Done. Fresh page observation instead showed HTTP401:
+Unable to connect this account. Return to ChatGPT and start again.
+
+The next operational run is strictly read-only. It checks the four deployed
+pins and returns only aggregate/schema digests plus the latest website flow
+and handoff status/timing, expiry flags and non-identifying canonical authority
+flags. No ID, email, subject, cookie, CSRF, grant, code, token, signing material,
+raw URL or personal row is returned. Fixed SELECT syntax was checked against
+the exact source schemas. Two new guards verify read-only bounded diagnostics
+and denial on mutation capability or active-version drift (20 total).
+The cause is not assumed to be expiry; no browser authentication retry or
+customer-data repair will occur before this readback. The owner-approved
+application source and deployed version stay unchanged.

@@ -26,6 +26,8 @@ class Provider:
    elif sql==d.ACCOUNT_COUNTS:rows=[{'customers':13,'active_customers':11,'clients':48,'claims':2,'signing_keys':1,'expected_keys':1,'api_keys':10,'codes':2,'access_tokens':3,'refresh_tokens':3,'identity_links':0,'code_links':0,'token_links':0}]
    elif sql==d.STAGE_COUNTS:rows=[{'reservations':1,'active_reservations':1,'canonical_links':3,'identities':3,'tenants':3,'memberships':3,'signup_sessions':5}]
    elif sql==d.CLIENT:rows=[{'client_id':'synthetic-public-client','redirect_uris_json':'["https://chatgpt.com/connector/oauth/synthetic-callback"]'}]
+   elif sql==d.LATEST_HANDOFF:rows=[{'handoff_status':'consent','handoff_expired':1,'session_expired':1,'grant_recorded':0,'canonical_metadata_matches':1}]
+   elif sql==d.LATEST_FLOW:rows=[{'flow_used':0,'flow_expired':0}]
    else:raise AssertionError(sql)
    return [{'success':True,'meta':{'changed_db':False,'changes':0,'rows_written':0},'results':rows}]
   name=path.split('/')[3]
@@ -126,4 +128,14 @@ class LocaleRollout(unittest.TestCase):
   p=d.API('synthetic-provider-token',readonly=False,reuse_only=True)
   with self.assertRaisesRegex(d.Stop,'LOCALE_PROVIDER_OPERATION_DENIED'):p.call('POST',d.PREFIX+d.AUTH+'/versions',b'code')
   self.assertEqual(p.mutations,0)
+ def test_consent_diagnostic_returns_only_state_timing_and_booleans_without_writes(self):
+  p=Provider();p.live[d.AUTH]=NEW
+  with patch.object(d,'RECONCILED_UPLOAD',NEW):r=d.inspect_consent(p)
+  self.assertEqual(r['status'],'CONSENT_READONLY_OBSERVED',r);self.assertEqual(p.mutations,0);self.assertEqual(p.probes,[]);self.assertEqual(r['latest_handoff'][0]['grant_recorded'],0);self.assertNotIn('synthetic-public-client',json.dumps(r))
+ def test_consent_diagnostic_rejects_mutation_capability_and_active_version_drift(self):
+  p=Provider();p.readonly=False
+  with self.assertRaisesRegex(d.Stop,'READONLY_DIAGNOSTIC_REQUIRED'):d.inspect_consent(p)
+  p=Provider();p.live[d.AUTH]=FOREIGN
+  with patch.object(d,'RECONCILED_UPLOAD',NEW):r=d.inspect_consent(p)
+  self.assertEqual(r['status'],'CONSENT_READONLY_HOLD');self.assertEqual(p.mutations,0)
 if __name__=='__main__':unittest.main()
