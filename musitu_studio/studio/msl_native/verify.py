@@ -130,7 +130,8 @@ def expectations(plan, bound=None):
     extra = 0
     for name, facts in sorted((bound or {}).items()):
         require(name in nodes and nodes[name].get('op') == 'box.v1', 'MESH_BINDING_NODE', name)
-        nodes[name].update(triangles=facts['triangles'], half=list(facts['half']), volume=facts['volume'], genus=facts['genus'])
+        nodes[name].update(triangles=facts['triangles'], half=list(facts['half']), volume=facts['volume'], genus=facts['genus'],
+                           bound_geometry=facts['geometry_sha256'])
     for op in plan['operations']:
         if op['op'] != 'grid_instances.v1':
             continue
@@ -141,6 +142,10 @@ def expectations(plan, bound=None):
                                      'type': 'MESH', 'op': prototype['op'], 'material': prototype['material'],
                                      'half': prototype['half'], 'triangles': prototype['triangles'],
                                      'volume': prototype['volume'], 'mesh_owner': instance['prototype']}
+    for node in nodes.values():        # grid instances of a bound prototype share its mesh, so also its bound facts
+        owner = node.get('mesh_owner')
+        if owner in (bound or {}) and node is not nodes[owner]:
+            node.update(genus=nodes[owner]['genus'], bound_geometry=nodes[owner]['bound_geometry'])
     tracks = {}
     for track in plan['tracks']:
         tracks.setdefault(track['target'], {})[track['property']] = track
@@ -478,6 +483,11 @@ def _check_geometry(key, want, record):
             'GLB_GEOMETRY_BOUNDS', key)
     if record['normals'] is not None:
         require(record['normal_report']['follow_winding'], 'GLB_GEOMETRY_NORMALS', key)
+    if 'bound_geometry' in want:
+        # A bound mesh must be the bound arrays themselves, not merely something with the same counts and volume.
+        from ..asset_intelligence import mesh_binding
+        triangles = [record['indices'][i:i + 3] for i in range(0, len(record['indices']), 3)]
+        require(mesh_binding.geometry_digest(record['positions'], triangles) == want['bound_geometry'], 'GLB_GEOMETRY_BOUND_ARRAYS', key)
 
 
 def check_glb(plan, glb, bound=None):

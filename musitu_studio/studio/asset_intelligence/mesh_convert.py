@@ -519,7 +519,16 @@ def _same(a, b):
 
 
 def verify_mesh(record):
-    """Independently re-derive a canonical record from its arrays; trusts no stored digest."""
+    """Independently re-derive a canonical record from its arrays; trusts no stored digest. Raises only MeshRejected."""
+    try:
+        return _verify_mesh(record)
+    except MeshRejected:
+        raise
+    except (ValueError, TypeError, ArithmeticError, KeyError, IndexError, RecursionError):
+        raise MeshRejected('MESH_RECORD_MISMATCH') from None
+
+
+def _verify_mesh(record):
     require(type(record) is dict and record.get('schema') == SCHEMA and record.get('converter') == CONVERTER
             and type(record.get('source_profile')) is str and record['source_profile'] in SOURCE_PROFILES, 'MESH_RECORD_SCHEMA')
     count = record.get('vertex_count')

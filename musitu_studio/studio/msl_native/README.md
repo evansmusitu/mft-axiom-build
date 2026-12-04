@@ -156,6 +156,10 @@ plan limit; only curated typed mesh recipes of the library can be bound
 (`AssetLibrary.add_recipe('model', canonical record)`, at most 64 KiB, offline fixture scope).
 External model bytes stay QUARANTINED and cannot be bound, whatever receipts they carry;
 a qualification path for external assets is an owner decision that this code does not make.
+That qualification rule is enforced where bindings are created (`mesh_binding.bind_assets`,
+`pipeline.draft`) and by the owner's approval of the manifest that carries the binding digest.
+The worker itself, like for scenes, executes any structurally valid binding it is handed by an
+authorized operator; it cannot see the library.
 
 `evidence/mesh_showcase/` is the genuine run of `benchmark_suite.mesh_showcase()` (a star prism
 bound to three placeholders, VERIFIED). `asset_intelligence/tests/test_mesh_binding.py` replays

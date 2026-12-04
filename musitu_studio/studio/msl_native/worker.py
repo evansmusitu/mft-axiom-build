@@ -182,7 +182,7 @@ def execute(scene_path, expected_sha256, output_root, blender_root, *, authoriza
         try:
             binding_rules.check(raw, mesh_binding)
             binding_bytes = canonical(mesh_binding)
-        except (ValueError, TypeError):
+        except (ValueError, TypeError, ArithmeticError, KeyError, RecursionError):
             raise NativeClosed('MESH_BINDING_INVALID') from None
 
     blender_root = Path(blender_root).absolute()

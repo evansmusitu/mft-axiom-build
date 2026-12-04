@@ -106,7 +106,8 @@ def draft(library, proposal, *, base_scene, mix_job, occupied=(), mesh_assets=No
         except mesh_binding.BindingRejected as rejected:
             raise ValueError('mesh binding: ' + rejected.code) from None
         binding = bound['binding']
-        assets += [a for a in sorted(set(bound['asset_ids'].values())) if a not in assets]
+        mesh_assets = bound['asset_ids']
+        assets += [a for a in sorted(set(mesh_assets.values())) if a not in assets]
     trace = _extend(trace, 'asset_selection', asset_ids=assets)
     manifest, manifest_sha256 = asset_manifest(library, assets, binding['binding_sha256'] if binding else None)
     trace = _extend(trace, 'asset_qualification', asset_manifest_sha256=manifest_sha256,
@@ -114,7 +115,7 @@ def draft(library, proposal, *, base_scene, mix_job, occupied=(), mesh_assets=No
     if binding is not None:
         trace = _extend(trace, 'mesh_binding', binding_sha256=binding['binding_sha256'],
                         nodes={item['node']: item['mesh_sha256'] for item in binding['nodes']},
-                        estimated_triangles=binding['estimated_triangles'])
+                        assets=mesh_assets, estimated_triangles=binding['estimated_triangles'])
     require(compile_scene(scene) == plan and plan['execution_authorized'] is False, 'MSL plan mismatch')
     trace = _extend(trace, 'msl_compile', scene_sha256=sha(scene), plan_sha256=plan['plan_sha256'], estimate=plan['estimate'])
     record = {'schema': DRAFT, 'scene_bytes': scene, 'scene_sha256': sha(scene), 'scene_id': plan['scene_id'],
@@ -123,6 +124,7 @@ def draft(library, proposal, *, base_scene, mix_job, occupied=(), mesh_assets=No
               'approval_required': True, 'execution_authorized': False, 'commercial_approved': False}
     if binding is not None:
         record['mesh_binding'] = binding
+        record['mesh_assets'] = mesh_assets
     return record
 
 
@@ -154,7 +156,16 @@ def _checked(draft_record):
             mesh_binding.check(scene, binding)
         except mesh_binding.BindingRejected:
             raise ValueError('draft altered') from None
-        require(stages[0].get('binding_sha256') == binding['binding_sha256'] == declared, 'draft altered')
+        stage = stages[0]
+        require(stage.get('binding_sha256') == binding['binding_sha256'] == declared, 'draft altered')
+        # The audit trail states the same nodes, mesh identities, estimate and source assets as the binding,
+        # and every source asset is one of the qualified, selected assets.
+        sources = stage.get('assets')
+        require(stage.get('nodes') == {item['node']: item['mesh_sha256'] for item in binding['nodes']}
+                and stage.get('estimated_triangles') == binding['estimated_triangles']
+                and type(sources) is dict and sorted(sources) == sorted(item['node'] for item in binding['nodes'])
+                and all(type(a) is str and a in selected['asset_ids'] for a in sources.values())
+                and draft_record.get('mesh_assets') == sources, 'draft altered')
     return plan
 
 
@@ -192,6 +203,14 @@ def admit(library, connector, draft_record, *, principal, tenant, studio_project
     """
     _checked(draft_record)
     binding = draft_record.get('mesh_binding')
+    if binding is not None:
+        # The geometry that would execute must be exactly what the qualified assets yield today.
+        from . import mesh_binding
+        try:
+            derived = mesh_binding.bind_assets(library, draft_record['scene_bytes'], draft_record['mesh_assets'])['binding']
+        except mesh_binding.BindingRejected as rejected:
+            raise ValueError('mesh binding: ' + rejected.code) from None
+        require(derived == binding, 'mesh binding does not derive from the qualified assets')
     _, current = asset_manifest(library, list(_stage(draft_record, 'asset_selection')['asset_ids']),
                                 binding['binding_sha256'] if binding else None)
     require(current == draft_record['asset_manifest_sha256'], 'asset manifest changed since the draft')
