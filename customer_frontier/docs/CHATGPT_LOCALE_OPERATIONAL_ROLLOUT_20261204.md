@@ -7,11 +7,13 @@ is 86800 bytes with SHA-256
 The prior real website login/MFA succeeded, and the actual ChatGPT request
 exposed ui_locales=en-US as the remaining pre-consent compatibility blocker.
 
-The independent review question for this new exact source remains pending.
-There were no GitHub reviews recorded in the fresh PR264 readback. The owner's
-earlier independent-review confirmation covered already deployed PR261 only.
-The initial workflow in this operational branch is strictly read-only; it does
-not set the new review confirmation and cannot upload or promote anything.
+The owner replied **“Approved”** to the pending independent-review confirmation
+for PR264 at this exact source on 4 December 2026. This records owner-confirmed
+independent review; it does not fabricate a GitHub review or signature. Earlier
+PR261 approval is retained separately. The initial read-only preparation run
+47418139265 passed with zero writes, exact bundle reproduction and 12 passing
+operational guards. The workflow now selects the already rehearsed apply mode
+and supplies this new exact-source review confirmation only at the final step.
 
 Before credential access, the workflow enforces the frozen candidate manifest,
 its own three operational file hashes and a four-file diff allowlist against
@@ -49,7 +51,8 @@ OAuth-only rollout, drift, missing recovery, version propagation, canary
 rollback, third-party preservation, ambiguous upload/promotion and API denial
 of DML, secret operations, other services, and unapproved versions.
 
-The initial operational workflow is preparation, not application approval.
+The initial operational workflow was read-only preparation. This continuation
+uses the owner's subsequent exact-source confirmation for guarded application.
 Real ChatGPT connection/reconnection acceptance remains pending. Whole product
 NOT_RELEASE; source-qualified behavior is not represented as a successful
 published-app callback or release of provider execution/payment capabilities.

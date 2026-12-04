@@ -1,4 +1,4 @@
-name: AXIOM PR264 OAuth-only rollout preparation 20261204 (NOT RELEASE)
+name: AXIOM owner-confirmed PR264 OAuth-only rollout 20261204 (NOT RELEASE)
 on:
   push:
     branches: [ops/axiom-chatgpt-locale-rollout-20261204]
@@ -9,7 +9,7 @@ concurrency:
   group: axiom-existing-account-link-public-resume-20261203
   cancel-in-progress: false
 jobs:
-  qualify-and-read-live-state-without-application:
+  qualify-and-apply-owner-confirmed-oauth-only-correction:
     if: github.repository == 'evansmusitu/mft-axiom-build' && github.actor == 'evansmusitu' && github.run_attempt == 1
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -28,7 +28,7 @@ jobs:
           test -z "${AXIOM_LOCALE_REVIEW:-}"
           test "$(git hash-object customer_frontier/qualification/deploy_chatgpt_locale_correction_20261204.py)" = '77559b6c4a3a86b47781ed656fce1f1382ae8943'
           test "$(git hash-object customer_frontier/qualification/test_deploy_chatgpt_locale_correction_20261204.py)" = '963c31eff23276b5213f38ca224f7059afe414d1'
-          test "$(git hash-object customer_frontier/docs/CHATGPT_LOCALE_OPERATIONAL_ROLLOUT_20261204.md)" = '421446bd842debfafbcfa7ff4979cdbea4532dd9'
+          test "$(git hash-object customer_frontier/docs/CHATGPT_LOCALE_OPERATIONAL_ROLLOUT_20261204.md)" = '9e7f57c4c7ea05a6ad24dcb19316aadaa4c6a234'
           test "$(git hash-object customer_frontier/qualification/website_chatgpt_source_manifest_20261204.json)" = 'd4b848bfa12cf3ab5449440770cf17e8d172ac26'
           python3 - <<'PYCODE'
           import hashlib,json,subprocess
@@ -61,11 +61,12 @@ jobs:
           assert len(b)==86800 and hashlib.sha256(b).hexdigest()=='70eb08ea652a8b4d94fa10d94378eeb9fe795c7d77d0ce63439d9a8f82c5548a'
           print('PR264_QUALIFIED_BUNDLE_REPRODUCED')
           PYCODE
-      - name: Read live versions, counts, schema hashes and recovery bookmarks only
+      - name: Apply owner-confirmed PR264 after fresh live drift and recovery checks
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-        run: python3 customer_frontier/qualification/deploy_chatgpt_locale_correction_20261204.py --read-only
-      - name: Preserve bounded preparation evidence
+          AXIOM_LOCALE_REVIEW: 8e08c7ca7cc182db268e04e8057de3f027a409d5
+        run: python3 customer_frontier/qualification/deploy_chatgpt_locale_correction_20261204.py --apply
+      - name: Preserve bounded rollout evidence
         if: always()
         run: |
           if test -s axiom-chatgpt-locale-correction-20261204.json; then cat axiom-chatgpt-locale-correction-20261204.json; fi
