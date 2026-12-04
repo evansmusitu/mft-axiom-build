@@ -1,0 +1,37 @@
+name: FORGE metadata stage dependency lock qualification
+on:
+  push:
+    branches: [integration/musitu-store-forge-identity-20261201]
+    paths:
+      - 'store/phase1/forge-stage/README.md'
+      - 'store/phase1/developer_portal/forge-workload-gate*'
+      - 'store/phase1/forge-stage/package.json'
+      - 'store/phase1/forge-stage/package-lock.json'
+      - 'store/phase1/forge-stage/start.mjs'
+      - '.github/workflows/musitu-store-forge-stage-package-ci.yml'
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Generate or verify exact public dependency lock
+        working-directory: store/phase1/forge-stage
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts --no-audit --no-fund
+          node --check start.mjs
+          if env -i PATH="$PATH" node start.mjs > "$RUNNER_TEMP/forge-stage-disabled.log" 2>&1; then
+            echo 'Unexpected startup without operator configuration'; exit 1
+          fi
+          grep -Fx FORGE_METADATA_STAGE_STARTUP_DENIED "$RUNNER_TEMP/forge-stage-disabled.log"
+          test "$(wc -l < "$RUNNER_TEMP/forge-stage-disabled.log")" = 1
+          npm audit --omit=dev --audit-level=high
+          echo FORGE_STAGE_DEPENDENCY_LOCK=VERIFIED

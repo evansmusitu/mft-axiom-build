@@ -1,0 +1,9 @@
+{
+  "name": "musitu-forge-private-worker",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@neondatabase/serverless": "1.2.1"
+  }
+}

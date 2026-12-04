@@ -1,0 +1,50 @@
+name: FORGE Cloudflare private metadata adapter qualification
+on:
+  push:
+    branches: [integration/musitu-store-forge-identity-20261201]
+    paths:
+      - 'store/phase1/forge-worker/**'
+      - 'store/phase1/developer_portal/forge-workload-gate*'
+      - '.github/workflows/musitu-store-forge-worker-ci.yml'
+permissions:
+  contents: read
+jobs:
+  qualify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Test metadata adapter without secrets
+        working-directory: store/phase1/forge-worker
+        run: |
+          set -euo pipefail
+          node --test worker.test.mjs prepare-owner-secrets.test.mjs
+          npm ci --ignore-scripts --no-audit --no-fund
+          node --input-type=module -e "import('./index.mjs').then(async m=>{const r=await m.default.fetch(new Request('https://forge-admission.mftintelligence.com/v1/forge/token'),{});if(r.status!==503)process.exit(1)})"
+          npm audit --omit=dev --audit-level=high
+      - name: Qualify actual local Workers runtime without deploy credentials
+        working-directory: store/phase1/forge-worker
+        env:
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          set -euo pipefail
+          harness="$RUNNER_TEMP/forge-worker-runtime-harness"
+          mkdir -p "$harness"
+          npm install --prefix "$harness" --no-audit --no-fund --save-exact wrangler@4.50.0 miniflare@4.20251118.1
+          "$harness/node_modules/.bin/wrangler" deploy --dry-run --config wrangler.toml --outdir "$RUNNER_TEMP/forge-production-bundle"
+          "$harness/node_modules/.bin/wrangler" deploy --dry-run --config wrangler.fixture.toml --outdir "$RUNNER_TEMP/forge-fixture-bundle"
+          production="$(find "$RUNNER_TEMP/forge-production-bundle" -maxdepth 1 -name '*.js' -type f -print -quit)"
+          fixture="$(find "$RUNNER_TEMP/forge-fixture-bundle" -maxdepth 1 -name '*.js' -type f -print -quit)"
+          test -n "$production" && test -n "$fixture"
+          node runtime-qualification.mjs "$harness" "$production" "$fixture"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: forge-worker-package-lock
+          path: store/phase1/forge-worker/package-lock.json
+          if-no-files-found: error
+          retention-days: 3
