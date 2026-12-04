@@ -1,0 +1,92 @@
+name: Studio Blender 4.5 LTS genuine CPU artifact E2E
+on:
+  push:
+    branches: [experiments/studio-mix-gemini-readonly-20261204]
+    paths: ['.github/workflows/studio-blender45-genuine-e2e-20261204.yml']
+permissions: {contents: read}
+concurrency:
+  group: studio-blender45-genuine-e2e-20261204
+  cancel-in-progress: false
+jobs:
+  blender45-verified-e2e:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Download official Blender 4.5.17 LTS and verify published SHA-256
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "${RUNNER_TEMP}"
+          prefix=https://download.blender.org/release/Blender4.5
+          curl --fail --silent --show-error --location --retry 2 \
+               "${prefix}/blender-4.5.17.sha256" -o official.sha256
+          curl --fail --silent --show-error --location --retry 2 \
+               "${prefix}/blender-4.5.17-linux-x64.tar.xz" \
+               -o blender-4.5.17-linux-x64.tar.xz
+          grep 'blender-4.5.17-linux-x64.tar.xz' official.sha256 > linux.sha256
+          test -s linux.sha256
+          sha256sum -c linux.sha256
+          tar -xJf blender-4.5.17-linux-x64.tar.xz
+          test -x blender-4.5.17-linux-x64/blender
+          blender-4.5.17-linux-x64/blender -b --factory-startup \
+            --python-expr 'import bpy; assert bpy.app.version[:2] == (4,5); print("BLENDER_PINNED_VERSION="+bpy.app.version_string)'
+      - name: Execute existing Studio CPU worker and independently verify artifacts
+        shell: bash
+        env:
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, subprocess, sys, tempfile
+          scene={'schema':'musitu.blender.job.v1','job_id':'BlenderLTS01',
+            'objects':[{'name':'MUSITUcube','type':'cube','location':[0,0,0],
+                        'dimensions':[1.5,1.5,1.5],'material':'teal'}],
+            'animations':[{'object':'MUSITUcube','axis':'Z','degrees':180,
+                           'start':1,'end':8}],'frame_end':12}
+          root=pathlib.Path(tempfile.mkdtemp(prefix='musitu-e2e-'))
+          job=root/'scene.json'
+          job.write_text(json.dumps(scene,sort_keys=True,separators=(',',':')))
+          jobhash=hashlib.sha256(job.read_bytes()).hexdigest()
+          blender=pathlib.Path(os.environ['RUNNER_TEMP'])/'blender-4.5.17-linux-x64/blender'
+          args=[sys.executable,'-m','musitu_studio.studio.enterprise_worker',
+            '--job',str(job),'--expected-sha256',jobhash,'--output-root',str(root),
+            '--blender',str(blender),'--timeout-seconds','360','--cpu-threads','2','--device','CPU']
+          env={'HOME':str(root),'TMPDIR':str(root),'LANG':'C.UTF-8',
+            'PATH':'/usr/local/bin:/usr/bin:/bin','PYTHONPATH':str(pathlib.Path.cwd().resolve()),
+            'STUDIO_RENDER_DEVICE':'CPU'}
+          result=subprocess.run(args,env=env,cwd=root,stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,text=True,timeout=390)
+          work=root/'BlenderLTS01'
+          file=work/'worker_receipt.json'
+          receipt=json.loads(file.read_text()) if file.exists() else {}
+          if result.returncode or receipt.get('state')!='VERIFIED':
+            evidence_file=work/'artifacts/evidence.json'
+            evidence=json.loads(evidence_file.read_text()) if evidence_file.exists() else {}
+            art=work/'artifacts'
+            # Diagnostic metadata only. Never upload assets or any secrets.
+            detail={'worker_exit':result.returncode,'failure':receipt.get('failure'),
+              'detail':receipt.get('failure_detail'),'scene_evidence_result':evidence.get('result'),
+              'scene_evidence_error':evidence.get('error'),
+              'artifacts':{name: (art/name).stat().st_size if (art/name).exists() else None
+                for name in ['scene.blend','scene.glb','preview.png']}}
+            print('STUDIO_BLENDER45_E2E_FAILED='+json.dumps(detail,sort_keys=True))
+            sys.exit(1)
+          proof=receipt['verification']
+          assert receipt['job_sha256']==jobhash
+          assert receipt['execution_mode']=='CPU_ONLY' and receipt['gpu_verified'] is False
+          assert proof['result']=='PASS'
+          assert proof['verified_meshes']==1 and proof['verified_animation_clips']>=1
+          assert set(proof['sha256'])=={'scene.blend','scene.glb','preview.png'}
+          for name,expected in proof['sha256'].items():
+            assert hashlib.sha256((work/'artifacts'/name).read_bytes()).hexdigest()==expected
+          print('STUDIO_BLENDER45_E2E='+json.dumps({
+            'result':'PASS','blender_version':'4.5.17','cpu_only':True,
+            'verified_meshes':1,'verified_animation_clips':proof['verified_animation_clips'],
+            'artifacts_sha256':proof['sha256'],
+            'provider_calls':0,'live_inference':False,'deployment':False,
+            'gate5_accepted':False,'gate6_accepted':False
+          },sort_keys=True))
+          PY
