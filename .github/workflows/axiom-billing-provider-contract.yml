@@ -19,7 +19,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - name: Reconstruct protected source
@@ -74,7 +74,7 @@ jobs:
           pathlib.Path('billing-provider-contract.sha256').write_text(digest+'  billing-provider-contract.json\n')
           print(json.dumps({'schema':out['schema'],'environment_identifiers':env_names,'billing_routes':routes,'billing_host_literals':host_literals,'helper_names':[x['name'] for x in helpers],'payments_mftintelligence_literal_present':out['payments_mftintelligence_literal_present'],'stripe_literal_present':out['stripe_literal_present'],'paynow_literal_present':out['paynow_literal_present'],'sha256':digest},sort_keys=True))
           PY
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: musitu-axiom-billing-provider-contract
           path: |

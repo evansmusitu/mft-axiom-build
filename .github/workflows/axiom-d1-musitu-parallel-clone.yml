@@ -25,7 +25,7 @@ jobs:
       MUSITU_D1: musitu-axiom-prod
       MIGRATION_SHA256: efc2817e42fbba2efa0471ca5a10758b858540beff819ef6c054edd87ab93379
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - name: Reconstruct canonical migration fail-closed
@@ -149,7 +149,7 @@ jobs:
           print(json.dumps({'musitu_d1_clone_pass':True,'table_count':len(expected),'total_rows':sum(src_counts.values()),'legacy_retained':True},sort_keys=True))
           PY
           sha256sum musitu-d1-cutover-evidence.json > musitu-d1-cutover-evidence.sha256
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: musitu-axiom-d1-parallel-cutover
           path: |

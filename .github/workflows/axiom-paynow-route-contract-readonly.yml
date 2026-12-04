@@ -23,7 +23,7 @@ jobs:
       ACCOUNT_ID: 93f395f5121954671f92fffa453d6b61
       PAYNOW_WORKER: mft-paynow-transport-gateway
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - name: Extract non-secret route/auth contract from live worker
@@ -84,7 +84,7 @@ jobs:
           digest=hashlib.sha256(blob).hexdigest(); open('paynow-route-contract.sha256','w').write(digest+'  paynow-route-contract.json\n')
           print(json.dumps({'gate':out['gate'],'worker':worker,'worker_format':module_format,'routes':out_routes,'binding_metadata':binding_meta,'source_sha256':out['source_sha256'],'source_published':False,'secret_values_logged':False,'mutation_performed':False,'artifact_sha256':digest},sort_keys=True))
           PY
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: musitu-axiom-paynow-route-contract-readonly
           path: |

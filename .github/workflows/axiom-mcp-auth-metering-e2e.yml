@@ -113,7 +113,7 @@ jobs:
           print(json.dumps({**evidence,'evidence_sha256':dg},sort_keys=True))
           PY
       - name: Upload sealed MCP E2E evidence
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: musitu-axiom-mcp-auth-metering-e2e
           path: |

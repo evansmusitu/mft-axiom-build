@@ -124,7 +124,7 @@ jobs:
           print(json.dumps({'gate':gate,'blockers':blockers,'checkout_intent_total':total_intents,'nonfixture_paid_candidate_count':len(real_candidates),'fully_structural_candidate_count':len(certified),'billing_live_money_certified':health.get('live_money_certified') is True,'mutation_performed':False,'raw_references_published':False,'customer_identifiers_published':False,'evidence_sha256':dg},sort_keys=True))
           PY
 
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: musitu-axiom-real-money-e2e-readonly-audit
           path: |

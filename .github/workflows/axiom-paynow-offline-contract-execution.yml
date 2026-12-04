@@ -23,7 +23,7 @@ jobs:
       ACCOUNT_ID: 93f395f5121954671f92fffa453d6b61
       PAYNOW_WORKER: mft-paynow-transport-gateway
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - name: Execute live handler functions with network fully mocked
@@ -154,7 +154,7 @@ jobs:
           console.log(JSON.stringify({...report,artifact_sha256:digest}));
           JS
           node offline-contract.mjs
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: musitu-axiom-paynow-offline-contract-execution
           path: |

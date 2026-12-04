@@ -38,7 +38,7 @@ jobs:
       AWS_EC2_METADATA_DISABLED: 'true'
       AWS_PAGER: ''
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
@@ -64,7 +64,7 @@ jobs:
           PY
       - name: Assume reviewed role with temporary restricted credentials
         if: inputs.mode != 'discover'
-        uses: aws-actions/configure-aws-credentials@61815dcd50bd041e203e49132bacad1fd04d2708 # v5.1.1
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
         with:
           role-to-assume: ${{ vars.AWS_G1_VERIFICATION_ROLE_ARN }}
           allowed-account-ids: ${{ vars.AWS_G1_ACCOUNT_ID }}

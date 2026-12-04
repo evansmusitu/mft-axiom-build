@@ -25,7 +25,7 @@ jobs:
       NEW_SERVICE: mft-axiom-modal-edge-stage
       BUILD_ID: MFT-AXIOM-V3-FULL-SELF-CONTAINED-20260904
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
 
@@ -176,7 +176,7 @@ jobs:
           PY
           sha256sum stage-domain-promotion.json /tmp/promoted-health.json > stage-domain-promotion.sha256
 
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: musitu-axiom-modal-stage-domain-promotion
           path: |

@@ -24,7 +24,7 @@ jobs:
       BUILD_ID: MFT-AXIOM-V3-FULL-SELF-CONTAINED-20260904
       PATCH_SHA: e0bf20748acbc47d1696b4678022580f0a4b787398c18d4d8cd1cea717ab7703
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - name: Reconstruct protected source

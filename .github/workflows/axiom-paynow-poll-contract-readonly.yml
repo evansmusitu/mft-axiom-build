@@ -23,7 +23,7 @@ jobs:
       ACCOUNT_ID: 93f395f5121954671f92fffa453d6b61
       TRANSPORT: mft-paynow-transport-gateway
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - name: Extract poll transport interface metadata only
@@ -66,7 +66,7 @@ jobs:
           blob=(json.dumps(out,indent=2,sort_keys=True)+'\n').encode();open('paynow-poll-contract.json','wb').write(blob);dg=hashlib.sha256(blob).hexdigest();open('paynow-poll-contract.sha256','w').write(dg+'  paynow-poll-contract.json\n')
           print(json.dumps({**out,'evidence_sha256':dg},sort_keys=True))
           PY
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: musitu-axiom-paynow-poll-contract
           path: |
