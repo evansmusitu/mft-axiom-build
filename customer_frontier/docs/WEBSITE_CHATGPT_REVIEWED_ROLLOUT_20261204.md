@@ -53,3 +53,19 @@ Primary provider contracts: [version upload and inheritance](https://developers.
 
 Whole product remains NOT_RELEASE. No independent anti-rollback, provider
 execution, payment or global signout qualification is implied.
+
+
+## Predeployment test correction
+
+Run 47329620835 at 42e16285b254c8063e611999051f55c379514492 was cancelled
+before the provider credential/deployment step. The original eight runtime
+checks passed; a generated extra test using the September issuer date stalled
+under the July-pinned simulator. No failure of the reviewed application was
+reported by that test before cancellation, and no hosted change was attempted.
+The exact cause of the stall was not diagnosed from the incomplete log.
+
+The corrected setup bounds each test process and runs the September-date copy
+with Cloudflare's separately pinned miniflare@5.20261129.0-beta test simulator.
+The existing simulator/lockfile, production dependencies, reviewed application
+and hosted compatibility settings remain unchanged. This is qualification-only
+infrastructure; a simulator failure still blocks credential access/deployment.
