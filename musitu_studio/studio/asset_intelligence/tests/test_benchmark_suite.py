@@ -166,6 +166,58 @@ class NativeEvidence(unittest.TestCase):
                 self.assertNotIn(needle, text, path.name)
 
 
+class WorldShowcase(unittest.TestCase):
+    """A persistent world of nine generators: rebuilt offline and compared with its committed genuine tile renders."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.world = suite.showcase_world()
+        cls.committed = json.loads((EVIDENCE.parent / 'world' / 'awakening.json').read_text())
+
+    def test_world_exceeds_the_per_scene_caps_through_tiles_and_reconstructs(self):
+        world = self.world
+        self.assertTrue(world['reconstruction_identical'])
+        self.assertEqual(world['history_revisions_verified'], 11)        # create, nine placements, one LOD change
+        self.assertEqual(len({tile['generator'] for tile in world['tiles']}), 9)
+        self.assertGreater(world['totals']['source_nodes'], 64)
+        self.assertGreater(world['totals']['instances'], 128)
+        for tile in world['tiles']:
+            self.assertLessEqual(tile['estimate']['source_nodes'], 64)
+            self.assertLessEqual(tile['estimate']['instances'], 128)
+            self.assertEqual(sha(tile['scene_bytes']), tile['scene_sha256'])
+            self.assertEqual(compile_scene(tile['scene_bytes'])['plan_sha256'], tile['plan_sha256'])
+
+    def test_committed_tile_renders_are_of_exactly_this_world(self):
+        committed, world = self.committed, self.world
+        self.assertEqual((committed['revision_id'], committed['totals']), (world['revision_id'], world['totals']))
+        self.assertEqual((committed['gate5_accepted'], committed['gate6_accepted'], committed['independent_approvals'],
+                          committed['commercial_release']), (False, False, '0/12', 'NO_GO'))
+        self.assertEqual(committed['environment']['execution_mode'], 'CPU_ONLY')
+        by_tile = {tile['tile']: tile for tile in world['tiles']}
+        self.assertEqual(len(committed['tiles']), 9)
+        native_total = 0
+        for item in committed['tiles']:
+            rebuilt = by_tile[item['tile']]
+            self.assertEqual((item['scenario'], item['lod'], item['scene_sha256'], item['plan_sha256']),
+                             (rebuilt['scenario'], rebuilt['lod'], rebuilt['scene_sha256'], rebuilt['plan_sha256']))
+            self.assertEqual((item['state'], item['qualification']), ('VERIFIED', 'LOCAL_NATIVE_RENDER_VERIFIED'))
+            receipt = json.loads((EVIDENCE.parent / 'world' / 'receipts' / (item['scenario'] + '.json')).read_text())
+            self.assertEqual((receipt['state'], receipt['plan_sha256'], receipt['scene_file_sha256']),
+                             ('VERIFIED', item['plan_sha256'], item['scene_sha256']))
+            self.assertEqual((receipt['gate5_accepted'], receipt['gate6_accepted'], receipt['gpu_verified']), (False, False, False))
+            preview = (EVIDENCE.parent / 'world' / 'tiles' / (item['scenario'] + '.png')).read_bytes()
+            self.assertEqual((sha(preview), receipt['artifacts']['preview.png']['sha256']), (item['preview_sha256'],) * 2)
+            decoded = textures.decode_png(preview)
+            self.assertEqual(textures.pixel_digest(decoded), item['pixel_sha256'])
+            self.assertFalse(textures.image_statistics(decoded)['uniform'])
+            self.assertLessEqual(item['native_triangles'], rebuilt['estimate']['triangles'])
+            native_total += item['native_triangles']
+        self.assertEqual(native_total, committed['native_triangles_total'])
+        for path in sorted((EVIDENCE.parent / 'world').rglob('*.json')):
+            for needle in ('/home/', 'LOR_', 'ghp_', '@gmail'):
+                self.assertNotIn(needle, path.read_text(), path.name)
+
+
 @unittest.skipUnless(ROOT and AUTHORIZATION, 'native execution is owner-authorized local evidence, not an offline test')
 class NativeReproduction(unittest.TestCase):
     def test_rerendering_a_case_gives_the_committed_structure_and_pixels_within_tolerance(self):

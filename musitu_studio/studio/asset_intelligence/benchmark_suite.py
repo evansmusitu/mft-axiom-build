@@ -286,6 +286,61 @@ def structural_composite(name):
             'material_reports': first['material_reports'], 'compose_ms': round(seconds * 1000, 1), 'render': 'NOT_RUN'}
 
 
+# A persistent world whose nine tiles hold nine different generators (a diorama: every subject at its
+# presentation scale). Each tile is a complete MSL scene, so the world as a whole exceeds the per-scene caps.
+WORLD_SHOWCASE = {'world': 'awakening', 'seed': 2099, 'tile_size_mm': 100_000,
+                  'tiles': (('god_mode_2099', 'detail'), ('architecture_tower', 'detail'), ('architecture_interior', 'detail'),
+                            ('ecosystem_terrain', 'detail'), ('ecosystem_forest', 'detail'), ('ecosystem_water', 'detail'),
+                            ('product_machine', 'detail'), ('transport_corridor', 'proxy'), ('character_mannequin', 'detail'))}
+
+
+def showcase_world():
+    """Build the showcase world in a temporary library. Returns its revision facts and every tile scene."""
+    spec = WORLD_SHOWCASE
+    with tempfile.TemporaryDirectory() as tmp:
+        library = AssetLibrary(Path(tmp) / 'world.db', 'bench')
+        try:
+            head = world_tiles.create(library, spec['world'], seed=spec['seed'], tile_size_mm=spec['tile_size_mm'])['revision_id']
+            lods = {}
+            for index, (name, lod) in enumerate(spec['tiles']):
+                _, op, params, _, scale, seed = SCENARIOS[name]
+                module = generators.GENERATORS[op]
+                palette = getattr(module, 'PREVIEW_PALETTE', {})
+                materials = {}
+                for position, role in enumerate(module.ROLES):
+                    fields = palette.get(role) or {'base_color': [0.4, 0.42, 0.45], 'metallic': 0.1, 'roughness': round(0.4 + 0.02 * position, 2),
+                                                   'emission_color': [0, 0, 0], 'emission_strength': 0}
+                    materials[role] = library.add('material', canonical(fields), source='synthetic benchmark fixture', license_id=LICENSE,
+                                                  license_evidence=b'Non-commercial benchmark fixture only',
+                                                  tags=[role.replace('_', '-')], dependencies=[], synthetic=True)['asset_id']
+                generator = library.add_recipe('generator', generators.recipe(op), tags=['benchmark'], dependencies=[],
+                                               curator_authorized=True)['asset_id']
+                tile = (index % 3, index // 3)
+                size = spec['tile_size_mm']
+                placement = {'generator_asset': generator, 'instance_id': name, 'seed': seed, 'lod': 'detail',
+                             'origin_mm': [tile[0] * size + size // 2, tile[1] * size + size // 2, 0], 'yaw_quarter_turns': 0,
+                             'scale_permille': scale, 'params': params, 'materials': materials}
+                head = world_tiles.place(library, spec['world'], placement, expected_head=head)['revision']['revision_id']
+                lods['%d,%d' % tile] = lod
+            if any(lod != 'detail' for lod in lods.values()):
+                head = world_tiles.apply_lod(library, spec['world'], lods, expected_head=head)['revision']['revision_id']
+            record = world_tiles.read(library, head)
+            report = world_tiles.reconstruct(library, head)
+            tiles = []
+            for index, (name, lod) in enumerate(spec['tiles']):
+                key = '%d,%d' % (index % 3, index // 3)
+                stored = record['tiles'][key]
+                scene = library._readblob(stored['scene_blob'])
+                tiles.append({'tile': key, 'scenario': name, 'generator': SCENARIOS[name][1], 'lod': stored['lod'],
+                              'scene_sha256': sha(scene), 'plan_sha256': stored['plan_sha256'], 'estimate': stored['estimate'],
+                              'scene_bytes': scene})
+            return {'world': spec['world'], 'revision_id': head, 'totals': record['totals'], 'tiles': tiles,
+                    'history_revisions_verified': report['history_revisions_verified'], 'reconstruction_identical': report['identical'],
+                    'per_scene_caps': {'nodes': 64, 'instances': 128}}
+        finally:
+            library.close()
+
+
 def run_structural():
     cases = [structural(name) for name in available()]
     return {'schema': SUITE, 'kind': 'structural', 'cases': cases, 'composites': [structural_composite(name) for name in sorted(COMPOSITES)],

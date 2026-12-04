@@ -119,9 +119,13 @@ class AssetLibrary(Registry):
     def get(self, asset_id):
         """Base lookup; a revoked asset is read from its tombstone so that it can still be named, audited and refused."""
         require(valid_id(asset_id), 'invalid asset id')
-        row = self._db.execute('SELECT record FROM aip_tombstone WHERE tenant=? AND asset=?', (self._tenant, asset_id)).fetchone()
+        # Base table first, tombstone second: a record only ever moves in that direction, so a concurrent
+        # revocation between the two reads cannot make an existing asset look unavailable.
+        row = self._db.execute('SELECT record FROM aip_asset WHERE tenant=? AND id=?', (self._tenant, asset_id)).fetchone()
         if row is None:
-            return super().get(asset_id)
+            row = self._db.execute('SELECT record FROM aip_tombstone WHERE tenant=? AND asset=?',
+                                   (self._tenant, asset_id)).fetchone()
+        require(row is not None, 'asset unavailable')
         record = parse_scene(row[0])
         require(record.get('asset_id') == asset_id and record.get('tenant') == self._tenant
                 and digest({k: v for k, v in record.items() if k != 'asset_id'}) == asset_id, 'record integrity')

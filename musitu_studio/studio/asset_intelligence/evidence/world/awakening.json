@@ -1,0 +1,543 @@
+{
+ "commercial_release": "NO_GO",
+ "environment": {
+  "blender": {
+   "archive_sha256": "b7d09d1aa7c346fed1e56390e815dbf1589d47324734fbad9e2007fe75ca0b8d",
+   "build_hash": "2f5ec98689b8",
+   "executable_sha256": "ea081285213e5e608131885fb35d2c5dbf986e7b1ed51c463f466639045a1355",
+   "executable_verified": true,
+   "release": "4.5.17 LTS",
+   "tree_verified": false,
+   "version": [
+    4,
+    5,
+    17
+   ]
+  },
+  "execution_mode": "CPU_ONLY",
+  "execution_scope": "OWNER_AUTHORIZED_LOCAL_SANDBOX_CPU",
+  "host": {
+   "logical_cpus": 2,
+   "machine": "x86_64",
+   "system": "Linux"
+  }
+ },
+ "gate5_accepted": false,
+ "gate6_accepted": false,
+ "history_revisions_verified": 11,
+ "independent_approvals": "0/12",
+ "native_triangles_total": 54996,
+ "note": "Nine tiles, nine different generators, each tile a complete MSL scene rendered separately at draft settings. A diorama: every subject is at its presentation scale. No cross-tile compositing exists; the atlas is a montage.",
+ "per_scene_caps": {
+  "instances": 128,
+  "nodes": 64
+ },
+ "reconstruction_identical": true,
+ "revision_id": "6a96c8989141ac2ef9f8ddfad060551fe477560816eab53a7853d5abab50ef04",
+ "schema": "musitu.studio.world-showcase-evidence.v1",
+ "tiles": [
+  {
+   "estimate": {
+    "instances": 104,
+    "keys": 0,
+    "output_bytes_limit": 67108864,
+    "pixel_samples": 512000,
+    "render_frames": 1,
+    "source_nodes": 61,
+    "timeline_frames": 8,
+    "triangles": 2100,
+    "unique_meshes": 22
+   },
+   "generator": "megacity_district.v1",
+   "image_statistics": {
+    "channels": [
+     {
+      "max": 207,
+      "mean_numerator": 3955032,
+      "min": 22
+     },
+     {
+      "max": 229,
+      "mean_numerator": 4340710,
+      "min": 25
+     },
+     {
+      "max": 241,
+      "mean_numerator": 4684359,
+      "min": 28
+     }
+    ],
+    "differing_denominator": 64000,
+    "differing_numerator": 44918,
+    "most_common_count": 19082,
+    "most_common_pixel": [
+     58,
+     58,
+     58
+    ],
+    "pixel_count": 64000,
+    "uniform": false
+   },
+   "lod": "detail",
+   "native_triangles": 2096,
+   "pixel_sha256": "3ec33913704b867fb3bfbca690407fdba9f73e82e033417985008431cab2bc10",
+   "plan_sha256": "0a7270eda1b088f448372b16efaf63fcddc99d7e186f2e61da8d590a1e91ec02",
+   "preview_sha256": "65f9716932af1d02e44d077846d9c9f453a8e58da653abc09ffbb0353a93fbff",
+   "qualification": "LOCAL_NATIVE_RENDER_VERIFIED",
+   "render_seconds": 2.383,
+   "scenario": "god_mode_2099",
+   "scene_id": "awakening_t0_0",
+   "scene_sha256": "3b8541907e7706b15cc33b8a51a1547278919aa1cb580dbae08bf7eaef982613",
+   "state": "VERIFIED",
+   "tile": "0,0"
+  },
+  {
+   "estimate": {
+    "instances": 86,
+    "keys": 0,
+    "output_bytes_limit": 67108864,
+    "pixel_samples": 512000,
+    "render_frames": 1,
+    "source_nodes": 37,
+    "timeline_frames": 8,
+    "triangles": 1592,
+    "unique_meshes": 17
+   },
+   "generator": "facade_tower.v1",
+   "image_statistics": {
+    "channels": [
+     {
+      "max": 232,
+      "mean_numerator": 3615303,
+      "min": 3
+     },
+     {
+      "max": 215,
+      "mean_numerator": 3799614,
+      "min": 20
+     },
+     {
+      "max": 204,
+      "mean_numerator": 3990116,
+      "min": 22
+     }
+    ],
+    "differing_denominator": 64000,
+    "differing_numerator": 42803,
+    "most_common_count": 21197,
+    "most_common_pixel": [
+     58,
+     58,
+     58
+    ],
+    "pixel_count": 64000,
+    "uniform": false
+   },
+   "lod": "detail",
+   "native_triangles": 1572,
+   "pixel_sha256": "49ac6d5a4cef14dc0ce0d917887a093ac9b93d95b182590d0bfb27d28b87667f",
+   "plan_sha256": "8fc1be3c482e11acf2c335dc936fc0f3555e160bc799beea5b3882fe7a9f1620",
+   "preview_sha256": "8a01e6ba118c9e2d959a7845155b659b6f45908f0ce20e89773c31fffbce244e",
+   "qualification": "LOCAL_NATIVE_RENDER_VERIFIED",
+   "render_seconds": 2.1246,
+   "scenario": "architecture_tower",
+   "scene_id": "awakening_t1_0",
+   "scene_sha256": "168d67e012a61f922fd05605f96d5990225c7f8a7e1bacfed84420b726403beb",
+   "state": "VERIFIED",
+   "tile": "1,0"
+  },
+  {
+   "estimate": {
+    "instances": 49,
+    "keys": 0,
+    "output_bytes_limit": 67108864,
+    "pixel_samples": 512000,
+    "render_frames": 1,
+    "source_nodes": 36,
+    "timeline_frames": 8,
+    "triangles": 4184,
+    "unique_meshes": 27
+   },
+   "generator": "interior_room.v1",
+   "image_statistics": {
+    "channels": [
+     {
+      "max": 240,
+      "mean_numerator": 6062541,
+      "min": 22
+     },
+     {
+      "max": 236,
+      "mean_numerator": 6075210,
+      "min": 24
+     },
+     {
+      "max": 229,
+      "mean_numerator": 6110121,
+      "min": 26
+     }
+    ],
+    "differing_denominator": 64000,
+    "differing_numerator": 52716,
+    "most_common_count": 11284,
+    "most_common_pixel": [
+     58,
+     58,
+     58
+    ],
+    "pixel_count": 64000,
+    "uniform": false
+   },
+   "lod": "detail",
+   "native_triangles": 3972,
+   "pixel_sha256": "19d279b1f9789028c2ef80ad2d9e1832d6e88c60211d628825c9bb09bdd46a00",
+   "plan_sha256": "f792f503229ad9de2116202ad9af40fc5d2127b98e9509e080600d98d113a5c0",
+   "preview_sha256": "77c1c66b88cdd65fb80e61264fec6cee19554c2571378f6a95fab137b2be0731",
+   "qualification": "LOCAL_NATIVE_RENDER_VERIFIED",
+   "render_seconds": 2.7735,
+   "scenario": "architecture_interior",
+   "scene_id": "awakening_t2_0",
+   "scene_sha256": "18c1c41f3ebc8aa9a7d698d2577a60bf64758907cea9bf5ba52cb0f6798ab259",
+   "state": "VERIFIED",
+   "tile": "2,0"
+  },
+  {
+   "estimate": {
+    "instances": 35,
+    "keys": 0,
+    "output_bytes_limit": 67108864,
+    "pixel_samples": 512000,
+    "render_frames": 1,
+    "source_nodes": 36,
+    "timeline_frames": 8,
+    "triangles": 3426,
+    "unique_meshes": 35
+   },
+   "generator": "terrain_tile.v1",
+   "image_statistics": {
+    "channels": [
+     {
+      "max": 203,
+      "mean_numerator": 4790595,
+      "min": 10
+     },
+     {
+      "max": 200,
+      "mean_numerator": 5411375,
+      "min": 20
+     },
+     {
+      "max": 212,
+      "mean_numerator": 5782401,
+      "min": 23
+     }
+    ],
+    "differing_denominator": 64000,
+    "differing_numerator": 55115,
+    "most_common_count": 8885,
+    "most_common_pixel": [
+     58,
+     58,
+     58
+    ],
+    "pixel_count": 64000,
+    "uniform": false
+   },
+   "lod": "detail",
+   "native_triangles": 3234,
+   "pixel_sha256": "995bf9ad2999380e145bffc72ac8f2f4563e788c6c964b461030c4a6e5cb9c1d",
+   "plan_sha256": "499a1df4c1b0b1eb79b73a1a23656bf6784da90f0841739961c1bd10c05c038f",
+   "preview_sha256": "8cf962341016c7915ef323bd6b89b7d86e7353f4e52246ad0df279b5acb6b1a8",
+   "qualification": "LOCAL_NATIVE_RENDER_VERIFIED",
+   "render_seconds": 2.4484,
+   "scenario": "ecosystem_terrain",
+   "scene_id": "awakening_t0_1",
+   "scene_sha256": "59d7dc3754d05b4ba7fa157c9a4ac732fa2ff825b2173639a021115c2e85324f",
+   "state": "VERIFIED",
+   "tile": "0,1"
+  },
+  {
+   "estimate": {
+    "instances": 73,
+    "keys": 0,
+    "output_bytes_limit": 67108864,
+    "pixel_samples": 512000,
+    "render_frames": 1,
+    "source_nodes": 28,
+    "timeline_frames": 8,
+    "triangles": 21520,
+    "unique_meshes": 13
+   },
+   "generator": "forest_stand.v1",
+   "image_statistics": {
+    "channels": [
+     {
+      "max": 176,
+      "mean_numerator": 4261736,
+      "min": 15
+     },
+     {
+      "max": 191,
+      "mean_numerator": 4834400,
+      "min": 20
+     },
+     {
+      "max": 146,
+      "mean_numerator": 4617440,
+      "min": 11
+     }
+    ],
+    "differing_denominator": 64000,
+    "differing_numerator": 54720,
+    "most_common_count": 9280,
+    "most_common_pixel": [
+     58,
+     58,
+     58
+    ],
+    "pixel_count": 64000,
+    "uniform": false
+   },
+   "lod": "detail",
+   "native_triangles": 20400,
+   "pixel_sha256": "baf9c5c7473c9d6d7f02c7b0f072800cc0e5fab980cad711499f8196e049a4c9",
+   "plan_sha256": "644880fb738796eda084209fd01177c15a868fb58d9dc812f3d0b15badfeadd0",
+   "preview_sha256": "1dc78072ce221bb5e603fc5d9556884c23f6f949ae2f959ebc287bd4397c81bd",
+   "qualification": "LOCAL_NATIVE_RENDER_VERIFIED",
+   "render_seconds": 2.4993,
+   "scenario": "ecosystem_forest",
+   "scene_id": "awakening_t1_1",
+   "scene_sha256": "10a837b8429eec8cb291919a94d9ee18fd183e12b82182414a4a018df9a4e650",
+   "state": "VERIFIED",
+   "tile": "1,1"
+  },
+  {
+   "estimate": {
+    "instances": 47,
+    "keys": 0,
+    "output_bytes_limit": 67108864,
+    "pixel_samples": 512000,
+    "render_frames": 1,
+    "source_nodes": 27,
+    "timeline_frames": 8,
+    "triangles": 3086,
+    "unique_meshes": 15
+   },
+   "generator": "water_body.v1",
+   "image_statistics": {
+    "channels": [
+     {
+      "max": 215,
+      "mean_numerator": 4822077,
+      "min": 16
+     },
+     {
+      "max": 213,
+      "mean_numerator": 5614446,
+      "min": 20
+     },
+     {
+      "max": 218,
+      "mean_numerator": 6280357,
+      "min": 23
+     }
+    ],
+    "differing_denominator": 64000,
+    "differing_numerator": 57346,
+    "most_common_count": 6654,
+    "most_common_pixel": [
+     58,
+     58,
+     58
+    ],
+    "pixel_count": 64000,
+    "uniform": false
+   },
+   "lod": "detail",
+   "native_triangles": 2998,
+   "pixel_sha256": "c80af9ed7c1cd443ce167ad20a730b8eb5367a532a9363d750b3507151cd9a86",
+   "plan_sha256": "74cf9c5df8cc1309aa8e3675daa4c1f3a2aecfc826d6bfa613f074ea25813b7c",
+   "preview_sha256": "245900ffbb0777b9a47508a5807389eaa74b03852f66413ac083c6421dae8452",
+   "qualification": "LOCAL_NATIVE_RENDER_VERIFIED",
+   "render_seconds": 2.5672,
+   "scenario": "ecosystem_water",
+   "scene_id": "awakening_t2_1",
+   "scene_sha256": "22581399f224bc975c6b29da1dc74c68691fc22bbc50fa5e6dddf2a7d3f65c3c",
+   "state": "VERIFIED",
+   "tile": "2,1"
+  },
+  {
+   "estimate": {
+    "instances": 57,
+    "keys": 0,
+    "output_bytes_limit": 67108864,
+    "pixel_samples": 512000,
+    "render_frames": 1,
+    "source_nodes": 46,
+    "timeline_frames": 8,
+    "triangles": 7112,
+    "unique_meshes": 41
+   },
+   "generator": "machine_assembly.v1",
+   "image_statistics": {
+    "channels": [
+     {
+      "max": 223,
+      "mean_numerator": 4508337,
+      "min": 0
+     },
+     {
+      "max": 242,
+      "mean_numerator": 4915351,
+      "min": 0
+     },
+     {
+      "max": 244,
+      "mean_numerator": 5421632,
+      "min": 0
+     }
+    ],
+    "differing_denominator": 64000,
+    "differing_numerator": 55191,
+    "most_common_count": 8809,
+    "most_common_pixel": [
+     58,
+     58,
+     58
+    ],
+    "pixel_count": 64000,
+    "uniform": false
+   },
+   "lod": "detail",
+   "native_triangles": 7020,
+   "pixel_sha256": "35abecdbaadfbeb9a51933dfdaf4fc865b573fe8cb4683c8d9d51dd2dd2902a8",
+   "plan_sha256": "382e883dbf02cee1a3e403c8657d0f7071ae5ee492a6fa8aa2471ce6cf278fb0",
+   "preview_sha256": "985defd6fac1d82a5e30910e83f8157a7641656f213730172dc1814a7b25007e",
+   "qualification": "LOCAL_NATIVE_RENDER_VERIFIED",
+   "render_seconds": 2.8227,
+   "scenario": "product_machine",
+   "scene_id": "awakening_t0_2",
+   "scene_sha256": "75ee1df7a73bbf2e98bd16f0fd493b119c90ca6bb614439d6c9c2f39fb6f524c",
+   "state": "VERIFIED",
+   "tile": "0,2"
+  },
+  {
+   "estimate": {
+    "instances": 22,
+    "keys": 0,
+    "output_bytes_limit": 67108864,
+    "pixel_samples": 512000,
+    "render_frames": 1,
+    "source_nodes": 16,
+    "timeline_frames": 8,
+    "triangles": 940,
+    "unique_meshes": 10
+   },
+   "generator": "transport_corridor.v1",
+   "image_statistics": {
+    "channels": [
+     {
+      "max": 216,
+      "mean_numerator": 4452328,
+      "min": 19
+     },
+     {
+      "max": 217,
+      "mean_numerator": 4845186,
+      "min": 21
+     },
+     {
+      "max": 219,
+      "mean_numerator": 5310675,
+      "min": 23
+     }
+    ],
+    "differing_denominator": 64000,
+    "differing_numerator": 57191,
+    "most_common_count": 6809,
+    "most_common_pixel": [
+     58,
+     58,
+     58
+    ],
+    "pixel_count": 64000,
+    "uniform": false
+   },
+   "lod": "proxy",
+   "native_triangles": 916,
+   "pixel_sha256": "120a70c4a359580aa2ac5da5e522ba3be0a546c6ad7b21acdd37d150eb5ab00c",
+   "plan_sha256": "f0bffa3c2b1c0379a587e15897d73bd5be3d2c4a7a332d55b057ef309f7329dc",
+   "preview_sha256": "69a72523dfd9d342729848c81347ff6dcc16537c1618f6e4b98f004e5f9a39f9",
+   "qualification": "LOCAL_NATIVE_RENDER_VERIFIED",
+   "render_seconds": 2.4693,
+   "scenario": "transport_corridor",
+   "scene_id": "awakening_t1_2",
+   "scene_sha256": "b0093fe1056d5c1109768607bda7defbb743f814a9ec21c9336b143024817ce1",
+   "state": "VERIFIED",
+   "tile": "1,2"
+  },
+  {
+   "estimate": {
+    "instances": 31,
+    "keys": 0,
+    "output_bytes_limit": 67108864,
+    "pixel_samples": 512000,
+    "render_frames": 1,
+    "source_nodes": 49,
+    "timeline_frames": 8,
+    "triangles": 13624,
+    "unique_meshes": 31
+   },
+   "generator": "character_mannequin.v1",
+   "image_statistics": {
+    "channels": [
+     {
+      "max": 233,
+      "mean_numerator": 3999298,
+      "min": 8
+     },
+     {
+      "max": 220,
+      "mean_numerator": 4249007,
+      "min": 23
+     },
+     {
+      "max": 222,
+      "mean_numerator": 4523540,
+      "min": 15
+     }
+    ],
+    "differing_denominator": 64000,
+    "differing_numerator": 47652,
+    "most_common_count": 16348,
+    "most_common_pixel": [
+     58,
+     58,
+     58
+    ],
+    "pixel_count": 64000,
+    "uniform": false
+   },
+   "lod": "detail",
+   "native_triangles": 12788,
+   "pixel_sha256": "7282b1b591b0af71c15d0309d0d3c7926212ada222d7cebdc8eb8d661d13ae71",
+   "plan_sha256": "08c7e14a76d7f921d2b8a412a2023866099065d30131b95a808f9144798ad0a3",
+   "preview_sha256": "c19111667c3d1db2deec8a8a34864e01ad9ec9de80bee6bf6fb9bd338300fec3",
+   "qualification": "LOCAL_NATIVE_RENDER_VERIFIED",
+   "render_seconds": 2.1611,
+   "scenario": "character_mannequin",
+   "scene_id": "awakening_t2_2",
+   "scene_sha256": "880995ca7dddd8024088fcf9996605b91ec18215bf3b16c38fde1664e7a063eb",
+   "state": "VERIFIED",
+   "tile": "2,2"
+  }
+ ],
+ "totals": {
+  "instances": 504,
+  "source_nodes": 336,
+  "tiles": 9,
+  "triangles": 57584,
+  "unique_meshes": 211
+ },
+ "world": "awakening"
+}

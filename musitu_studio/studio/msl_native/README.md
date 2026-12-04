@@ -85,7 +85,7 @@ or any Gate 5/6 acceptance.
 3. **Host metadata in the preview.** Blender stamps file path, date and render
    time into PNG text chunks. Stamps are disabled, which also makes
    `preview.png` byte-reproducible for the two fixtures here. That does NOT
-   hold for every scene: in the benchmark runs 2 of 11 scenes gave slightly
+   hold for every scene: in the benchmark runs 2 of 12 scenes gave slightly
    different pixels on repeated runs (cause not established; see
    `asset_intelligence/evidence/benchmarks/README.md`). A preview digest is
    therefore never an acceptance criterion.
